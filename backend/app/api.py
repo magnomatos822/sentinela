@@ -7,14 +7,15 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query
 
-from . import aeronaves, banco, ciclo, conectividade
+from . import aeronaves, banco, ciclo, conectividade, local
 from .coletores import VETORES
 from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
                      ROTULO)
-from .modelos import Aeronaves, Conectividade, Estado, Saude
+from .modelos import Aeronaves, Conectividade, Estado, LocalUsuario, Saude
 from .util import agora
 
 log = logging.getLogger("sentinela")
@@ -118,6 +119,13 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
     def saude():
         return Saude(ok=True, coletando=monitor.coletando, ultimo_ciclo=monitor.ultimo_ciclo,
                      proximo_ciclo=monitor.proximo_ciclo)
+
+    @app.get("/api/local", response_model=LocalUsuario)
+    def local_usuario(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+        """Pais do ponto do usuario (calculado aqui, sem servico externo); sem lat/lon usa CASA_LAT/LON."""
+        usuario = lat is not None and lon is not None
+        la, lo = (lat, lon) if usuario else (CASA_LAT, CASA_LON)
+        return {"lat": la, "lon": lo, "fonte": "usuario" if usuario else "padrao", "pais": local.pais(la, lo)}
 
     @app.get("/api/conectividade", response_model=Conectividade)
     def conectividade_detalhe(horas: int = Query(24, ge=1, le=24 * 7)):

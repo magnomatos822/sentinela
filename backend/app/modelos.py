@@ -178,3 +178,16 @@ class Conectividade(BaseModel):
     cinturao: Optional[Cinturao] = None
     ip: Optional[IpPublico] = None
     historico: Historico
+
+
+class Pais(BaseModel):
+    codigo: str  # ISO 3166-1 alfa-2
+    nome: str
+
+
+class LocalUsuario(BaseModel):
+    """Onde o usuario esta (ou a reserva do .env) e o pais correspondente."""
+    lat: float
+    lon: float
+    fonte: str  # "usuario" (veio na requisicao) ou "padrao" (CASA_LAT/CASA_LON do .env)
+    pais: Optional[Pais] = None  # None: oceano ou fora das fronteiras conhecidas

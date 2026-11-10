@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEstado } from "./api";
 import { Painel } from "./App";
@@ -49,6 +49,21 @@ describe("Painel", () => {
     const { container } = render(<Painel leitura={{ ...ok, erro: "HTTP 502" }} />);
     expect(screen.getByRole("alert").textContent).toMatch(/Dados desatualizados · última resposta 10\/11\/2026 13:16 · HTTP 502/);
     expect(container.querySelectorAll(".mini")).toHaveLength(10);
+  });
+
+  it("barra lateral mostra o pais da localizacao e o botao explica quando nao da para localizar", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      new Response(JSON.stringify(url.startsWith("/api/local")
+        ? { lat: -3.7171, lon: -38.5359, fonte: "padrao", pais: { codigo: "BR", nome: "Brasil" } } : {}), { status: 200 })));
+    const { container } = render(<Painel leitura={ok} />);
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledWith("/api/local", expect.anything());
+    expect(container.querySelector(".marca")?.textContent).toBe("SENTINELA //BR");
+    expect(container.querySelector(".loc-val")?.textContent).toBe("Brasil");
+    expect(screen.getByText("-3.717, -38.536 · posição padrão do .env")).toBeTruthy();
+    fireEvent.click(screen.getByText("◎ Usar minha localização")); // jsdom nao tem geolocalizacao
+    expect(screen.getByText("localização do navegador só funciona em https ou localhost")).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 
   it("sem estado ainda mostra a tela de espera", () => {

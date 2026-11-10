@@ -173,3 +173,11 @@ padding:4px 8px;border-bottom:1px solid var(--linha)}
 @media (max-width:520px){.tab-conect tr:not(.grupo) td:last-child,.tab-conect th:last-child{display:none}}
 .tab-conect tr.grupo td{padding-top:12px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--cy);
 border-bottom:1px solid var(--linha)}
+
+/* --- sua localizacao (barra lateral) --- */
+.loc{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--linha)}
+.loc-val{font:700 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--cy)}
+.loc button{align-self:flex-start;margin-top:4px;font:600 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;
+color:var(--cy);cursor:pointer;background:rgba(62,230,255,.08);border:1px solid var(--cy);padding:5px 9px}
+.loc button:hover{background:rgba(62,230,255,.18)}.loc button:disabled{opacity:.5;cursor:wait}
+.loc-erro{font:600 10.5px var(--mono);color:var(--v1)}

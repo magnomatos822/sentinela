@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useAeronaves } from "../api";
 import { MINUTOS_A_FRENTE, arco, distKm, estiloRota, fmtAlt, fmtRota, pontoAFrente } from "../geo";
 import type { AeronaveVivo, Aeronaves, Ponto, Radar } from "../tipos";
-import { useLocalizacao } from "../useLocalizacao";
+import { useLocal } from "../localizacao";
 
 // Esri Dark Gray: fundo + camada de nomes (PNG transparente), sem chave de API
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
@@ -97,28 +97,20 @@ function desenharAeronaves(grupo: L.LayerGroup, ac: AeronaveVivo[]) {
   }
 }
 
-function Controle({ loc }: { loc: ReturnType<typeof useLocalizacao> }) {
-  const texto =
-    loc.fonte === "navegador"
-      ? `Centro: sua posição (navegador${loc.precisaoM ? `, ±${Math.round(loc.precisaoM)} m` : ""})`
-      : "Centro: CASA_LAT/LON do .env (aproximado)";
+function Controle({ navegador }: { navegador: boolean }) {
   return (
     <div className="mapa-ctl">
-      <span className="sub">{texto}</span>
-      {loc.fonte === "navegador" ? (
-        <button type="button" onClick={loc.usarCasa}>Usar posição do .env</button>
-      ) : (
-        <button type="button" onClick={loc.usarNavegador} disabled={loc.buscando}>
-          {loc.buscando ? "Localizando…" : "◎ Usar minha localização"}
-        </button>
-      )}
-      {loc.erro && <span className="mapa-erro">{loc.erro}</span>}
+      <span className="sub">
+        {navegador
+          ? "Centro: sua localização (navegador)"
+          : "Centro: posição padrão do .env · ative sua localização na barra lateral"}
+      </span>
     </div>
   );
 }
 
 export function MapaAereo({ foto }: { foto: Radar }) {
-  const loc = useLocalizacao();
+  const loc = useLocal();
   const vivo = useAeronaves(loc.ponto, foto.raio_km);
   const fotoConvertida = useMemo(() => daFoto(foto), [foto]);
   const dados = vivo.dados ?? fotoConvertida;
@@ -171,7 +163,7 @@ export function MapaAereo({ foto }: { foto: Radar }) {
 
   return (
     <div className="mapa-bloco">
-      <Controle loc={loc} />
+      <Controle navegador={loc.fonte === "navegador"} />
       <div className="mapa" ref={div} role="region" aria-label={`Mapa: ${dados.ac.length} aeronave(s) a até ${dados.raio_km} km`} />
       <div className="legenda sub">
         <span><i className="l-vetor" /> direção nos próximos {MINUTOS_A_FRENTE} min</span>

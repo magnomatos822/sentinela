@@ -1,12 +1,14 @@
 import { useEffect, useRef } from "react";
+import { useLocal } from "../localizacao";
 import { cls, type Estado, type Nivel } from "../tipos";
 import { idAba } from "./VisaoGeral";
 
 const REDE: Record<string, string> = { "0": "REDE ONLINE", "1": "REDE INSTÁVEL", "2": "REDE OFFLINE", null: "REDE SEM DADOS" };
 
+// fuso do navegador do usuario (AGENTS.md, regra 6)
 export const horaLocal = (iso: string) =>
-  new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Fortaleza", day: "2-digit", month: "2-digit",
-    year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+  new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit",
+    minute: "2-digit" }).replace(",", "");
 
 function Item({ id, codigo, nome, nivel, ativo }: { id: string; codigo: string; nome: string; nivel: Nivel; ativo: boolean }) {
   return (
@@ -15,6 +17,30 @@ function Item({ id, codigo, nome, nivel, ativo }: { id: string; codigo: string; 
       <span className="nome">{nome}</span>
       <i className="led" />
     </a>
+  );
+}
+
+function SuaLocalizacao() {
+  const loc = useLocal();
+  const { local } = loc;
+  const origem =
+    loc.fonte === "navegador"
+      ? `navegador${loc.precisaoM ? ` · ±${Math.round(loc.precisaoM)} m` : ""}`
+      : "posição padrão do .env";
+  return (
+    <div className="loc">
+      <div className="sub">Sua localização</div>
+      <div className="loc-val">{local ? (local.pais ? local.pais.nome : "fora das fronteiras conhecidas") : "…"}</div>
+      {local && <div className="sub">{`${local.lat.toFixed(3)}, ${local.lon.toFixed(3)} · ${origem}`}</div>}
+      {loc.fonte === "navegador" ? (
+        <button type="button" onClick={loc.usarCasa}>Usar posição do .env</button>
+      ) : (
+        <button type="button" onClick={loc.usarNavegador} disabled={loc.buscando}>
+          {loc.buscando ? "Localizando…" : "◎ Usar minha localização"}
+        </button>
+      )}
+      {loc.erro && <div className="loc-erro">{loc.erro}</div>}
+    </div>
   );
 }
 
@@ -28,21 +54,15 @@ export function Lateral({ estado, aba }: { estado: Estado; aba: string }) {
     if (b && a) b.scrollLeft = a.offsetLeft - (b.clientWidth - a.offsetWidth) / 2;
   }, [aba]);
 
-  const { local } = estado;
+  const { local } = useLocal();
   return (
     <nav className="lateral" aria-label="Setores">
-      <div>
-        <div className="marca">
-          SENTINELA <span>//</span>
-          <br />
-          FORTALEZA
-        </div>
-        <div className="sub">
-          LAT {local.lat.toFixed(4)} · LON {local.lon.toFixed(4)}
-          <br />
-          RAIO {local.raio_nm} NM
-        </div>
+      <div className="marca">
+        SENTINELA <span>//</span>
+        <br />
+        {local?.pais?.codigo ?? "—"}
       </div>
+      <SuaLocalizacao />
       <div className="itens" ref={itens}>
         <Item id="sec-00" codigo="00" nome="Visão geral" nivel={estado.geral} ativo={aba === "sec-00"} />
         {estado.setores.map((s) => (

@@ -1,11 +1,14 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { urlAeronaves } from "../api";
 import { estadoTeste } from "../teste/dados";
 import type { Aeronaves } from "../tipos";
 import { useLocalizacao } from "../useLocalizacao";
 import { renderHook } from "@testing-library/react";
+import { ProvedorLocalizacao, urlLocal } from "../localizacao";
 import { MapaAereo } from "./MapaAereo";
+
+const montar = () => render(<ProvedorLocalizacao><MapaAereo foto={foto} /></ProvedorLocalizacao>);
 
 const foto = estadoTeste().setores.find((s) => s.radar)!.radar!;
 const FOR = { iata: "FOR", icao: "SBFZ", cidade: "Fortaleza", lat: -3.776, lon: -38.533 };
@@ -36,7 +39,7 @@ afterEach(() => {
 
 describe("MapaAereo", () => {
   it("troca a foto pelos dados ao vivo e desenha aeronaves, direcao e rotas", async () => {
-    const { container } = render(<MapaAereo foto={foto} />);
+    const { container } = montar();
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/aeronaves?raio_km=50", expect.anything());
     expect(container.querySelector(".alvos .sub")?.textContent).toBe("3 no raio de 50 km · ao vivo 13:40:05");
@@ -60,7 +63,7 @@ describe("MapaAereo", () => {
   });
 
   it("texto da API nunca vira HTML no mapa", async () => {
-    const { container } = render(<MapaAereo foto={foto} />);
+    const { container } = montar();
     await act(async () => {});
     expect(container.querySelector(".leaflet-marker-pane img")).toBeNull(); // so os tiles do fundo usam <img>
     expect(container.querySelector(".av-icone.emerg .av-rot")?.firstChild?.textContent).toBe("<img src=x");
@@ -68,22 +71,26 @@ describe("MapaAereo", () => {
 
   it("falha do ao vivo mantem a foto e avisa", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
-    const { container } = render(<MapaAereo foto={foto} />);
+    const { container } = montar();
     await act(async () => {});
     expect(container.querySelector(".alvos .sub")?.textContent).toBe(
       "4 no raio de 50 km · foto da coleta das 13:16 · ao vivo indisponível (HTTP 502)");
     expect(container.querySelectorAll(".av-icone")).toHaveLength(4);
   });
 
-  it("sem contexto seguro o botao explica por que nao localiza", async () => {
-    render(<MapaAereo foto={foto} />);
+  it("sem a posicao do navegador o mapa diz que usa o .env e onde ativar", async () => {
+    montar();
     await act(async () => {});
-    fireEvent.click(screen.getByText("◎ Usar minha localização"));
-    expect(screen.getByText("localização do navegador só funciona em https ou localhost")).toBeTruthy();
+    expect(screen.getByText("Centro: posição padrão do .env · ative sua localização na barra lateral")).toBeTruthy();
   });
 });
 
 describe("localizacao e URL", () => {
+  it("URL do pais leva o ponto escolhido", () => {
+    expect(urlLocal(null)).toBe("/api/local");
+    expect(urlLocal({ lat: 38.72, lon: -9.14 })).toBe("/api/local?lat=38.7200&lon=-9.1400");
+  });
+
   it("URL leva o centro escolhido com 4 casas", () => {
     expect(urlAeronaves(null, 50)).toBe("/api/aeronaves?raio_km=50");
     expect(urlAeronaves({ lat: -3.123456, lon: -38.987654 }, 30)).toBe("/api/aeronaves?raio_km=30&lat=-3.1235&lon=-38.9877");

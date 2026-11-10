@@ -9,7 +9,7 @@ const ESTADO_REG: Record<string, [string, string]> = {
   queda: ["QUEDA DETECTADA", "n2"],
 };
 const hora = (t: number | string) =>
-  new Date(t).toLocaleTimeString("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit" });
+  new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); // fuso do navegador
 
 export type EstadoRede = "online" | "instavel" | "offline";
 

@@ -2,10 +2,19 @@ import { useEstado, type Leitura } from "./api";
 import { FaixaAmeaca } from "./componentes/FaixaAmeaca";
 import { Lateral, horaLocal } from "./componentes/Lateral";
 import { Setor } from "./componentes/Setor";
+import { ProvedorLocalizacao } from "./localizacao";
 import { VisaoGeral, idAba } from "./componentes/VisaoGeral";
 import { useHashAba } from "./useHashAba";
 
 export function Painel({ leitura }: { leitura: Leitura }) {
+  return (
+    <ProvedorLocalizacao>
+      <PainelConteudo leitura={leitura} />
+    </ProvedorLocalizacao>
+  );
+}
+
+function PainelConteudo({ leitura }: { leitura: Leitura }) {
   const { estado, erro, ultimaResposta } = leitura;
   const ids = estado ? ["sec-00", ...estado.setores.map((s) => idAba(s.codigo))] : undefined;
   const aba = useHashAba(ids);
