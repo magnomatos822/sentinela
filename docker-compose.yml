@@ -1,0 +1,27 @@
+name: sentinela
+
+services:
+  backend:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_PATH: /data/sentinela.db
+    volumes:
+      - sentinela-data:/data
+    expose:
+      - "8000"            # so na rede interna do compose; quem fala com a internet e o frontend
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${PORTA:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  sentinela-data:

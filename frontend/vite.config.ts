@@ -1,0 +1,11 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+// no desenvolvimento (npm run dev) o Vite repassa /api para o backend local;
+// no container quem faz isso e o nginx (nginx.conf)
+export default defineConfig({
+  plugins: [react()],
+  server: { proxy: { "/api": "http://localhost:8000" } },
+  test: { environment: "jsdom" },
+});

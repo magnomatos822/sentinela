@@ -1,0 +1,123 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { urlAeronaves } from "../api";
+import { estadoTeste } from "../teste/dados";
+import type { Aeronaves } from "../tipos";
+import { useLocalizacao } from "../useLocalizacao";
+import { renderHook } from "@testing-library/react";
+import { MapaAereo } from "./MapaAereo";
+
+const foto = estadoTeste().setores.find((s) => s.radar)!.radar!;
+const FOR = { iata: "FOR", icao: "SBFZ", cidade: "Fortaleza", lat: -3.776, lon: -38.533 };
+const GRU = { iata: "GRU", icao: "SBGR", cidade: "São Paulo", lat: -23.436, lon: -46.473 };
+
+const vivo: Aeronaves = {
+  hora: "13:40:05", centro: { lat: -3.7171, lon: -38.5359 }, raio_km: 50,
+  aeroporto: { nome: "SBFZ", lat: -3.7763, lon: -38.5326 },
+  ac: [
+    { id: "TAM3506", tipo: "A320", matricula: "PR-XYZ", lat: -4.1, lon: -38.6, km: 43, alt: 8000, rumo: 20, gs: 280,
+      vs: -900, squawk: "", emerg: false, rota: { origem: GRU, destino: FOR, plausivel: true } },
+    { id: "TAM3487", tipo: "A321", matricula: "", lat: -3.5, lon: -38.4, km: 28, alt: 18550, rumo: 350, gs: 400,
+      vs: null, squawk: "", emerg: false, rota: { origem: FOR, destino: { ...GRU, iata: "SSA" }, plausivel: false } },
+    { id: "<img src=x onerror=alert(1)>", tipo: "", matricula: "", lat: -3.6, lon: -38.5, km: 13, alt: 3000, rumo: 0,
+      gs: 150, vs: null, squawk: "7700", emerg: true, rota: null },
+  ],
+};
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(vivo), { status: 200 })));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe("MapaAereo", () => {
+  it("troca a foto pelos dados ao vivo e desenha aeronaves, direcao e rotas", async () => {
+    const { container } = render(<MapaAereo foto={foto} />);
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledWith("/api/aeronaves?raio_km=50", expect.anything());
+    expect(container.querySelector(".alvos .sub")?.textContent).toBe("3 no raio de 50 km · ao vivo 13:40:05");
+    const itens = [...container.querySelectorAll(".alvos li")].map((li) => li.textContent);
+    expect(itens[0]).toBe("TAM3506 · A320 · 43.0 km · 8000 ft · 519 km/h · GRU → FOR");
+    expect(itens[1]).toContain("FOR → SSA (?)");
+    expect(container.querySelectorAll(".av-icone")).toHaveLength(3);
+    expect(container.querySelectorAll(".av-icone.emerg")).toHaveLength(1);
+    expect(container.querySelectorAll("path.vetor")).toHaveLength(3);            // todas voando com rumo e velocidade
+    expect(container.querySelectorAll("path.rota:not(.incerta):not(.apt-destino)")).toHaveLength(1);
+    expect(container.querySelectorAll("path.rota.incerta:not(.apt-destino)")).toHaveLength(1);
+    expect([...container.querySelectorAll(".rot-destino")].map((t) => t.textContent)).toEqual(
+      expect.arrayContaining(["FOR", "SSA", "SBFZ"]));
+    expect(container.querySelector(".voce")).toBeTruthy();
+    const tiles = [...container.querySelectorAll("img.leaflet-tile")].map((t) => t.getAttribute("src") ?? "");
+    expect(tiles.some((s) => s.includes("/World_Dark_Gray_Base/MapServer/tile/"))).toBe(true);
+    expect(tiles.some((s) => s.includes("/World_Dark_Gray_Reference/MapServer/tile/"))).toBe(true);
+    expect(tiles.every((s) => s.startsWith("https://server.arcgisonline.com/"))).toBe(true);
+    const camadas = [...container.querySelectorAll<HTMLElement>(".leaflet-tile-pane .leaflet-layer")];
+    expect(camadas.map((c) => c.style.opacity)).toEqual(["", "0.5"]); // fundo opaco (padrao), nomes a 50%
+  });
+
+  it("texto da API nunca vira HTML no mapa", async () => {
+    const { container } = render(<MapaAereo foto={foto} />);
+    await act(async () => {});
+    expect(container.querySelector(".leaflet-marker-pane img")).toBeNull(); // so os tiles do fundo usam <img>
+    expect(container.querySelector(".av-icone.emerg .av-rot")?.firstChild?.textContent).toBe("<img src=x");
+  });
+
+  it("falha do ao vivo mantem a foto e avisa", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    const { container } = render(<MapaAereo foto={foto} />);
+    await act(async () => {});
+    expect(container.querySelector(".alvos .sub")?.textContent).toBe(
+      "4 no raio de 50 km · foto da coleta das 13:16 · ao vivo indisponível (HTTP 502)");
+    expect(container.querySelectorAll(".av-icone")).toHaveLength(4);
+  });
+
+  it("sem contexto seguro o botao explica por que nao localiza", async () => {
+    render(<MapaAereo foto={foto} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("◎ Usar minha localização"));
+    expect(screen.getByText("localização do navegador só funciona em https ou localhost")).toBeTruthy();
+  });
+});
+
+describe("localizacao e URL", () => {
+  it("URL leva o centro escolhido com 4 casas", () => {
+    expect(urlAeronaves(null, 50)).toBe("/api/aeronaves?raio_km=50");
+    expect(urlAeronaves({ lat: -3.123456, lon: -38.987654 }, 30)).toBe("/api/aeronaves?raio_km=30&lat=-3.1235&lon=-38.9877");
+  });
+
+  it("usa a posicao do navegador, lembra a escolha e volta para o .env", () => {
+    const geo = {
+      getCurrentPosition: vi.fn((ok: PositionCallback) =>
+        ok({ coords: { latitude: -3.75, longitude: -38.5, accuracy: 120 } } as GeolocationPosition)),
+    } as unknown as Geolocation;
+    vi.stubGlobal("isSecureContext", true);
+    const { result } = renderHook(() => useLocalizacao(geo));
+    expect(result.current.fonte).toBe("casa");
+    act(() => result.current.usarNavegador());
+    expect(result.current.ponto).toEqual({ lat: -3.75, lon: -38.5 });
+    expect(result.current.precisaoM).toBe(120);
+    expect(localStorage.getItem("sentinela.localizacao")).toBe("navegador");
+
+    const segundo = renderHook(() => useLocalizacao(geo)); // reabrir: pede de novo sozinho
+    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(2);
+    expect(segundo.result.current.fonte).toBe("navegador");
+
+    act(() => result.current.usarCasa());
+    expect(result.current.ponto).toBeNull();
+    expect(localStorage.getItem("sentinela.localizacao")).toBeNull();
+  });
+
+  it("permissao negada vira mensagem", () => {
+    const geo = { getCurrentPosition: vi.fn((_: PositionCallback, erro: PositionErrorCallback) =>
+      erro({ code: 1, message: "denied" } as GeolocationPositionError)) } as unknown as Geolocation;
+    vi.stubGlobal("isSecureContext", true);
+    const { result } = renderHook(() => useLocalizacao(geo));
+    act(() => result.current.usarNavegador());
+    expect(result.current.erro).toBe("permissão de localização negada");
+    expect(result.current.fonte).toBe("casa");
+  });
+});

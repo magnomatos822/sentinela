@@ -1,0 +1,162 @@
+"""API HTTP do Sentinela. Uma thread coleta em segundo plano; as rotas so leem o ultimo estado.
+
+    uvicorn app.api:app --host 0.0.0.0 --port 8000
+"""
+import logging
+import threading
+import time
+from contextlib import asynccontextmanager
+from datetime import timedelta
+
+from fastapi import FastAPI, HTTPException, Query
+
+from . import aeronaves, banco, ciclo, conectividade
+from .coletores import VETORES
+from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
+                     ROTULO)
+from .modelos import Aeronaves, Conectividade, Estado, Saude
+from .util import agora
+
+log = logging.getLogger("sentinela")
+ESPERA_MINIMA_S = 60  # entre coletas forcadas por POST /api/coletar
+
+
+def montar_estado(res, geral, quando):
+    setores = []
+    for i, (chave, titulo, _, _) in enumerate(VETORES, 1):
+        r = res[chave]
+        radar = None
+        if r.get("radar"):
+            nome, la, lo = AEROPORTO
+            radar = {**r["radar"], "centro": {"lat": CASA_LAT, "lon": CASA_LON}, "raio_km": RADAR_KM,
+                     "aeroporto": {"nome": nome, "lat": la, "lon": lo}}
+        setores.append({"chave": chave, "codigo": f"SEC-{i:02d}", "titulo": titulo, "nivel": r["nivel"],
+                        "rotulo": ROTULO[r["nivel"]], "resumo": r["resumo"],
+                        "detalhes": [{"t": d["t"], "u": d.get("u") or None} for d in r["detalhes"]],
+                        "radar": radar})
+    return Estado(atualizado_em=quando, geral=geral, rede=res["conectividade"]["nivel"],
+                  local={"lat": LAT, "lon": LON, "raio_nm": RAIO_NM}, setores=setores)
+
+
+class Ocupado(Exception):
+    def __init__(self, motivo, espera_s=None):
+        super().__init__(motivo)
+        self.espera_s = espera_s
+
+
+class Monitor:
+    def __init__(self, executar=ciclo.executar, intervalo_s=INTERVALO_MIN * 60):
+        self._executar = executar
+        self.intervalo_s = intervalo_s
+        self._trava_coleta = threading.Lock()
+        self._trava_dados = threading.Lock()
+        self._ultima_tentativa = None  # time.monotonic() do inicio da ultima coleta
+        self.estado = None
+        self.ultimo_ciclo = None
+        self.proximo_ciclo = None
+
+    @property
+    def coletando(self):
+        return self._trava_coleta.locked()
+
+    def coletar(self):
+        """Roda uma coleta se nenhuma estiver em andamento. Nunca levanta excecao."""
+        if not self._trava_coleta.acquire(blocking=False):
+            return False
+        try:
+            self._ultima_tentativa = time.monotonic()
+            res, geral = self._executar()
+            est = montar_estado(res, geral, agora())
+            with self._trava_dados:
+                self.estado, self.ultimo_ciclo = est, est.atualizado_em
+            return True
+        except Exception:  # nunca derrubar a thread: o painel mostra o ultimo estado bom
+            log.exception("erro no ciclo")
+            return False
+        finally:
+            self._trava_coleta.release()
+
+    def forcar(self):
+        if self.coletando:
+            raise Ocupado("coleta em andamento")
+        if self._ultima_tentativa is not None:
+            passou = time.monotonic() - self._ultima_tentativa
+            if passou < ESPERA_MINIMA_S:
+                raise Ocupado("coleta recente", int(ESPERA_MINIMA_S - passou) + 1)
+        return self.coletar()
+
+    def laco(self, parar):
+        while not parar.is_set():
+            self.coletar()
+            self.proximo_ciclo = agora() + timedelta(seconds=self.intervalo_s)
+            parar.wait(self.intervalo_s)
+
+
+def create_app(monitor=None, iniciar_laco=True, sonda=None):
+    monitor = monitor or Monitor()
+    sonda = sonda or conectividade.sonda
+
+    @asynccontextmanager
+    async def ciclo_de_vida(app):
+        parar = threading.Event()
+        if iniciar_laco:
+            threading.Thread(target=monitor.laco, args=(parar,), name="coleta", daemon=True).start()
+            threading.Thread(target=sonda.laco, args=(parar,), name="conectividade", daemon=True).start()
+        yield
+        parar.set()
+
+    app = FastAPI(title="Sentinela Fortaleza", version="2.0", lifespan=ciclo_de_vida)
+    app.state.monitor = monitor
+
+    @app.get("/api/estado", response_model=Estado)
+    def estado():
+        if monitor.estado is None:
+            raise HTTPException(503, "primeira coleta ainda em andamento", headers={"Retry-After": "10"})
+        return monitor.estado
+
+    @app.get("/api/saude", response_model=Saude)
+    def saude():
+        return Saude(ok=True, coletando=monitor.coletando, ultimo_ciclo=monitor.ultimo_ciclo,
+                     proximo_ciclo=monitor.proximo_ciclo)
+
+    @app.get("/api/conectividade", response_model=Conectividade)
+    def conectividade_detalhe(horas: int = Query(24, ge=1, le=24 * 7)):
+        """Ultima medida (a cada 60 s), visao regional e IP (coleta de 15 min) e historico agregado."""
+        con = banco.db()
+        try:
+            conectividade.preparar(con)
+            hist = conectividade.historico(con, horas=horas, bloco_min=5 if horas <= 24 else 30)
+        finally:
+            con.close()
+        cint = sonda.cinturao and {**sonda.cinturao,
+                                   "problemas": conectividade.problemas_cinturao(sonda.cinturao, sonda.ultima)}
+        return {"agora": sonda.ultima, "regional": sonda.regional, "regional_em": sonda.regional_em,
+                "cinturao": cint, "ip": sonda.ip, "historico": hist}
+
+    @app.get("/api/aeronaves", response_model=Aeronaves)
+    def aeronaves_ao_vivo(lat: float = Query(CASA_LAT, ge=-90, le=90), lon: float = Query(CASA_LON, ge=-180, le=180),
+                          raio_km: float = Query(RADAR_KM, gt=0, le=RAIO_MAX_KM)):
+        """Aeronaves agora (cache de 10 s) num raio do ponto; sem lat/lon usa CASA_LAT/CASA_LON."""
+        try:
+            r = aeronaves.listar(lat, lon, raio_km)
+        except Exception as e:
+            log.warning("aeronaves ao vivo indisponiveis: %s", e)
+            raise HTTPException(502, f"fonte ADS-B indisponível ({type(e).__name__})")
+        nome, la, lo = AEROPORTO
+        return {**r, "aeroporto": {"nome": nome, "lat": la, "lon": lo}}
+
+    @app.post("/api/coletar", response_model=Estado)
+    def coletar():
+        try:
+            ok = monitor.forcar()
+        except Ocupado as e:
+            h = {"Retry-After": str(e.espera_s)} if e.espera_s else None
+            raise HTTPException(429, str(e), headers=h)
+        if not ok:
+            raise HTTPException(502, "coleta falhou; veja o log do backend")
+        return monitor.estado
+
+    return app
+
+
+app = create_app()

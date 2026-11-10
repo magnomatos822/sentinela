@@ -1,0 +1,141 @@
+"""Aeronaves ao vivo perto de um ponto, com a rota programada de cada voo.
+
+O ADS-B nao transmite plano de voo; a origem/destino vem de uma base publica por indicativo
+(vrs-standing-data.adsb.lol), que pode estar desatualizada. Por isso cada rota leva `plausivel`:
+o rumo atual precisa apontar (mais ou menos) para o destino.
+"""
+import math
+import re
+import threading
+import time
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
+
+from .config import AERONAVES_CACHE_S, RAIO_NM, ROTA_APROXIMACAO, ROTA_DESVIO_MAX, ROTAS_TTL_S
+from .util import agora, dist_km, get_json
+
+FONTES = ("https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
+          "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}")
+URL_ROTA = "https://vrs-standing-data.adsb.lol/routes/{p}/{cs}.json"
+INDICATIVO = re.compile(r"^[A-Z0-9]{3,8}$")
+
+_trava = threading.Lock()
+_cache_vivo = {}   # (lat, lon, nm) -> (instante, [aeronaves cruas])
+_cache_rota = {}   # indicativo -> (expira_em, rota crua ou None)
+ROTA_FALHA_TTL_S = 300  # base fora do ar: tenta de novo logo
+
+
+def rumo_graus(lat1, lon1, lat2, lon2):
+    """Rumo inicial (0 = norte, sentido horario) de 1 para 2."""
+    la1, la2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    y = math.sin(dl) * math.cos(la2)
+    x = math.cos(la1) * math.sin(la2) - math.sin(la1) * math.cos(la2) * math.cos(dl)
+    return math.degrees(math.atan2(y, x)) % 360
+
+
+def desvio(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+def buscar_ao_vivo(lat, lon, raio_km):
+    """Aeronaves cruas da adsb.lol (reserva: airplanes.live). Coordenadas arredondadas (~1 km)."""
+    chave = (round(lat, 2), round(lon, 2), min(RAIO_NM, math.ceil(raio_km / 1.852) + 1))
+    with _trava:
+        c = _cache_vivo.get(chave)
+        if c and time.monotonic() - c[0] < AERONAVES_CACHE_S:
+            return c[1]
+    erro = None
+    for u in FONTES:
+        try:
+            d = get_json(u.format(lat=chave[0], lon=chave[1], nm=chave[2]))
+            ac = d.get("ac") or d.get("aircraft") or []
+            break
+        except Exception as e:
+            erro = e
+    else:
+        raise erro
+    with _trava:
+        _cache_vivo.clear()  # so o ultimo ponto consultado interessa
+        _cache_vivo[chave] = (time.monotonic(), ac)
+    return ac
+
+
+def rota_crua(indicativo):
+    """Lista de aeroportos da rota (>= 2) na base publica, ou None. Guarda o resultado, inclusive a falta."""
+    if not INDICATIVO.match(indicativo):
+        return None
+    with _trava:
+        c = _cache_rota.get(indicativo)
+        if c and time.monotonic() < c[0]:
+            return c[1]
+    ttl = ROTAS_TTL_S
+    try:
+        d = get_json(URL_ROTA.format(p=indicativo[:2], cs=indicativo))
+        aps = [{"iata": a.get("iata") or "", "icao": a.get("icao") or "", "cidade": a.get("location") or "",
+                "lat": float(a["lat"]), "lon": float(a["lon"])} for a in d.get("_airports") or []]
+        rota = aps if len(aps) >= 2 else None
+    except urllib.error.HTTPError as e:
+        rota = None  # 404: indicativo sem rota na base
+        if e.code != 404:
+            ttl = ROTA_FALHA_TTL_S
+    except Exception:
+        rota, ttl = None, ROTA_FALHA_TTL_S
+    with _trava:
+        _cache_rota[indicativo] = (time.monotonic() + ttl, rota)
+    return rota
+
+
+def escolher_trecho(aps, lat, lon):
+    """Em rotas com escala (A-B-C), o trecho em que a aeronave esta: menor desvio do caminho direto."""
+    return min(zip(aps, aps[1:]),
+               key=lambda od: dist_km(od[0]["lat"], od[0]["lon"], lat, lon)
+               + dist_km(lat, lon, od[1]["lat"], od[1]["lon"])
+               - dist_km(od[0]["lat"], od[0]["lon"], od[1]["lat"], od[1]["lon"]))
+
+
+def em_aproximacao(km_destino, alt):
+    """Perto do destino o rumo muda muito (circuito, vetoracao), entao ele nao serve para conferir a rota."""
+    km_max, ft_max = ROTA_APROXIMACAO
+    return km_destino < 15 or (km_destino < km_max and isinstance(alt, (int, float)) and alt < ft_max)
+
+
+def montar_rota(aps, lat, lon, rumo, alt=None):
+    if not aps:
+        return None
+    origem, destino = escolher_trecho(aps, lat, lon)
+    plausivel = None
+    if isinstance(rumo, (int, float)):
+        km_destino = dist_km(lat, lon, destino["lat"], destino["lon"])
+        plausivel = (em_aproximacao(km_destino, alt)
+                     or desvio(rumo, rumo_graus(lat, lon, destino["lat"], destino["lon"])) <= ROTA_DESVIO_MAX)
+    return {"origem": origem, "destino": destino, "plausivel": plausivel}
+
+
+def listar(lat, lon, raio_km):
+    ac = buscar_ao_vivo(lat, lon, raio_km)
+    perto = []
+    for a in ac:
+        if not isinstance(a.get("lat"), (int, float)) or not isinstance(a.get("lon"), (int, float)):
+            continue
+        km = dist_km(lat, lon, a["lat"], a["lon"])
+        if km <= raio_km:
+            perto.append((km, a))
+    indicativos = {str(a.get("flight") or "").strip().upper() for _, a in perto} - {""}
+    with ThreadPoolExecutor(8) as ex:
+        rotas = dict(zip(indicativos, ex.map(rota_crua, indicativos)))
+    saida = []
+    for km, a in sorted(perto, key=lambda x: x[0]):
+        cs = str(a.get("flight") or "").strip().upper()
+        rumo = a.get("track")
+        saida.append({
+            "id": cs or str(a.get("r") or a.get("hex") or "?").strip(),
+            "tipo": str(a.get("t") or ""), "matricula": str(a.get("r") or ""),
+            "lat": a["lat"], "lon": a["lon"], "km": km,
+            "alt": a.get("alt_baro"), "rumo": rumo, "gs": a.get("gs"),
+            "vs": a.get("baro_rate"), "squawk": str(a.get("squawk") or ""),
+            "emerg": str(a.get("squawk")) in ("7500", "7600", "7700"),
+            "rota": montar_rota(rotas.get(cs), a["lat"], a["lon"], rumo, a.get("alt_baro")),
+        })
+    return {"hora": agora().strftime("%H:%M:%S"), "centro": {"lat": lat, "lon": lon}, "raio_km": raio_km,
+            "ac": saida}

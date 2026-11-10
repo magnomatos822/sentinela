@@ -1,0 +1,91 @@
+import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEstado } from "./api";
+import { Painel } from "./App";
+import { estadoTeste } from "./teste/dados";
+
+afterEach(() => {
+  cleanup();
+  window.location.hash = "";
+  vi.useRealTimers();
+});
+
+const ok = { estado: estadoTeste(), erro: null, ultimaResposta: new Date("2026-11-10T16:16:00Z") };
+
+describe("Painel", () => {
+  it("abre na visao geral com os 10 setores e a barra lateral", () => {
+    const { container } = render(<Painel leitura={ok} />);
+    expect(container.querySelectorAll(".mini")).toHaveLength(10);
+    expect(container.querySelectorAll(".lateral .item")).toHaveLength(11);
+    expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-00");
+    expect(container.querySelector(".geral")?.className).toContain("n1");
+    expect(screen.getByText("REDE ONLINE")).toBeTruthy();
+    expect(container.querySelector(".mini.nx")).toBeTruthy(); // nivel null -> cinza
+  });
+
+  it("abre a aba da ancora e mostra o mapa com a foto da coleta enquanto o ao vivo nao chega", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); // ao vivo pendente
+    window.location.hash = "#sec-06";
+    const { container } = render(<Painel leitura={ok} />);
+    expect(container.querySelector(".mini")).toBeNull();
+    expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-06");
+    expect(container.querySelector(".mapa")?.getAttribute("aria-label")).toBe("Mapa: 4 aeronave(s) a até 50 km");
+    expect(container.querySelectorAll(".alvos li")).toHaveLength(4);
+    expect(container.querySelector(".alvos .sub")?.textContent).toBe("4 no raio de 50 km · foto da coleta das 13:16");
+    vi.unstubAllGlobals();
+  });
+
+  it("texto da API e renderizado como texto e link perigoso vira texto", () => {
+    window.location.hash = "#sec-02";
+    const { container } = render(<Painel leitura={ok} />);
+    expect(container.querySelector("script")).toBeNull();
+    expect(screen.getByText("<script>alert(1)</script>")).toBeTruthy();
+    const links = [...container.querySelectorAll(".card a")].map((a) => a.getAttribute("href"));
+    expect(links).toEqual(["https://inmet/1"]);
+    expect(screen.getByText("link ruim").tagName).toBe("LI");
+  });
+
+  it("falha da API mostra aviso e mantem o ultimo estado", () => {
+    const { container } = render(<Painel leitura={{ ...ok, erro: "HTTP 502" }} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/Dados desatualizados · última resposta 10\/11\/2026 13:16 · HTTP 502/);
+    expect(container.querySelectorAll(".mini")).toHaveLength(10);
+  });
+
+  it("sem estado ainda mostra a tela de espera", () => {
+    render(<Painel leitura={{ estado: null, erro: "primeira coleta em andamento", ultimaResposta: null }} />);
+    expect(screen.getByRole("status").textContent).toBe("AGUARDANDO BACKEND · primeira coleta em andamento");
+  });
+});
+
+describe("useEstado", () => {
+  it("busca de novo no intervalo e uma falha nao apaga o estado", async () => {
+    vi.useFakeTimers();
+    const respostas: (() => Promise<ReturnType<typeof estadoTeste>>)[] = [
+      () => Promise.resolve(estadoTeste()),
+      () => Promise.reject(new Error("HTTP 502")),
+      () => Promise.resolve({ ...estadoTeste(), geral: 2 as const }),
+    ];
+    let n = 0;
+    const buscar = vi.fn(() => respostas[n++]());
+    const { result } = renderHook(() => useEstado(buscar, 60_000));
+    await act(async () => {});
+    expect(result.current.estado?.geral).toBe(1);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(result.current.erro).toBe("HTTP 502");
+    expect(result.current.estado?.geral).toBe(1);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(result.current.erro).toBeNull();
+    expect(result.current.estado?.geral).toBe(2);
+    expect(buscar).toHaveBeenCalledTimes(3);
+  });
+
+  it("antes da primeira resposta tenta a cada 5 s", async () => {
+    vi.useFakeTimers();
+    const buscar = vi.fn(() => Promise.reject(new Error("primeira coleta em andamento")));
+    renderHook(() => useEstado(buscar, 60_000));
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(buscar).toHaveBeenCalledTimes(4);
+  });
+});
