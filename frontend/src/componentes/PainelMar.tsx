@@ -1,5 +1,6 @@
 import type { Detalhe, MarCosta } from "../tipos";
 import { useJanela } from "../janela";
+import { BlocoEmbarcacoes } from "./Embarcacoes";
 import { SerieTempo } from "./SerieTempo";
 
 const CARDEAIS = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
@@ -92,6 +93,8 @@ export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; e
           )}
         </div>
       </div>
+
+      <BlocoEmbarcacoes centro={{ lat: dados.lat, lon: dados.lon }} />
 
       {janela !== "agora" && (
       <>

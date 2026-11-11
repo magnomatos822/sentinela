@@ -364,3 +364,17 @@ text-transform:uppercase}
 .tab-chuva{display:grid;grid-template-columns:minmax(80px,1fr) repeat(4,auto);gap:4px 10px;align-items:center;
 font-size:12.5px;font-family:var(--mono)}
 .tab-chuva span:not(:first-child){text-align:right}
+/* Embarcacoes (AIS): cor por tipo + forma (seta = em movimento, circulo = parado); vermelho so para socorro */
+.emb{margin:10px 0}
+.mapa-emb{height:clamp(260px,42vh,420px);margin:8px 0}
+.anel-emb{stroke:var(--cy);opacity:.45}
+.emb-icone{background:none;border:0}
+.emb-icone path,.emb-icone circle{fill:var(--c);stroke:#04070b;stroke-width:1;filter:drop-shadow(0 0 2px var(--c))}
+.cat-carga{--c:#3ee6ff}.cat-tanque{--c:#ff8a3d}.cat-passageiros{--c:#b48cff}.cat-pesca{--c:#7bd88f}.cat-recreio{--c:#ff7ab6}
+.cat-servico{--c:#e6d36a}.cat-outro{--c:#8aa0ab}.cat-desconhecido{--c:#5b7480}.emb-icone.socorro{--c:var(--v2)}
+.emb-legenda{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 8px}
+.emb-legenda i.l-emb{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;
+background:var(--c);border:0}
+.tab-emb{grid-template-columns:minmax(120px,1.2fr) minmax(90px,auto) 1fr auto}
+.emb-socorro,.emb-socorro .tab-nome{color:var(--v2);font-weight:700}
+@media (max-width:620px){.tab-emb{grid-template-columns:1fr auto}}

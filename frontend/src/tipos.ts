@@ -545,3 +545,33 @@ export interface EspacoClima {
   nivel: Nivel;
   impacto: string | null;
 }
+
+export interface Embarcacao {
+  mmsi: string;
+  nome: string | null;
+  categoria: string | null; // carga, tanque, passageiros, pesca, recreio, servico, outro; null = desconhecido
+  tipo: number | null;
+  lat: number;
+  lon: number;
+  km: number;
+  sog: number | null; // nos
+  rumo: number | null;
+  parado: boolean;
+  status: string | null;
+  destino: string | null;
+  quando: string | null;
+  idade_min: number;
+  socorro: string | null;
+}
+
+/** Embarcacoes (AIS, aisstream.io) perto do usuario. Informativo. */
+export interface Embarcacoes {
+  ativo: boolean;
+  raio_km: number;
+  conectado?: boolean;
+  erro?: string | null;
+  minutos_coletando?: number;
+  total?: number;
+  por_categoria?: Record<string, number>;
+  navios: Embarcacao[];
+}

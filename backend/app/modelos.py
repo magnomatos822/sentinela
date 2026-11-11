@@ -755,3 +755,33 @@ class TempoCard(BaseModel):
     nivel: Nivel
     motivos: list[str]
     atualizado: datetime
+
+
+class Embarcacao(BaseModel):
+    mmsi: str
+    nome: Optional[str] = None
+    categoria: Optional[str] = None         # carga, tanque, passageiros, pesca, recreio, servico, outro; None = desconhecido
+    tipo: Optional[int] = None              # codigo de tipo de navio do AIS
+    lat: float
+    lon: float
+    km: float
+    sog: Optional[float] = None             # velocidade em nos
+    rumo: Optional[float] = None            # graus (rumo no fundo; sem ele, a proa)
+    parado: bool = False
+    status: Optional[str] = None
+    destino: Optional[str] = None
+    quando: Optional[datetime] = None       # horario da posicao (UTC)
+    idade_min: int = 0
+    socorro: Optional[str] = None           # transmissor de socorro AIS (prefixo 970/972/974)
+
+
+class Embarcacoes(BaseModel):
+    """Embarcacoes (AIS, aisstream.io) a ate raio_km do usuario. Informativo: nao muda nivel."""
+    ativo: bool                             # False: sem AISSTREAM_KEY
+    raio_km: int
+    conectado: bool = False
+    erro: Optional[str] = None
+    minutos_coletando: int = 0              # ha quanto tempo a area do usuario esta assinada
+    total: int = 0
+    por_categoria: dict[str, int] = {}
+    navios: list[Embarcacao] = []

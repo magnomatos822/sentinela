@@ -165,6 +165,13 @@ MAR_RESSACA_M = (2.5, 4.0)            # ondas nas proximas 24 h: amarelo / verme
 MAR_AVANCO_ONDA_M = (2.0, 3.0)        # avanco do mar: na mesma hora, ondas >= isso...
 MAR_AVANCO_MARE_FRACAO = 0.85         # ...com nivel >= 85% da maior preamar prevista (relativo ao local)...
 MAR_SIZIGIA_DIAS = 2                  # ...em sizigia (ate 2 dias da lua nova ou cheia)
+# Embarcacoes (AIS) pelo aisstream.io (app/embarcacoes.py): WebSocket com chave gratuita; sem chave o bloco fica inativo.
+AISSTREAM_KEY = os.environ.get("AISSTREAM_KEY") or ""
+EMB_RAIO_KM = 30                      # embarcacoes listadas a ate isso do usuario
+EMB_AREA_TTL_S = 1800                 # area deixa de ser assinada se ninguem a pediu nesse tempo
+EMB_EXPIRA_S = 1800                   # embarcacao sem posicao nova ha mais que isso sai da lista
+EMB_MAX_AREAS = 20                    # areas assinadas ao mesmo tempo (as pedidas mais recentemente)
+
 # Chuva observada (Cemaden, so Brasil): estacoes do municipio do usuario. A Cemaden usa limiares por municipio que
 # nao sao publicos; estes sao heuristica de alagamento para chuva acumulada.
 CHUVA_CEMADEN_MM = (60, 100)          # maior acumulado em 24 h entre as estacoes ativas: amarelo / vermelho

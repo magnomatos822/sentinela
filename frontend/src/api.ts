@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Aeronaves, Avisos, Conectividade, Estado, InfraCard, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, InfraCard, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -168,4 +168,15 @@ export const urlInfra = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPo
 export function useInfra(p: Ponto | null, janela: "24h" | "7d" = "24h") {
   const url = urlInfra(p, janela);
   return usePeriodico(url, (s) => getJson<InfraCard>(url, s), INTERVALO_AMBIENTE_MS);
+}
+
+export const INTERVALO_EMBARCACOES_MS = 60_000;
+
+export const urlEmbarcacoes = (p: Ponto | null) =>
+  p ? `/api/embarcacoes?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}` : "/api/embarcacoes";
+
+/** Embarcacoes (AIS) perto da posicao do usuario, a cada 60 s; so e chamado quando o card do mar aparece. */
+export function useEmbarcacoes(p: Ponto | null, intervalo = INTERVALO_EMBARCACOES_MS) {
+  const url = urlEmbarcacoes(p);
+  return usePeriodico(url, (s) => getJson<Embarcacoes>(url, s), intervalo);
 }

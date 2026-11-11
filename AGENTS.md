@@ -46,7 +46,7 @@ Regras:
   `app/tempo.py`: Open-Meteo Forecast com `timezone=auto`, agora + séries + 7 dias + UV; nível nas próximas 48 h
   com chuva, neve, rajada, calor, frio extremo e granizo), riscos naturais
   (`/api/riscos?lat&lon`, `app/riscos.py`), saúde (`/api/saude-local?lat&lon`, `app/saude.py`; `/api/saude` é o
-  healthcheck), mar e costa (`/api/mar?lat&lon`, `app/mar.py`) e conectividade (`/api/conectividade?lat&lon`: a
+  healthcheck), mar e costa (`/api/mar?lat&lon`, `app/mar.py`; embarcações AIS em `/api/embarcacoes?lat&lon`, `app/embarcacoes.py`: aisstream.io com `AISSTREAM_KEY`, uma conexão WebSocket contínua assina retângulos em volta dos pontos pedidos nos últimos 30 min — centro arredondado a 0,1° —, navios em memória por MMSI; informativo, socorro AIS 970/972/974 só destacado; cobertura de antenas voluntárias: em 11/2026 zero navios no Ceará, 35 em Santos em 3 min, e o painel diz "nenhum receptor cobre esta orla" em vez de lista vazia) e conectividade (`/api/conectividade?lat&lon`: a
   rede medida é a do servidor; a visão regional da IODA é o estado/província do usuário — polígono em
   `app/dados/regioes.json`, Natural Earth admin-1 com ISO 3166-2, casado com a IODA pelo `ne_region_id` = `diss_me`
   — e o país; o Cinturão Digital/ETICE só aparece com o ponto em `ETICE_COBERTURA` = `BR-CE`). `local.regiao(lat, lon)`
