@@ -1,4 +1,4 @@
-import type { BlocosAmbiente, RiscosCard, SaudeCard } from "../tipos";
+import type { BlocosAmbiente, Chuva, InfraCard, RiscosCard, SaudeCard } from "../tipos";
 
 const AGORA = Date.parse("2026-11-10T15:00:00Z");
 
@@ -72,5 +72,32 @@ export const riscosCard = (extra: Partial<RiscosCard> = {}): RiscosCard => ({
       pais: "Philippines", link: "javascript:alert(1)", data: null }],
     mundo_total: 1, atualizado: new Date(AGORA).toISOString(),
   },
+  ...extra,
+});
+
+export const chuvaCemaden = (extra: Partial<Chuva> = {}): Chuva => ({
+  cobertura: true, municipio: "2304400", cidade: "FORTALEZA", estacoes: 12, ativas: 3,
+  lista: [{ nome: "João XXIII", t: new Date(AGORA).toISOString(), mm: { "1h": 3, "3h": 5, "6h": 9, "12h": 20, "24h": 65.2, "48h": 70, "72h": 80.1, "96h": 80.1 } },
+    { nome: "Vila Pery", t: new Date(AGORA).toISOString(), mm: { "1h": 0, "3h": 0, "6h": 0, "12h": 2, "24h": 7.5, "48h": 7.5, "72h": 7.5, "96h": 7.5 } },
+    { nome: "Passaré", t: new Date(AGORA).toISOString(), mm: { "1h": 0, "3h": 0, "6h": 0, "12h": 0, "24h": 0, "48h": 0, "72h": 0, "96h": 0 } }],
+  max_24h: 65.2, estacao_max: "João XXIII", max_72h: 80.1, ...extra,
+});
+
+const meiaHora = (k: number) => new Date(AGORA + k * 1_800_000).toISOString();
+
+export const infraCard = (extra: Partial<InfraCard> = {}): InfraCard => ({
+  ...base(), nivel: 0, motivos: [],
+  energia: { cobertura: true, uf: "CE", area: "CE", area_nome: "Ceará", por_subsistema: false, subsistema: "Nordeste",
+    agora_mw: 3823, programada_mw: 3931, razao_pct: 97, ultimo: new Date(AGORA).toISOString(), atraso_h: 0.4, parado: false, queda: 0,
+    serie: Array.from({ length: 60 }, (_, i) => ({ t: meiaHora(i - 48), verificada: i <= 48 ? 3800 : null, programada: 3900 })),
+    ear: { subsistema: "Nordeste", pct: 60.3, data: "2026-11-10", variacao_30d: -5.9 }, erro_ear: null },
+  agua: { cobertura: true, raio_km: 100, total: 3, agregado_pct: 57.3, principal: "PACOTI", desatualizados: 1, copia_de: null,
+    reservatorios: [
+      { nome: "PACOTI", sistema: "Nordeste e semiárido", municipio: "HORIZONTE", uf: "CE", km: 30, capacidade_hm3: 380, volume_hm3: 230,
+        pct: 60.5, classe: "Entre 40% e 70%", data: "2026-11-10", idade_dias: 1, atual: true },
+      { nome: "GAVIÃO", sistema: "Nordeste e semiárido", municipio: "PACATUBA", uf: "CE", km: 20, capacidade_hm3: 32.9, volume_hm3: 5,
+        pct: 15.2, classe: "Abaixo de 20%", data: "2026-11-10", idade_dias: 1, atual: true },
+      { nome: "PARADO", sistema: "Nordeste e semiárido", municipio: null, uf: "CE", km: 60, capacidade_hm3: 10, volume_hm3: 9,
+        pct: 90, classe: null, data: "2025-03-01", idade_dias: 620, atual: false }] },
   ...extra,
 });

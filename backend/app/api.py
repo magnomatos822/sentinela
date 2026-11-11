@@ -11,11 +11,12 @@ from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 
-from . import aeronaves, avisos, banco, ciclo, conectividade, local, mar, riscos, saude, tempo
+from . import aeronaves, avisos, banco, ciclo, conectividade, infraestrutura, local, mar, riscos, saude, tempo
 from .coletores import VETORES
 from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
                      ROTULO)
-from .modelos import Aeronaves, Avisos, Conectividade, Estado, LocalUsuario, MarCosta, RiscosCard, Saude, SaudeCard, TempoCard
+from .modelos import (Aeronaves, Avisos, Conectividade, Estado, InfraCard, LocalUsuario, MarCosta, RiscosCard, Saude,
+                      SaudeCard, TempoCard)
 from .util import agora
 
 log = logging.getLogger("sentinela")
@@ -182,6 +183,13 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         return {"agora": m, **loc, "cinturao": cint or None, "espaco": sonda.espaco, "ip": sonda.ip, "historico": hist,
                 "nivel": m and conectividade.nivel_conectividade(m, loc["regional"], cint or None, sonda.espaco),
                 "resumo": m and conectividade.resumo(m, loc["regional"], cint or None, sonda.espaco)}
+
+    @app.get("/api/infraestrutura", response_model=InfraCard)
+    def infraestrutura_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
+                             janela: Literal["24h", "7d"] = "24h"):
+        """Energia (ONS) e agua (reservatorios da ANA) no ponto do usuario, so Brasil; sem lat/lon usa o .env."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return infraestrutura.para_ponto(la, lo, janela)
 
     @app.get("/api/aeronaves", response_model=Aeronaves)
     def aeronaves_ao_vivo(lat: float = Query(CASA_LAT, ge=-90, le=90), lon: float = Query(CASA_LON, ge=-180, le=180),

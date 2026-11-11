@@ -1,11 +1,15 @@
 """Riscos naturais no ponto do usuario (AGENTS.md): sismos, focos de incendio e rios/cheias (app/ambiente.py) e
 desastres do GDACS pela proximidade. Cada evento do GDACS traz ponto e retangulo da area afetada: conta como perto
-se o usuario esta dentro da area (secas, cheias extensas) ou a ate RISCOS_GDACS_KM do ponto."""
-from datetime import datetime, timezone
+se o usuario esta dentro da area (secas, cheias extensas) ou a ate RISCOS_GDACS_KM do ponto.
+Chuva observada: estacoes do Cemaden no municipio do usuario (codigo IBGE; so Brasil)."""
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 
 from . import ambiente, local
-from .config import AMARELO, RISCOS_GDACS_KM, RISCOS_MUNDO_LENTOS, VERMELHO
-from .util import dist_km, http_get, ler_feed, link_seguro
+from .config import (AMARELO, CHUVA_CACHE_S, CHUVA_CEMADEN_MM, CHUVA_ESTACAO_ATIVA_H, RISCOS_GDACS_KM,
+                     RISCOS_MUNDO_LENTOS, VERMELHO)
+from .util import dist_km, get_json, http_get, ler_feed, link_seguro
 
 GDACS = "https://www.gdacs.org/xml/rss.xml"
 TIPOS = {"EQ": "Terremoto", "TC": "Ciclone tropical", "FL": "Inundação", "VO": "Vulcão", "DR": "Seca", "WF": "Incêndio florestal",
@@ -82,13 +86,81 @@ def motivos_desastres(d):
     return saida
 
 
+# --- chuva observada (Cemaden) -------------------------------------------------------------------
+CEMADEN = "https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf={uf}"
+ACUMULADOS = ("1h", "3h", "6h", "12h", "24h", "48h", "72h", "96h")
+_trava_chuva = threading.Lock()
+_estacoes_uf = {}  # uf -> (expira, lista)
+
+
+def _estacoes(uf):
+    """Todas as estacoes da UF (a fonte so responde por UF; a posicao do usuario nao sai do servidor)."""
+    with _trava_chuva:
+        c = _estacoes_uf.get(uf)
+        if c and time.monotonic() < c[0]:
+            return c[1]
+    lista = get_json(CEMADEN.format(uf=uf))
+    if not isinstance(lista, list):
+        raise ValueError("resposta do Cemaden fora do formato")
+    with _trava_chuva:
+        _estacoes_uf[uf] = (time.monotonic() + CHUVA_CACHE_S, lista)
+    return lista
+
+
+def _mm(v):
+    """Acumulado em mm. "-" = nada acumulado na janela (ex.: acc1hr "-" com acc24hr 3,6)."""
+    return round(float(v), 1) if isinstance(v, (int, float)) else 0.0
+
+
+def _leitura(texto):
+    """"11/11/26 22:10" (UTC) -> datetime, ou None."""
+    try:
+        return datetime.strptime((texto or "").strip(), "%d/%m/%y %H:%M").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def chuva(lat, lon, janela="24h", agora=None):
+    m = local.municipio(lat, lon)
+    if not m:
+        return {"cobertura": False}
+    codigo = str(m["codigo"])
+    agora = agora or datetime.now(timezone.utc)
+    todas = [x for x in _estacoes(local.UF_IBGE[codigo[:2]]) if str(x.get("codibge")) == codigo]
+    ativas = []
+    for x in todas:
+        t = _leitura(x.get("datahoraUltimovalor"))
+        if t and timedelta(hours=-1) <= agora - t <= timedelta(hours=CHUVA_ESTACAO_ATIVA_H):
+            ativas.append({"nome": (x.get("nomeestacao") or "").strip(), "t": t,
+                           "mm": {k: _mm(x.get(f"acc{k}r")) for k in ACUMULADOS}})
+    ativas.sort(key=lambda e: (-e["mm"]["24h"], -e["mm"]["72h"]))
+    topo72 = max(ativas, key=lambda e: e["mm"]["72h"], default=None)
+    return {"cobertura": True, "municipio": codigo,
+            "cidade": next(((x.get("cidade") or "").strip() for x in todas if x.get("cidade")), None),
+            "estacoes": len(todas), "ativas": len(ativas), "lista": ativas[:8],
+            "max_24h": ativas[0]["mm"]["24h"] if ativas else None, "estacao_max": ativas[0]["nome"] if ativas else None,
+            "max_72h": topo72["mm"]["72h"] if topo72 else None}
+
+
+def motivos_chuva(c):
+    if not c or not c.get("cobertura") or c.get("max_24h") is None:
+        return []
+    v = c["max_24h"]
+    for nivel, limiar in ((VERMELHO, CHUVA_CEMADEN_MM[1]), (AMARELO, CHUVA_CEMADEN_MM[0])):
+        if v >= limiar:
+            return [(nivel, f"chuva de {v:.0f} mm em 24 h na estação {c['estacao_max']} (Cemaden)")]
+    return []
+
+
 def avaliar(r):
     return ambiente.consolidar(ambiente.motivos_sismos(r.get("sismos")) + ambiente.motivos_fogo(r.get("fogo"))
-                               + ambiente.motivos_rios(r.get("rios")) + motivos_desastres(r.get("desastres")))
+                               + ambiente.motivos_rios(r.get("rios")) + motivos_desastres(r.get("desastres"))
+                               + motivos_chuva(r.get("chuva")))
 
 
 BLOCOS = {"sismos": lambda la, lo, j: ambiente.sismos(la, lo), "fogo": lambda la, lo, j: ambiente.fogo(la, lo),
-          "rios": lambda la, lo, j: ambiente.rios(la, lo), "desastres": desastres}
+          "rios": lambda la, lo, j: ambiente.rios(la, lo), "desastres": desastres,
+          "chuva": lambda la, lo, j: chuva(la, lo)}
 
 
 def para_ponto(lat, lon, janela="24h"):
@@ -105,6 +177,9 @@ def resumo(r):
     if f and f.get("ativo"):
         n = len(f.get("incendios") or [])
         partes.append(f"{n} incêndio(s) a até 25 km" if n else "nenhum incêndio a até 25 km")
+    c = r.get("chuva")
+    if c and c.get("max_24h"):
+        partes.append(f"chuva {c['max_24h']:.0f} mm em 24 h (Cemaden)")
     d = r.get("desastres")
     if d is not None:
         sev = [e for e in d["perto"] if e["grau"] >= 1]

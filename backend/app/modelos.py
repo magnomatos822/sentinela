@@ -543,12 +543,98 @@ class SaudeCard(CardBlocos):
     recomendacoes: list[Recomendacao] = []
 
 
+class EstacaoChuva(BaseModel):
+    nome: str
+    t: datetime                             # ultima leitura (UTC)
+    mm: dict[str, float]                    # acumulado por janela: "1h", "3h", ..., "96h"
+
+
+class Chuva(BaseModel):
+    """Chuva observada nas estacoes do Cemaden do municipio do usuario (so Brasil)."""
+    cobertura: bool
+    municipio: Optional[str] = None         # codigo IBGE
+    cidade: Optional[str] = None
+    estacoes: int = 0                       # no municipio
+    ativas: int = 0                         # com leitura ha ate CHUVA_ESTACAO_ATIVA_H
+    lista: list[EstacaoChuva] = []
+    max_24h: Optional[float] = None
+    estacao_max: Optional[str] = None
+    max_72h: Optional[float] = None
+
+
 class RiscosCard(CardBlocos):
-    """Riscos naturais no ponto: sismos, incendios, rios/cheias e desastres GDACS por proximidade."""
+    """Riscos naturais no ponto: sismos, incendios, rios/cheias, desastres GDACS e chuva observada (Cemaden)."""
     sismos: Optional[list[Sismo]] = None
     fogo: Optional[Fogo] = None
     rios: Optional[Rios] = None
     desastres: Optional[Desastres] = None
+    chuva: Optional[Chuva] = None
+
+
+class PontoCarga(BaseModel):
+    t: datetime
+    verificada: Optional[float] = None      # MW
+    programada: Optional[float] = None      # MW
+
+
+class Ear(BaseModel):
+    subsistema: str
+    pct: float                              # energia armazenada, % da maxima
+    data: str
+    variacao_30d: Optional[float] = None    # pontos percentuais
+
+
+class Energia(BaseModel):
+    """Carga do ONS na UF do usuario (ou no subsistema) e energia armazenada do subsistema."""
+    cobertura: bool
+    uf: Optional[str] = None
+    area: Optional[str] = None              # codigo da area de carga do ONS
+    area_nome: Optional[str] = None
+    por_subsistema: bool = False            # a UF nao tem serie propria
+    subsistema: Optional[str] = None
+    agora_mw: Optional[float] = None
+    programada_mw: Optional[float] = None
+    razao_pct: Optional[int] = None
+    ultimo: Optional[datetime] = None
+    atraso_h: Optional[float] = None
+    parado: bool = False
+    queda: int = 0                          # nivel do sinal de queda repentina
+    serie: list[PontoCarga] = []
+    ear: Optional[Ear] = None
+    erro_ear: Optional[str] = None
+
+
+class Reservatorio(BaseModel):
+    nome: str
+    sistema: str
+    municipio: Optional[str] = None
+    uf: Optional[str] = None
+    km: int
+    capacidade_hm3: Optional[float] = None
+    volume_hm3: Optional[float] = None
+    pct: Optional[float] = None
+    classe: Optional[str] = None
+    data: Optional[str] = None
+    idade_dias: Optional[int] = None
+    atual: bool                             # medicao recente: entra no agregado
+
+
+class Agua(BaseModel):
+    """Reservatorios monitorados pela ANA (SAR) perto do usuario."""
+    cobertura: bool
+    raio_km: int = 0
+    total: int = 0
+    reservatorios: list[Reservatorio] = []
+    agregado_pct: Optional[float] = None    # ponderado pela capacidade, so medicoes recentes
+    principal: Optional[str] = None
+    desatualizados: int = 0
+    copia_de: Optional[str] = None          # alguma camada veio da ultima copia guardada (ANA vazia agora)
+
+
+class InfraCard(CardBlocos):
+    """Infraestrutura no ponto: energia (ONS) e agua (ANA). So Brasil."""
+    energia: Optional[Energia] = None
+    agua: Optional[Agua] = None
 
 
 class HoraMar(BaseModel):

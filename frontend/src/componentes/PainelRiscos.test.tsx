@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProvedorJanela } from "../janela";
-import { riscosCard } from "../teste/blocos";
+import { chuvaCemaden, riscosCard } from "../teste/blocos";
 import type { Incendio } from "../tipos";
 import { contarPorDia } from "./BarrasDia";
 import { balao, classeFogo, raioSismo } from "./MapaRiscos";
@@ -86,5 +86,20 @@ describe("contagem por dia", () => {
     const agora = Date.parse("2026-11-10T15:00:00Z"); // 12:00 em UTC-3
     const dias = contarPorDia(["2026-11-10T02:00:00Z", "2026-11-09T12:00:00Z", "2026-11-09T13:00:00Z", "2026-10-01T00:00:00Z"], 3, agora);
     expect(dias).toEqual([{ dia: "2026-11-08", valor: 0 }, { dia: "2026-11-09", valor: 3 }, { dia: "2026-11-10", valor: 0 }]);
+  });
+
+  it("chuva do Cemaden: bloco com as estações que choveram; sem chuva, fora do Brasil ou sem estação vira linha", () => {
+    const { container } = render(<ProvedorJanela><PainelRiscos dados={riscosCard({ chuva: chuvaCemaden() })} erro={null} detalhes={[]} /></ProvedorJanela>);
+    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toContain("Chuva observada (Cemaden)");
+    expect(screen.getByText("65 mm")).toBeTruthy();
+    expect(screen.getByText("em 24 h · maior acumulado entre 3 estação(ões) ativa(s) em Fortaleza")).toBeTruthy();
+    expect(screen.getByText("Em 72 h: até 80 mm.")).toBeTruthy();
+    expect([...container.querySelectorAll(".tab-chuva .tab-nome")].map((x) => x.textContent)).toEqual(["João XXIII", "Vila Pery"]);  // seca fica de fora
+    expect(container.querySelectorAll(".tab-chuva")[1].textContent).toBe(`João XXIII3,06580${new Date(Date.parse("2026-11-10T15:00:00Z")).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
+    const vazios = (c: Parameters<typeof chuvaCemaden>[0]) => semOcorrencia(riscosCard({ chuva: chuvaCemaden(c) })).filter((v) => v.startsWith("chuva"));
+    expect(vazios({ max_24h: 0, max_72h: 0 })).toEqual(["chuva nas 3 estações do Cemaden do seu município em 72 h"]);
+    expect(vazios({ ativas: 0, max_24h: null, max_72h: null })).toEqual(["chuva observada (as 12 estações do Cemaden no seu município estão sem leitura recente)"]);
+    expect(vazios({ estacoes: 0, ativas: 0 })).toEqual(["chuva observada (nenhuma estação do Cemaden no seu município)"]);
+    expect(semOcorrencia(riscosCard({ chuva: { cobertura: false } }))).toContain("chuva observada (Cemaden: só cobre o Brasil)");
   });
 });

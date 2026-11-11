@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { agregar, caminho, tetoRedondo, type PontoSerie } from "../serie";
 import { useJanela } from "../janela";
 import { useLargura } from "../useLargura";
-import type { Cinturao, Conectividade, Detalhe, Medida, PontoHistorico, Regional } from "../tipos";
+import type { Cinturao, Conectividade, Detalhe, InfraCard, Medida, PontoHistorico, Regional, SaudeCard } from "../tipos";
+import { PainelInfra, ServicosEssenciais } from "./PainelInfra";
 
 const ESTADO_REG: Record<string, [string, string]> = {
   normal: ["NORMAL", "n0"],
@@ -229,7 +230,21 @@ function Tabela({ c, desde, ate }: { c: Conectividade; desde: number; ate: numbe
   );
 }
 
-export function PainelConectividade({ dados, erro, detalhes }: { dados: Conectividade | null; erro: string | null; detalhes: Detalhe[] }) {
+export function PainelConectividade({ dados, erro, detalhes, infra = null, erroInfra = null, saude = null, ancora }: {
+  dados: Conectividade | null; erro: string | null; detalhes: Detalhe[];
+  infra?: InfraCard | null; erroInfra?: string | null; saude?: SaudeCard | null; ancora?: (chave: string) => string | null;
+}) {
+  return (
+    <>
+      <ServicosEssenciais infra={infra} conect={dados} saude={saude} ancora={ancora} />
+      <PainelInfra dados={infra} erro={erroInfra} />
+      <h3 className="amb-tit conect-tit">Internet</h3>
+      <Rede dados={dados} erro={erro} detalhes={detalhes} />
+    </>
+  );
+}
+
+function Rede({ dados, erro, detalhes }: { dados: Conectividade | null; erro: string | null; detalhes: Detalhe[] }) {
   const { janela } = useJanela();
   const serie = useMemo(
     () => (dados ? agregar(dados.historico.destinos, ["DNS", ...(dados.agora?.etice ?? []).map((d) => d.nome)]) : []),

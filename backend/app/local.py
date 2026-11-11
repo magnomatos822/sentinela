@@ -95,6 +95,17 @@ def municipio(lat, lon):
     return _localizar(_carregar_municipios(), lat, lon)
 
 
+UF_IBGE = {"11": "RO", "12": "AC", "13": "AM", "14": "RR", "15": "PA", "16": "AP", "17": "TO", "21": "MA", "22": "PI",
+           "23": "CE", "24": "RN", "25": "PB", "26": "PE", "27": "AL", "28": "SE", "29": "BA", "31": "MG", "32": "ES",
+           "33": "RJ", "35": "SP", "41": "PR", "42": "SC", "43": "RS", "50": "MS", "51": "MT", "52": "GO", "53": "DF"}
+
+
+def uf(lat, lon):
+    """Sigla da UF pelo codigo IBGE do municipio (os 2 primeiros digitos); None fora do Brasil."""
+    m = municipio(lat, lon)
+    return UF_IBGE.get(str(m["codigo"])[:2]) if m else None
+
+
 def regiao(lat, lon):
     """{"codigo": "BR-CE", "pais": "BR", "nome": "Ceará", "ne": 621} ou None (oceano, ilha muito pequena)."""
     return _localizar(_carregar_regioes(), lat, lon)

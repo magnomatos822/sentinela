@@ -4,7 +4,7 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import avisos, conectividade, mar, riscos, saude, tempo
+from . import avisos, conectividade, infraestrutura, mar, riscos, saude, tempo
 from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, FEEDS, LAT, LIMIAR, LON, RADAR_KM,
                      RAIO_NM, TERMOS_CRISE, TERMOS_LOCAIS, VERDE)
 from .util import R, agora, dist_km, get_json, http_get, ler_feed, link_seguro, nivel_por, norm
@@ -12,9 +12,11 @@ from .util import R, agora, dist_km, get_json, http_get, ler_feed, link_seguro, 
 
 def col_conectividade():
     """Rede do servidor (3 tentativas por destino + DNS), visao regional da IODA no ponto padrao (.env), Cinturao
-    Digital (coletado sempre; so aparece para quem esta na cobertura) e IP publico."""
+    Digital (coletado sempre; so aparece para quem esta na cobertura), IP publico e infraestrutura (energia e agua,
+    app/infraestrutura.py; fora do ar so some do card)."""
     sonda = conectividade.sonda
-    with ThreadPoolExecutor(5) as ex:
+    with ThreadPoolExecutor(6) as ex:
+        f_infra = ex.submit(infraestrutura.para_ponto, CASA_LAT, CASA_LON)
         f_med = ex.submit(sonda.medir_e_gravar)
         f_reg = ex.submit(conectividade.regional_para, CASA_LAT, CASA_LON)
         f_cint = ex.submit(conectividade.cinturao, sonda.cinturao)
@@ -52,7 +54,18 @@ def col_conectividade():
     perda = round(sum(d["perda"] for d in m["destinos"]) / len(m["destinos"]))
     cint_local = cint if cobre else None
     m_local = m if cobre else {**m, "etice": []}  # servidores da ETICE so pesam para quem esta na cobertura
-    return R(conectividade.nivel_conectividade(m_local, reg, cint_local, esp), conectividade.resumo(m_local, reg, cint_local, esp), det,
+    nivel, texto = conectividade.nivel_conectividade(m_local, reg, cint_local, esp), conectividade.resumo(m_local, reg, cint_local, esp)
+    try:
+        infra = f_infra.result()
+    except Exception:
+        infra = None
+    if infra:
+        det += [{"t": "Infraestrutura: " + t} for t in infra["motivos"]]
+        det += [{"t": f"Infraestrutura: {nome} {erro}"} for nome, erro in infra["erros"].items()]
+        nivel = max(nivel, infra["nivel"] or VERDE)
+        extra = infraestrutura.resumo(infra)
+        texto += f" · {extra}" if extra else ""
+    return R(nivel, texto, det,
              {"ok": ok, "perda": perda, "dns_ok": dns["ok"],
               "regional": {r["nome"]: r["estado"] for r in reg},
               "cinturao": {"estado": cint["estado"], "visibilidade": cint["visibilidade"]}})

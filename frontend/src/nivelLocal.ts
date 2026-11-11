@@ -1,7 +1,7 @@
 // Cards calculados para a posicao do usuario substituem o que o backend coletou no ponto fixo (AGENTS.md,
 // regras 5 e 8): o nivel e o resumo do card mudam, e o nivel geral do painel e recalculado.
 import { resumoAvisos } from "./avisos";
-import type { Avisos, Conectividade, Estado, MarCosta, Nivel, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Avisos, Conectividade, Estado, InfraCard, MarCosta, Nivel, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 import { ROTULO } from "./tipos";
 
 export interface Substituto {
@@ -36,6 +36,7 @@ export function resumoRiscos(r: RiscosCard): string {
     const n = r.fogo.incendios?.length ?? 0;
     partes.push(n ? `${n} incêndio(s) a até 25 km` : "nenhum incêndio a até 25 km");
   }
+  if (r.chuva?.max_24h) partes.push(`chuva ${r.chuva.max_24h.toFixed(0)} mm em 24 h (Cemaden)`);
   if (r.desastres) {
     const sev = r.desastres.perto.filter((e) => e.grau >= 1).length;
     partes.push(sev ? `${sev} alerta(s) GDACS perto de você` : "nenhum alerta GDACS perto de você");
@@ -62,9 +63,25 @@ export function resumoTempo(t: TempoCard): string {
 /** Resposta sem `agora` (malformada) nao substitui nada: fica o card do backend. */
 export const deTempo = (t: TempoCard | null): Substituto | null => (t?.agora ? { nivel: t.nivel, resumo: resumoTempo(t) } : null);
 
-/** Conectividade: nivel e resumo ja vem calculados para o ponto pelo backend (precisa da medida da rede). */
-export const deConectividade = (c: Conectividade | null): Substituto | null =>
-  c?.agora && c.resumo ? { nivel: c.nivel, resumo: c.resumo } : null;
+/** Espelho de infraestrutura.resumo no backend. */
+export function resumoInfra(i: InfraCard): string {
+  const partes: string[] = [];
+  const e = i.energia;
+  const a = i.agua;
+  if (e?.cobertura && e.razao_pct != null) partes.push(e.queda ? `energia ${e.area} ${e.razao_pct}% da programada` : `energia ${e.area} normal`);
+  if (a?.cobertura && a.agregado_pct != null) partes.push(`reservatórios ${a.agregado_pct.toFixed(0)}%`);
+  if (e && !e.cobertura) partes.push("energia e água: fontes só cobrem o Brasil");
+  return partes.join(" · ");
+}
+
+/** Conectividade: nivel e resumo da rede ja vem calculados para o ponto pelo backend (precisa da medida da rede);
+ * energia e agua (mesmo card) somam ao nivel e ao resumo. */
+export function deConectividade(c: Conectividade | null, infra: InfraCard | null = null): Substituto | null {
+  if (!c?.agora || !c.resumo) return null;
+  const extra = infra ? resumoInfra(infra) : "";
+  const niveis = [c.nivel, infra?.nivel ?? null].filter((n): n is 0 | 1 | 2 => n !== null);
+  return { nivel: niveis.length ? (Math.max(...niveis) as Nivel) : null, resumo: extra ? `${c.resumo} · ${extra}` : c.resumo };
+}
 
 export function resumoMar(m: MarCosta): string {
   if (!m.litoral) return "Longe do mar: não se aplica";

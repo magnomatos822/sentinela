@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ajustarEstado, deAvisos, deConectividade, deMar, deRiscos, deSaude, deTempo, resumoMar, resumoRiscos, resumoSaude, resumoTempo } from "./nivelLocal";
+import { ajustarEstado, deAvisos, deConectividade, deMar, deRiscos, deSaude, deTempo, resumoInfra, resumoMar, resumoRiscos, resumoSaude, resumoTempo } from "./nivelLocal";
 import { tempoCard } from "./teste/tempo";
 import { marCosta } from "./teste/mar";
-import { riscosCard, saudeCard } from "./teste/blocos";
+import { chuvaCemaden, infraCard, riscosCard, saudeCard } from "./teste/blocos";
 import { avisos } from "./teste/avisos";
 import { estadoTeste } from "./teste/dados";
 
@@ -53,6 +53,18 @@ describe("nivel pela posicao do usuario", () => {
     const c = { agora: { ts: "x" }, nivel: 1, resumo: "5/5 destinos · perda 0% · Lisboa instável" } as never;
     expect(deConectividade(c)).toEqual({ nivel: 1, resumo: "5/5 destinos · perda 0% · Lisboa instável" });
     expect(deConectividade({ agora: null, nivel: null, resumo: null } as never)).toBeNull();   // sem medida: fica o backend
+  });
+
+  it("energia e água somam ao nivel e ao resumo do card de conectividade", () => {
+    const c = { agora: { ts: "x" }, nivel: 0, resumo: "5/5 destinos · perda 0% · Ceará normal" } as never;
+    expect(deConectividade(c, infraCard())).toEqual({ nivel: 0, resumo: "5/5 destinos · perda 0% · Ceará normal · energia CE normal · reservatórios 57%" });
+    const queda = infraCard({ nivel: 2, energia: { ...infraCard().energia!, queda: 2, razao_pct: 64 } });
+    expect(deConectividade(c, queda)).toEqual({ nivel: 2, resumo: "5/5 destinos · perda 0% · Ceará normal · energia CE 64% da programada · reservatórios 57%" });
+    expect(resumoInfra(infraCard({ energia: { cobertura: false }, agua: { cobertura: false } }))).toBe("energia e água: fontes só cobrem o Brasil");
+  });
+
+  it("chuva do Cemaden entra no resumo de riscos", () => {
+    expect(resumoRiscos(riscosCard({ chuva: chuvaCemaden() }))).toBe("1 sismo(s) em 24 h · chuva 65 mm em 24 h (Cemaden) · 1 alerta(s) GDACS perto de você");
   });
 });
 

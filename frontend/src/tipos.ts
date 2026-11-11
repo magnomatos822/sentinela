@@ -452,11 +452,89 @@ export interface Desastre {
 }
 
 // GET /api/riscos
+export interface EstacaoChuva {
+  nome: string;
+  t: string; // ultima leitura
+  mm: Record<string, number>; // acumulado por janela: "1h", "3h", ..., "96h"
+}
+
+/** Chuva observada nas estacoes do Cemaden do municipio (so Brasil). */
+export interface Chuva {
+  cobertura: boolean;
+  municipio?: string | null;
+  cidade?: string | null;
+  estacoes?: number;
+  ativas?: number;
+  lista?: EstacaoChuva[];
+  max_24h?: number | null;
+  estacao_max?: string | null;
+  max_72h?: number | null;
+}
+
 export interface RiscosCard extends CardBlocos {
   sismos: SismosBloco | null;
   fogo: FogoBloco | null;
   rios: RiosBloco | null;
   desastres: { perto: Desastre[]; mundo: Desastre[]; mundo_total: number; atualizado: string } | null;
+  chuva?: Chuva | null;
+}
+
+export interface PontoCarga {
+  t: string;
+  verificada: number | null; // MW
+  programada: number | null;
+}
+
+/** Carga do ONS na UF (ou subsistema) e energia armazenada do subsistema. */
+export interface Energia {
+  cobertura: boolean;
+  uf?: string | null;
+  area?: string | null;
+  area_nome?: string | null;
+  por_subsistema?: boolean;
+  subsistema?: string | null;
+  agora_mw?: number | null;
+  programada_mw?: number | null;
+  razao_pct?: number | null;
+  ultimo?: string | null;
+  atraso_h?: number | null;
+  parado?: boolean;
+  queda?: number; // nivel do sinal de queda repentina
+  serie?: PontoCarga[];
+  ear?: { subsistema: string; pct: number; data: string; variacao_30d: number | null } | null;
+  erro_ear?: string | null;
+}
+
+export interface Reservatorio {
+  nome: string;
+  sistema: string;
+  municipio: string | null;
+  uf: string | null;
+  km: number;
+  capacidade_hm3: number | null;
+  volume_hm3: number | null;
+  pct: number | null;
+  classe: string | null;
+  data: string | null;
+  idade_dias: number | null;
+  atual: boolean;
+}
+
+/** Reservatorios monitorados pela ANA perto do usuario. */
+export interface Agua {
+  cobertura: boolean;
+  raio_km?: number;
+  total?: number;
+  reservatorios?: Reservatorio[];
+  agregado_pct?: number | null;
+  principal?: string | null;
+  desatualizados?: number;
+  copia_de?: string | null;
+}
+
+export interface InfraCard extends CardBlocos {
+  energia: Energia | null;
+  agua: Agua | null;
 }
 
 export interface EspacoClima {

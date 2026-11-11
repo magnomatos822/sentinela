@@ -165,5 +165,23 @@ MAR_RESSACA_M = (2.5, 4.0)            # ondas nas proximas 24 h: amarelo / verme
 MAR_AVANCO_ONDA_M = (2.0, 3.0)        # avanco do mar: na mesma hora, ondas >= isso...
 MAR_AVANCO_MARE_FRACAO = 0.85         # ...com nivel >= 85% da maior preamar prevista (relativo ao local)...
 MAR_SIZIGIA_DIAS = 2                  # ...em sizigia (ate 2 dias da lua nova ou cheia)
-RISCOS_MUNDO_LENTOS = ("DR",)         # eventos lentos (seca): no "mundo" so se forem no pais do usuario
+# Chuva observada (Cemaden, so Brasil): estacoes do municipio do usuario. A Cemaden usa limiares por municipio que
+# nao sao publicos; estes sao heuristica de alagamento para chuva acumulada.
+CHUVA_CEMADEN_MM = (60, 100)          # maior acumulado em 24 h entre as estacoes ativas: amarelo / vermelho
+CHUVA_ESTACAO_ATIVA_H = 3             # estacao sem leitura ha mais que isso esta parada (nao entra)
+CHUVA_CACHE_S = 600                   # lista de estacoes de uma UF reaproveitada por este tempo
+
+# Infraestrutura (app/infraestrutura.py, so Brasil). Todo limiar e heuristica de triagem.
+INFRA_CACHE_S = 300                   # carga do ONS por area reaproveitada por este tempo
+ONS_CARGA_RAZAO = (0.85, 0.70)        # carga verificada / programada nos 2 ultimos pontos: amarelo / vermelho...
+ONS_CARGA_QUEDA = 0.15                # ...so se a razao caiu ao menos isso frente a melhor das ultimas horas (repentino)
+ONS_CARGA_QUEDA_H = 6                 # horas olhadas para tras para achar a "razao normal"
+ONS_PARADO_H = 2                      # ultimo ponto verificado mais velho que isso = ONS sem atualizar (informativo)
+ONS_EAR_BAIXA_PCT = 25                # energia armazenada do subsistema abaixo disso -> amarelo (risco de racionamento)
+ONS_EAR_CACHE_S = 3 * 3600
+ANA_RAIO_KM = 100                     # reservatorios monitorados pela ANA a ate isso do usuario
+ANA_VOLUME_BAIXO_PCT = 20             # volume agregado (ponderado pela capacidade) abaixo disso -> amarelo
+ANA_MEDICAO_VELHA_DIAS = 15           # medicao mais velha que isso nao entra no agregado
+ANA_CACHE_S = 3600                    # camadas do SAR reaproveitadas por este tempo (a ultima copia boa fica em disco)
+RISCOS_MUNDO_LENTOS = ("DR",)        # eventos lentos (seca): no "mundo" so se forem no pais do usuario
 RISCOS_GDACS_KM = 500                 # desastre GDACS conta como "perto" se voce esta na area dele ou a ate isso do ponto

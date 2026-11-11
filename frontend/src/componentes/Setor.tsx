@@ -1,5 +1,5 @@
 import type { Periodico } from "../api";
-import { cls, type Avisos, type Conectividade, type MarCosta, type RiscosCard, type SaudeCard, type Setor as SetorT, type TempoCard } from "../tipos";
+import { cls, type Avisos, type Conectividade, type InfraCard, type MarCosta, type RiscosCard, type SaudeCard, type Setor as SetorT, type TempoCard } from "../tipos";
 import { MapaAereo } from "./MapaAereo";
 import { PainelAvisos } from "./PainelAvisos";
 import { PainelConectividade } from "./PainelConectividade";
@@ -11,9 +11,9 @@ import { Tag } from "./Tag";
 
 const PROPRIOS = ["conectividade", "avisos", "clima", "saude", "riscos", "mar"]; // cards com painel proprio: a lista de texto vira reserva dentro dele
 
-export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade, padrao = false, ancora }: {
+export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade, infra, padrao = false, ancora }: {
   setor: SetorT; avisos?: Periodico<Avisos>; tempo?: Periodico<TempoCard>; saude?: Periodico<SaudeCard>; riscos?: Periodico<RiscosCard>;
-  mar?: Periodico<MarCosta>; conectividade?: Periodico<Conectividade>; padrao?: boolean;
+  mar?: Periodico<MarCosta>; conectividade?: Periodico<Conectividade>; infra?: Periodico<InfraCard>; padrao?: boolean;
   ancora?: (chave: string) => string | null; // link para outro card (ex.: recomendacao de saude que vem de Tempo) // padrao = sem posicao do navegador (reserva do .env)
 }) {
   return (
@@ -26,7 +26,8 @@ export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade,
       <p className="res">{setor.resumo}</p>
       {setor.radar && <MapaAereo foto={setor.radar} />}
       {setor.chave === "conectividade" && (
-        <PainelConectividade dados={conectividade?.dados ?? null} erro={conectividade?.erro ?? null} detalhes={setor.detalhes} />
+        <PainelConectividade dados={conectividade?.dados ?? null} erro={conectividade?.erro ?? null} detalhes={setor.detalhes}
+          infra={infra?.dados ?? null} erroInfra={infra?.erro ?? null} saude={saude?.dados ?? null} ancora={ancora} />
       )}
       {setor.chave === "avisos" && (
         <PainelAvisos dados={avisos?.dados ?? null} erro={avisos?.erro ?? null} detalhes={setor.detalhes} />

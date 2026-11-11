@@ -359,3 +359,8 @@ text-transform:uppercase}
 .var-queda{color:var(--v2);font-weight:600}.var-baixa{color:var(--v1)}.var-alta{color:var(--v0)}
 @media (max-width:620px){.tab-estoque{grid-template-columns:1fr auto}}
 .amb-mais summary{cursor:pointer;list-style:none}.amb-mais summary::before{content:'› ';color:var(--cy)}.amb-mais[open] summary::before{content:'⌄ '}
+/* Infraestrutura e chuva (Cemaden) */
+.conect-tit{margin-top:16px}
+.tab-chuva{display:grid;grid-template-columns:minmax(80px,1fr) repeat(4,auto);gap:4px 10px;align-items:center;
+font-size:12.5px;font-family:var(--mono)}
+.tab-chuva span:not(:first-child){text-align:right}

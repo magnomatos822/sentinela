@@ -56,8 +56,10 @@ Regras:
 - Cards por contexto (`VETORES` em `coletores.py`, nesta ordem): Alertas oficiais · Tempo · Mar e costa ·
   Riscos naturais (sismos USGS, incêndios FIRMS — focos a ≤1,5 km agrupados em incêndio; amarelo só com incêndio a
   ≤10 km ou 5 no raio de 25 km —, rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só
-  eventos repentinos laranja/vermelhos, seca só no país do usuário; mapa em `componentes/MapaRiscos.tsx`; fonte sem
-  ocorrência vira a linha "Sem ocorrência")
+  eventos repentinos laranja/vermelhos, seca só no país do usuário; chuva observada pelas estações do Cemaden do
+  município do usuário — só Brasil, a consulta sai só com a UF, estação sem leitura há > 3 h não conta, "-" = 0 mm,
+  ≥ 60/100 mm em 24 h amarelo/vermelho; mapa em `componentes/MapaRiscos.tsx`; fonte sem ocorrência vira a linha
+  "Sem ocorrência")
   · Saúde (integrada: "Hoje para sua saúde" = recomendações por regra fixa para todos/grupos sensíveis, cada uma com
   fonte e link ao card de origem; ar CAMS; calor/frio e UV vindos do cache de Tempo; fumaça = incêndio ≤25 km do
   cache de Riscos + PM2.5 ≥ 35; dengue/chikungunya/zika pelo InfoDengue por município — `local.municipio(lat, lon)`,
@@ -66,7 +68,12 @@ Regras:
   que há em estoque, então cada consulta grava um snapshot em `saude_estoque` no SQLite e o sinal é a queda de
   produtos distintos frente à posição guardada ≥ 3 semanas antes); surtos OMS; pólen só Europa; o UV detalhado
   fica em Tempo) · Conectividade e
-  infraestrutura (inclui clima espacial NOAA) · Tráfego aéreo · Economia · Notícias. Um dado novo entra no
+  infraestrutura (clima espacial NOAA; "Serviços essenciais" no topo = quadro que junta energia, água, internet da
+  região e farmácia municipal do card Saúde, sem mudar nível; `/api/infraestrutura?lat&lon`, `app/infraestrutura.py`,
+  só Brasil: energia = carga verificada × programada do ONS da UF — UFs sem série usam o subsistema — com alerta só
+  para queda repentina frente à programada (apagão regional) e energia armazenada do subsistema; água = reservatórios
+  do SAR/ANA a ≤ 100 km, camadas inteiras baixadas e filtradas no servidor, última cópia boa em `ana_sar.json` ao lado
+  do banco porque o serviço às vezes volta vazio; no navegador o nível do card soma rede + infraestrutura) · Tráfego aéreo · Economia · Notícias. Um dado novo entra no
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
 - Gráficos de tempo usam `frontend/src/componentes/SerieTempo.tsx`: passado apagado, linha "agora", previsão
@@ -97,11 +104,17 @@ Regras:
   registro de ocupação covid parou em 2021–22 — não usar sem reavaliar. Não existe ocupação de leitos pública
   nacional em tempo real. Pendente: SRAG quando InfoGripe ou SIVEP estiverem acessíveis. Regra: dizer o atraso de
   cada fonte e "fonte não cobre sua região" fora do Brasil.
-- **Card "Infraestrutura" (novo, por localidade).** Serviços da cidade em situação de crise: transporte público
-  (interrupções), distribuição de remédios (farmácias/estoques, programas públicos), abastecimento (supermercados,
-  água, energia, combustível), serviços essenciais. Mesma regra de localização do resto do painel: por posição do
-  usuário, fontes regionais só dentro da cobertura, cada bloco com fonte e atraso explícitos. Ainda sem fontes
-  mapeadas; começar pelo levantamento de APIs públicas por cidade/estado.
+- **Infraestrutura da cidade em crise (dentro de Conectividade e infraestrutura).** Transporte público, remédios,
+  abastecimento (supermercados, água, energia, combustível), serviços essenciais; por posição, fonte e atraso
+  explícitos. Feito (11/2026): energia (ONS), água (ANA/SAR), quadro de serviços essenciais e chuva (Cemaden, em
+  Riscos). Levantamento de 11/11/2026 do que ainda não tem fonte utilizável: **estoques de alimentos** (CONAB publica
+  só PDF mensal, o último de 07/2025; `consultaweb`/`dados.conab` sem resposta — preço de alimento como sinal indireto
+  fica para o card Economia); **IBAMA/Siema** (WFS do GeoServer 404, dataset parado em 07/2024); **alertas da Defesa
+  Civil** e **FUNCEME** (sem API pública que responda); **transporte** (GTFS estático trimestral, sem status em tempo
+  real); **combustível** (ANP só preço semanal em XLSX). Também disponível e ainda não usado: série histórica diária
+  por reservatório no web service da ANA (`sarws.ana.gov.br/SarWebService.asmx/DadosHistoricosNordeste`, sem
+  coordenadas — casar pelo código com a camada do SAR) para tendência de 30 dias; focos de calor do INPE a cada
+  10 min (`dataserver-coids.inpe.br/queimadas/.../focos/csv/10min/`) como reserva do FIRMS.
 
 ## Testes
 

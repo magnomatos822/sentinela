@@ -1,7 +1,42 @@
 import { useJanela } from "../janela";
-import type { Desastre, Detalhe, RiscosCard } from "../tipos";
+import type { Chuva, Desastre, Detalhe, RiscosCard } from "../tipos";
 import { Atencao, Bloco, BlocoFogo, BlocoRios, BlocoSismos, Reserva } from "./blocosAmbiente";
 import { MapaRiscos } from "./MapaRiscos";
+import { nomeProprio } from "./PainelSaude";
+
+const num = (v: number) => v.toFixed(v >= 10 ? 0 : 1).replace(".", ",");
+const mm = (v: number) => `${num(v)} mm`;
+const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/** Chuva observada nas estacoes do Cemaden do municipio: maior acumulado em 24 h e as estacoes que mais choveram. */
+export function BlocoChuva({ c }: { c: Chuva }) {
+  const lista = c.lista ?? [];
+  return (
+    <>
+      <div className="aqi-cab">
+        <span className={`aqi-num ${(c.max_24h ?? 0) >= 100 ? "var-queda" : (c.max_24h ?? 0) >= 60 ? "var-baixa" : ""}`}>{mm(c.max_24h ?? 0)}</span>
+        <span className="fraco">{`em 24 h · maior acumulado entre ${c.ativas} estação(ões) ativa(s)${c.cidade ? ` em ${nomeProprio(c.cidade)}` : ""}`}</span>
+      </div>
+      {c.max_72h != null && c.max_72h > (c.max_24h ?? 0) && <div className="amb-txt">{`Em 72 h: até ${mm(c.max_72h)}.`}</div>}
+      {lista.some((x) => x.mm["72h"] > 0) && (
+        <div className="tab-saude" role="table" aria-label="Chuva acumulada por estação (mm)">
+          <div className="tab-chuva fraco" role="row">
+            <span role="columnheader">estação (mm)</span><span role="columnheader">1 h</span><span role="columnheader">24 h</span>
+            <span role="columnheader">72 h</span><span role="columnheader">hora</span>
+          </div>
+          {lista.filter((x) => x.mm["72h"] > 0).slice(0, 6).map((x) => (
+            <div key={x.nome} className="tab-chuva" role="row">
+              <span role="cell" className="tab-nome">{x.nome}</span>
+              {(["1h", "24h", "72h"] as const).map((k) => <span key={k} role="cell">{num(x.mm[k])}</span>)}
+              <span role="cell" className="fraco">{hora(x.t)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="fraco">Limiar do painel: 60 mm em 24 h (amarelo) e 100 mm (vermelho). A Cemaden usa limiares por município, que não são públicos.</div>
+    </>
+  );
+}
 
 function LinhaDesastre({ d }: { d: Desastre }) {
   const onde = d.na_area ? "você está na área" : `a ${d.km} km`;
@@ -23,6 +58,13 @@ export function semOcorrencia(r: RiscosCard): string[] {
   if (!e.fogo && r.fogo && !r.fogo.ativo) vazios.push("incêndios (inativo: defina FIRMS_MAP_KEY no .env)");
   else if (!e.fogo && r.fogo && !(r.fogo.incendios?.length) && r.fogo.por_dia.every((x) => !x.focos)) vazios.push("incêndios a até 25 km em 7 dias");
   if (!e.rios && (!r.rios || !r.rios.relevante)) vazios.push(r.rios ? "rios (nenhum rio relevante perto)" : "rios (fora da rede do modelo)");
+  const c = r.chuva;
+  if (!e.chuva && c) {
+    if (!c.cobertura) vazios.push("chuva observada (Cemaden: só cobre o Brasil)");
+    else if (!c.estacoes) vazios.push("chuva observada (nenhuma estação do Cemaden no seu município)");
+    else if (!c.ativas) vazios.push(`chuva observada (as ${c.estacoes} estações do Cemaden no seu município estão sem leitura recente)`);
+    else if (!c.max_72h) vazios.push(`chuva nas ${c.ativas} estações do Cemaden do seu município em 72 h`);
+  }
   return vazios;
 }
 
@@ -59,12 +101,15 @@ export function PainelRiscos({ dados, erro, detalhes }: { dados: RiscosCard | nu
         {(e.sismos || !vazio("sismos")) && (
           <Bloco titulo="Sismos" erro={e.sismos}>{dados.sismos && <BlocoSismos sismos={dados.sismos} agora={agora} janela={janela} />}</Bloco>
         )}
+        {(e.chuva || (dados.chuva && !vazio("chuva"))) && (
+          <Bloco titulo="Chuva observada (Cemaden)" erro={e.chuva}>{dados.chuva && <BlocoChuva c={dados.chuva} />}</Bloco>
+        )}
         {(e.rios || !vazio("rios")) && (
           <Bloco titulo="Rios e cheias" erro={e.rios}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco>
         )}
       </div>
       {vazios.length > 0 && <div className="amb-vazios"><b>Sem ocorrência:</b>{` ${vazios.join(" · ")}`}</div>}
-      <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km).</div>
+      <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km); chuva observada pelas estações do Cemaden do seu município (leituras de até 3 h).</div>
     </div>
   );
 }

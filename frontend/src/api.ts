@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Aeronaves, Avisos, Conectividade, Estado, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Avisos, Conectividade, Estado, InfraCard, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -160,4 +160,12 @@ export const urlMar = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorP
 export function useMar(p: Ponto | null, janela: "24h" | "7d" = "24h") {
   const url = urlMar(p, janela);
   return usePeriodico(url, (s) => getJson<MarCosta>(url, s), INTERVALO_MAR_MS);
+}
+
+export const urlInfra = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorPonto("/api/infraestrutura", p, janela);
+
+/** Energia (ONS) e agua (ANA) para a posicao do usuario, a cada 10 min. */
+export function useInfra(p: Ponto | null, janela: "24h" | "7d" = "24h") {
+  const url = urlInfra(p, janela);
+  return usePeriodico(url, (s) => getJson<InfraCard>(url, s), INTERVALO_AMBIENTE_MS);
 }

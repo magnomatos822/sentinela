@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import banco, coletores, conectividade as cn
+from app import banco, coletores, conectividade as cn, infraestrutura
 from app.api import Monitor, create_app
 from app.config import AMARELO, VERDE, VERMELHO
 from app.util import agora
@@ -26,9 +26,12 @@ def conectar_roteiro(*resultados):
 
 
 @pytest.fixture(autouse=True)
-def caches_limpos():
+def caches_limpos(monkeypatch):
     cn._regioes_ioda.clear()
     cn._regional_cache.clear()
+    # o coletor tambem consulta energia/agua (testadas em test_infraestrutura.py): aqui, sem nada a dizer
+    monkeypatch.setattr(infraestrutura, "para_ponto", lambda la, lo, janela="24h": {
+        "nivel": VERDE, "motivos": [], "erros": {}, "energia": None, "agua": None})
 
 
 def loc(regional, cobre=True, regiao=("BR-CE", "Ceará"), pais=("BR", "Brasil"), regiao_ioda=True):
