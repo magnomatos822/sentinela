@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Cinturao, Conectividade, Medida, Regional } from "../tipos";
-import { ProvedorJanela } from "../janela";
+import { urlConectividade, useConectividade } from "../api";
+import type { Cinturao, Conectividade, Detalhe, Medida, Ponto, Regional } from "../tipos";
+import { ProvedorJanela, useJanela } from "../janela";
 import { GraficoLatencia, PainelConectividade, diagnostico, estadoRede } from "./PainelConectividade";
 
 const agora = "2026-11-10T19:30:00-03:00";
@@ -28,7 +29,13 @@ const dados = (extra: Partial<Conectividade> = {}): Conectividade => ({
   agora: med([8, 48, 68, 52, 76]),
   regional: reg("normal"),
   regional_em: "2026-11-10T19:15:00-03:00",
+  pais: { codigo: "BR", nome: "Brasil" },
+  regiao: { codigo: "BR-CE", nome: "Ceará" },
+  regiao_ioda: true,
+  cinturao_cobre: true,
   cinturao: cint(),
+  nivel: 0,
+  resumo: "5/5 destinos · perda 0% · Ceará normal",
   espaco: { r: 0, s: 0, g: 1, kp: 4.3, nivel: 0, impacto: null },
   ip: { ip: "200.149.62.217", provedor: "AS7738 V tal", cidade: "Fortaleza" },
   historico: {
@@ -48,6 +55,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Como o App usa o painel: busca (com a janela e o ponto) e entrega os dados. */
+function Conectado({ detalhes = [], ponto = null }: { detalhes?: Detalhe[]; ponto?: Ponto | null }) {
+  const { janela } = useJanela();
+  const { dados, erro } = useConectividade(janela === "7d" ? 168 : 24, ponto);
+  return <PainelConectividade dados={dados} erro={erro} detalhes={detalhes} />;
+}
+
 const servir = (d: Conectividade | null, status = 200) =>
   vi.stubGlobal("fetch", vi.fn(async () => new Response(d ? JSON.stringify(d) : "", { status })));
 
@@ -60,19 +74,19 @@ describe("estado da rede e diagnostico", () => {
     expect(estadoRede(med([1, 2], 2, 33))).toBe("instavel");
   });
   it("separa problema local de regional", () => {
-    expect(diagnostico(med([1, 2]), reg("normal"))).toEqual({ texto: "Tudo normal: sua rede e a internet da região.", classe: "n0" });
-    expect(diagnostico(med([null, null]), reg("normal")).texto).toBe("Problema local: sua conexão ou o provedor (a região está normal).");
+    expect(diagnostico(med([1, 2]), reg("normal"))).toEqual({ texto: "Tudo normal: a rede do servidor e a internet da sua região.", classe: "n0" });
+    expect(diagnostico(med([null, null]), reg("normal")).texto).toBe("Problema local: a rede do servidor ou o provedor dele (a sua região está normal).");
     expect(diagnostico(med([null, null]), reg("normal")).classe).toBe("n2");
     expect(diagnostico(med([1, 2]), reg("queda"))).toEqual({
-      texto: "Queda regional detectada pela IODA (Ceará): não é só a sua conexão.", classe: "n2" });
+      texto: "Queda regional detectada pela IODA (Ceará): afeta a internet da sua região.", classe: "n2" });
     expect(diagnostico(med([1, null, null]), reg(null, "IODA indisponível (TimeoutError)").slice(0, 1)).texto)
-      .toBe("Sua conexão está com problema; a visão regional está indisponível para comparar.");
+      .toBe("A rede do servidor está com problema; a visão regional está indisponível para comparar.");
     expect(diagnostico(null, null).texto).toBe("Aguardando a primeira medida.");
     const comProblema = cint({ problemas: ["servidores da ETICE sem resposta"] });
     expect(diagnostico(med([1, 2]), reg("normal"), comProblema)).toEqual({
       texto: "Cinturão Digital (ETICE) com problema: servidores da ETICE sem resposta. Serviços do governo podem ser afetados.",
       classe: "n1" });
-    // sua rede caida tem prioridade: o problema e local, nao do Cinturao
+    // rede do servidor caida tem prioridade: o problema e local, nao do Cinturao
     expect(diagnostico(med([null, null]), reg("normal"), comProblema).texto).toMatch(/^Problema local/);
   });
 });
@@ -80,7 +94,7 @@ describe("estado da rede e diagnostico", () => {
 describe("PainelConectividade", () => {
   it("mostra blocos, diagnostico, grafico e tabela", async () => {
     servir(dados());
-    const { container } = render(<PainelConectividade detalhes={[]} />);
+    const { container } = render(<Conectado />);
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/conectividade", expect.anything());
     const vals = [...container.querySelectorAll(".bloco .val")].map((e) => e.textContent);
@@ -92,7 +106,7 @@ describe("PainelConectividade", () => {
     expect(screen.getByText("AS7738 V tal")).toBeTruthy();
     expect(screen.getByText("IP 200.149.62.217")).toBeTruthy();
     expect(screen.getByText("BGP 100% · sondagem ativa 99%")).toBeTruthy();
-    expect(container.querySelector(".diagnostico")?.textContent).toBe("Tudo normal: sua rede e a internet da região.");
+    expect(container.querySelector(".diagnostico")?.textContent).toBe("Tudo normal: a rede do servidor e a internet da sua região.");
     expect(container.querySelectorAll(".tab-conect tbody tr")).toHaveLength(8); // 5 destinos + DNS + grupo + ETICE
     expect(container.querySelector(".tab-conect tr.grupo")?.textContent).toBe("Rede da ETICE (Cinturão Digital · AS28197)");
     expect(container.querySelector(".grafico path.linha")?.getAttribute("d")).toMatch(/^M[\d.]+ [\d.]+(L[\d.]+ [\d.]+){11}$/);
@@ -103,7 +117,7 @@ describe("PainelConectividade", () => {
 
   it("queda regional e IODA indisponivel", async () => {
     servir(dados({ regional: [reg("queda")[0], { nome: "Brasil", estado: null, erro: "IODA indisponível (TimeoutError)", sinais: [] }] }));
-    const { container } = render(<PainelConectividade detalhes={[]} />);
+    const { container } = render(<Conectado />);
     await act(async () => {});
     const blocosEl = [...container.querySelectorAll(".bloco")];
     // ordem: sua rede, Cinturão Digital, clima espacial, Ceará, Brasil
@@ -116,10 +130,31 @@ describe("PainelConectividade", () => {
 
   it("API fora: mostra a ultima coleta em texto", async () => {
     servir(null, 502);
-    render(<PainelConectividade detalhes={[{ t: "Cloudflare DNS: 8 ms (perda 0%)", u: null }]} />);
+    render(<Conectado detalhes={[{ t: "Cloudflare DNS: 8 ms (perda 0%)", u: null }]} />);
     await act(async () => {});
     expect(screen.getByText("detalhe ao vivo indisponível (HTTP 502) · mostrando a última coleta")).toBeTruthy();
     expect(screen.getByText("Cloudflare DNS: 8 ms (perda 0%)")).toBeTruthy();
+  });
+});
+
+describe("conectividade pela posição do usuário", () => {
+  it("fora do Ceará: sem Cinturão nem servidores da ETICE; estado sem IODA mostra o país", async () => {
+    servir(dados({ regiao: { codigo: "PT-11", nome: "Lisboa" }, pais: { codigo: "PT", nome: "Portugal" }, regiao_ioda: false,
+      cinturao_cobre: false, cinturao: null, agora: { ...med([8, 48]), etice: [] },
+      regional: [{ nome: "Portugal", estado: "normal", erro: null, sinais: [] }] }));
+    const { container } = render(<Conectado ponto={{ lat: 38.7223, lon: -9.1393 }} />);
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledWith("/api/conectividade?lat=38.7223&lon=-9.1393", expect.anything());
+    expect([...container.querySelectorAll(".bloco .rot")].map((e) => e.textContent))
+      .toEqual(["Rede do servidor", "Clima espacial · NOAA", "Portugal"]);
+    expect(container.querySelector(".tab-conect tr.grupo")).toBeNull();
+    expect(screen.getByText("A IODA não tem dados por estado/província para Lisboa; a visão regional mostra o país.")).toBeTruthy();
+    expect(screen.getByText(/a visão regional \(IODA\) é a da sua posição \(Lisboa, Portugal\)\./)).toBeTruthy();
+  });
+
+  it("url com horas e ponto", () => {
+    expect(urlConectividade(24, null)).toBe("/api/conectividade");
+    expect(urlConectividade(168, { lat: -3.71712, lon: -38.5 })).toBe("/api/conectividade?horas=168&lat=-3.7171&lon=-38.5000");
   });
 });
 
@@ -127,7 +162,7 @@ describe("Cinturão Digital", () => {
   it("problema, transito perdido e fontes fora", async () => {
     servir(dados({ cinturao: cint({ problemas: ["prefixo visível em só 60% dos coletores BGP"], visibilidade: 60, vistos: 192,
       transito_perdido: ["ALOO TELECOM"], erro_ripe: null }) }));
-    const { container } = render(<PainelConectividade detalhes={[]} />);
+    const { container } = render(<Conectado />);
     await act(async () => {});
     const bloco = [...container.querySelectorAll(".bloco")][1];
     expect(bloco.className).toContain("n1");
@@ -139,7 +174,7 @@ describe("Cinturão Digital", () => {
   it("sem dados das fontes externas mostra SEM DADOS e o erro", async () => {
     servir(dados({ cinturao: cint({ estado: null, erro: "IODA indisponível (TimeoutError)", visibilidade: null, vistos: null,
       coletores: null, transito: [], erro_ripe: "RIPEstat indisponível (TimeoutError)" }) }));
-    const { container } = render(<PainelConectividade detalhes={[]} />);
+    const { container } = render(<Conectado />);
     await act(async () => {});
     const bloco = [...container.querySelectorAll(".bloco")][1];
     expect(bloco.querySelector(".val")?.textContent).toBe("SEM DADOS");
@@ -167,13 +202,13 @@ describe("conectividade com janela", () => {
   it("7 dias pede 168 h; Agora esconde o gráfico de latência", async () => {
     servir(dados());
     localStorage.setItem("sentinela.janela", "7d");
-    render(<ProvedorJanela><PainelConectividade detalhes={[]} /></ProvedorJanela>);
+    render(<ProvedorJanela><Conectado /></ProvedorJanela>);
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/conectividade?horas=168", expect.anything());
     expect(screen.getByText("Latência mediana dos destinos · últimos 7 dias (blocos de 30 min)")).toBeTruthy();
     cleanup();
     localStorage.setItem("sentinela.janela", "agora");
-    const { container } = render(<ProvedorJanela><PainelConectividade detalhes={[]} /></ProvedorJanela>);
+    const { container } = render(<ProvedorJanela><Conectado /></ProvedorJanela>);
     await act(async () => {});
     expect(container.querySelector(".grafico")).toBeNull();
     expect(container.querySelectorAll(".bloco")).toHaveLength(5);   // blocos e tabela continuam

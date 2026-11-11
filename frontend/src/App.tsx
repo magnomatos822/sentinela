@@ -1,5 +1,5 @@
-import { useAvisos, useEstado, useMar, useRiscos, useSaude, type Leitura } from "./api";
-import { ajustarEstado, deAvisos, deMar, deRiscos, deSaude } from "./nivelLocal";
+import { useAvisos, useConectividade, useEstado, useMar, useRiscos, useSaude, useTempo, type Leitura } from "./api";
+import { ajustarEstado, deAvisos, deConectividade, deMar, deRiscos, deSaude, deTempo } from "./nivelLocal";
 import { FaixaAmeaca } from "./componentes/FaixaAmeaca";
 import { Lateral, horaLocal } from "./componentes/Lateral";
 import { Setor } from "./componentes/Setor";
@@ -24,11 +24,13 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
   // cards calculados para a posicao do usuario (o backend coleta num ponto fixo)
   const avisos = useAvisos(loc.ponto);
   const { janela } = useJanela();
+  const tempo = useTempo(loc.ponto, janelaApi(janela));
   const saude = useSaude(loc.ponto, janelaApi(janela));
   const riscos = useRiscos(loc.ponto, janelaApi(janela));
   const mar = useMar(loc.ponto, janelaApi(janela));
+  const conect = useConectividade(janela === "7d" ? 168 : 24, loc.ponto);
   const estado = leitura.estado && ajustarEstado(leitura.estado, {
-    avisos: deAvisos(avisos.dados), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados),
+    avisos: deAvisos(avisos.dados), clima: deTempo(tempo.dados), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados), conectividade: deConectividade(conect.dados),
   });
   const ids = estado ? ["sec-00", ...estado.setores.map((s) => idAba(s.codigo))] : undefined;
   const aba = useHashAba(ids);
@@ -54,7 +56,7 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
         )}
         <SeletorJanela />
         <FaixaAmeaca nivel={estado.geral} />
-        {setor ? <Setor setor={setor} avisos={avisos} saude={saude} riscos={riscos} mar={mar} /> : <VisaoGeral setores={estado.setores} />}
+        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} padrao={!loc.ponto} /> : <VisaoGeral setores={estado.setores} />}
         <footer>
           Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não
           previsões. Amarelo significa "olhe com atenção e confirme em fonte oficial"; vermelho significa "condição

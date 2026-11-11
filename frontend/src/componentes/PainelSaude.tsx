@@ -1,6 +1,6 @@
 import { useJanela } from "../janela";
 import type { Detalhe, SaudeCard } from "../tipos";
-import { Atencao, Bloco, BlocoAr, BlocoPolen, BlocoUv, Reserva } from "./blocosAmbiente";
+import { Atencao, Bloco, BlocoAr, BlocoPolen, Reserva } from "./blocosAmbiente";
 
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "?");
 
@@ -36,12 +36,9 @@ export function PainelSaude({ dados, erro, detalhes }: { dados: SaudeCard | null
             </>
           )}
         </Bloco>
-        <Bloco titulo="Radiação UV" erro={e.ar}>
-          {dados.ar?.uv ? <BlocoUv uv={dados.ar.uv} amanha={dados.ar.uv_amanha} /> : <div className="amb-na">Sem previsão de UV para este ponto.</div>}
-        </Bloco>
         {dados.ar && dados.ar.polen.length > 0 && <Bloco titulo="Pólen"><BlocoPolen polen={dados.ar.polen} /></Bloco>}
       </div>
-      <div className="sub">Ar e UV pelo CAMS (~40 km, estimativa de modelo); surtos pela OMS (os que citam o seu país em destaque). O índice UV é informativo.</div>
+      <div className="sub">Ar pelo CAMS (~40 km, estimativa de modelo); surtos pela OMS (os que citam o seu país em destaque). O índice UV está no card Tempo.</div>
     </div>
   );
 }

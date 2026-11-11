@@ -4,22 +4,24 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import avisos, conectividade, mar, riscos, saude
+from . import avisos, conectividade, mar, riscos, saude, tempo
 from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, FEEDS, LAT, LIMIAR, LON, RADAR_KM,
                      RAIO_NM, TERMOS_CRISE, TERMOS_LOCAIS, VERDE)
 from .util import R, agora, dist_km, get_json, http_get, ler_feed, link_seguro, nivel_por, norm
 
 
 def col_conectividade():
-    """Sua rede (3 tentativas por destino + DNS), visao regional da IODA, Cinturao Digital e IP publico."""
+    """Rede do servidor (3 tentativas por destino + DNS), visao regional da IODA no ponto padrao (.env), Cinturao
+    Digital (coletado sempre; so aparece para quem esta na cobertura) e IP publico."""
     sonda = conectividade.sonda
     with ThreadPoolExecutor(5) as ex:
         f_med = ex.submit(sonda.medir_e_gravar)
-        f_reg = ex.submit(conectividade.regional)
+        f_reg = ex.submit(conectividade.regional_para, CASA_LAT, CASA_LON)
         f_cint = ex.submit(conectividade.cinturao, sonda.cinturao)
         f_ip = ex.submit(conectividade.ip_publico)
         f_esp = ex.submit(conectividade.espaco)
-        m, reg, cint, ip = f_med.result(), f_reg.result(), f_cint.result(), f_ip.result()
+        m, loc, cint, ip = f_med.result(), f_reg.result(), f_cint.result(), f_ip.result()
+        reg = loc["regional"]
         try:
             esp = f_esp.result()
         except Exception:
@@ -37,7 +39,9 @@ def col_conectividade():
         else:
             sin = ", ".join(f"{s['nome']} {s['pct']}%" for s in r["sinais"] if s["pct"] is not None)
             det.append({"t": f"{r['nome']}: {ESTADO_REGIONAL[r['estado']]}" + (f" ({sin} do normal)" if sin else "")})
-    det += detalhes_cinturao(cint, m)
+    cobre = loc["cinturao_cobre"]
+    if cobre:
+        det += detalhes_cinturao(cint, m)
     if esp:
         det.append({"t": f"Clima espacial (NOAA): R{esp['r']} rádio HF · S{esp['s']} radiação · G{esp['g']} geomagnética"
                          + (f" · Kp {esp['kp']:.1f}" if esp["kp"] is not None else "")
@@ -45,17 +49,10 @@ def col_conectividade():
     if ip:
         det.append({"t": f"IP público {ip['ip']} · {ip['provedor']}"})
     ok = sum(1 for d in m["destinos"] if d["ms"] is not None)
-    total = len(m["destinos"])
-    perda = round(sum(d["perda"] for d in m["destinos"]) / total)
-    ceara = next((r for r in reg if r["nome"] == "Ceará"), None)
-    resumo = f"{ok}/{total} destinos · perda {perda}%"
-    if ceara and ceara["estado"]:
-        resumo += f" · Ceará {ESTADO_REGIONAL[ceara['estado']]}"
-    if conectividade.problemas_cinturao(cint, m):
-        resumo += " · Cinturão Digital com problema"
-    if esp and esp["nivel"]:
-        resumo += f" · clima espacial R{esp['r']} S{esp['s']} G{esp['g']}"
-    return R(conectividade.nivel_conectividade(m, reg, cint, esp), resumo, det,
+    perda = round(sum(d["perda"] for d in m["destinos"]) / len(m["destinos"]))
+    cint_local = cint if cobre else None
+    m_local = m if cobre else {**m, "etice": []}  # servidores da ETICE so pesam para quem esta na cobertura
+    return R(conectividade.nivel_conectividade(m_local, reg, cint_local, esp), conectividade.resumo(m_local, reg, cint_local, esp), det,
              {"ok": ok, "perda": perda, "dns_ok": dns["ok"],
               "regional": {r["nome"]: r["estado"] for r in reg},
               "cinturao": {"estado": cint["estado"], "visibilidade": cint["visibilidade"]}})
@@ -80,27 +77,20 @@ def detalhes_cinturao(c, m):
     return det
 
 
-ESTADO_REGIONAL = {"normal": "normal", "instavel": "instável", "queda": "QUEDA DETECTADA"}
+ESTADO_REGIONAL = conectividade.ESTADO_REGIONAL
 
 
 def col_clima():
-    u = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
-         "&current=temperature_2m,apparent_temperature,precipitation,wind_gusts_10m,relative_humidity_2m"
-         "&daily=precipitation_sum,wind_gusts_10m_max,apparent_temperature_max"
-         "&forecast_days=2&timezone=America%%2FFortaleza" % (LAT, LON))
-    d = get_json(u)
-    c, dia = d["current"], d["daily"]
-    chuva = max(x or 0 for x in dia["precipitation_sum"])
-    rajada = max([c.get("wind_gusts_10m") or 0] + [x or 0 for x in dia["wind_gusts_10m_max"]])
-    sens = max([c.get("apparent_temperature") or 0] + [x or 0 for x in dia["apparent_temperature_max"]])
-    nivel = max(nivel_por(chuva, LIMIAR["chuva_dia_mm"]), nivel_por(rajada, LIMIAR["rajada_kmh"]),
-                nivel_por(sens, LIMIAR["sensacao_c"]))
-    det = [{"t": f"Agora: {c.get('temperature_2m')} °C, sensação {c.get('apparent_temperature')} °C, "
-                 f"umidade {c.get('relative_humidity_2m')} %"},
-           {"t": f"Próximas 48 h: chuva máx. {chuva:.0f} mm/dia, rajada máx. {rajada:.0f} km/h, "
-                 f"sensação máx. {sens:.0f} °C"}]
-    return R(nivel, f"{c.get('temperature_2m')} °C · chuva prevista até {chuva:.0f} mm/dia", det,
-             {"chuva": chuva, "rajada": rajada, "sensacao": sens})
+    """Tempo no ponto padrao (.env); no navegador o card e recalculado para a posicao do usuario (/api/tempo)."""
+    r = tempo.para_ponto(CASA_LAT, CASA_LON)
+    a = r["agora"]
+    det = [{"t": t[0].upper() + t[1:]} for t in r["motivos"]]
+    det.append({"t": f"Agora: {a['condicao'] or '—'}, {a['temp']} °C, sensação {a['sensacao']} °C, umidade {a['umidade']} %"})
+    det += [{"t": f"{d['dia']}: {d['condicao'] or '—'}, {d['min']}–{d['max']} °C, chuva {d['chuva'] or 0:.0f} mm"}
+            for d in r["dias"][:3]]
+    hoje = r["dias"][0] if r["dias"] else {}
+    return R(r["nivel"], tempo.resumo(r), det,
+             {"chuva": hoje.get("chuva") or 0, "rajada": hoje.get("rajada") or 0, "sensacao": hoje.get("sensacao_max") or 0})
 
 
 def col_riscos():

@@ -130,9 +130,15 @@ export interface Conectividade {
   agora: Medida | null;
   regional: Regional[] | null;
   regional_em: string | null;
-  cinturao: Cinturao | null;
+  pais: { codigo: string; nome: string } | null;
+  regiao: { codigo: string; nome: string } | null; // ISO 3166-2 do ponto (ex.: BR-CE)
+  regiao_ioda: boolean; // false: a IODA nao tem o estado/provincia, so o pais
+  cinturao_cobre: boolean; // o ponto esta na cobertura do Cinturao Digital
+  cinturao: Cinturao | null; // so quando cinturao_cobre
   espaco: EspacoClima | null;
   ip: { ip: string; provedor: string; cidade: string } | null;
+  nivel: Nivel; // para o ponto: rede do servidor + regiao + clima espacial
+  resumo: string | null;
   historico: { bloco_min: number; desde: string; destinos: Record<string, PontoHistorico[]> };
 }
 
@@ -186,9 +192,6 @@ export interface BlocosAmbiente {
     poluentes: { chave: string; nome: string; valor: number; ref_oms: number; pct: number }[];
     dominante: string | null;
     poeira: number | null;
-    uv: { agora: number | null; max: number; hora_max: string; categoria: string; cor: string; orientacao: string;
-      horas: { hora: string; uv: number }[] } | null;
-    uv_amanha: { max: number; categoria: string; cor: string } | null;
     polen: { nome: string; valor: number }[];
     fuso: string | null;
     serie: { t: string; aqi: number | null; pm25: number | null }[]; // 24 h atras + 48 h a frente
@@ -203,6 +206,86 @@ export interface BlocosAmbiente {
   nivel: Nivel;
   motivos: string[];
   erros: Record<string, string>;
+  atualizado: string;
+}
+
+// UV (OMS) do dia, no card Tempo; informativo
+export interface Uv {
+  agora: number | null;
+  max: number;
+  hora_max: string;
+  categoria: string;
+  cor: string;
+  orientacao: string;
+  horas: { hora: string; uv: number }[];
+}
+export interface UvAmanha {
+  max: number;
+  categoria: string;
+  cor: string;
+}
+
+// GET /api/tempo (espelho de backend/app/modelos.py)
+export type IconeTempo = "limpo" | "parcial" | "nublado" | "nevoa" | "chuva" | "trovoada" | "neve";
+
+export interface HoraTempo {
+  t: string;
+  temp: number | null;
+  sensacao: number | null;
+  chuva_prob: number | null; // %
+  chuva: number | null; // mm na hora
+  neve: number | null; // cm na hora
+  codigo: number | null;
+  vento: number | null; // km/h
+  rajada: number | null;
+  uv: number | null;
+}
+
+export interface DiaTempo {
+  dia: string; // AAAA-MM-DD no fuso do local
+  codigo: number | null;
+  condicao: string | null;
+  icone: IconeTempo | null;
+  max: number | null;
+  min: number | null;
+  sensacao_max: number | null;
+  sensacao_min: number | null;
+  chuva: number | null;
+  chuva_prob: number | null;
+  neve: number | null;
+  rajada: number | null;
+  uv_max: number | null;
+  nascer: string | null;
+  por: string | null;
+}
+
+export interface TempoCard {
+  lat: number;
+  lon: number;
+  janela: string;
+  fuso: string | null;
+  agora: {
+    temp: number | null;
+    sensacao: number | null;
+    umidade: number | null;
+    chuva: number | null;
+    nuvens: number | null;
+    pressao: number | null;
+    vento: number | null;
+    vento_dir: number | null; // de onde vem
+    rajada: number | null;
+    dia: boolean;
+    codigo: number | null;
+    condicao: string | null;
+    icone: IconeTempo | null;
+  };
+  serie: HoraTempo[];
+  dias: DiaTempo[];
+  uv: Uv | null;
+  uv_amanha: UvAmanha | null;
+  sol: { nascer: string; por: string } | null;
+  nivel: Nivel;
+  motivos: string[];
   atualizado: string;
 }
 

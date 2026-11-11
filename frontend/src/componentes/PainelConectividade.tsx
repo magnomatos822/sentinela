@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useConectividade } from "../api";
 import { agregar, caminho, tetoRedondo, type PontoSerie } from "../serie";
 import { useJanela } from "../janela";
 import { useLargura } from "../useLargura";
@@ -22,22 +21,22 @@ export function estadoRede(m: Medida): EstadoRede {
   return ok <= m.destinos.length / 2 || m.dns.ok < m.dns.total || perda >= 20 ? "instavel" : "online";
 }
 
-/** Onde esta o problema: na sua rede ou na regiao? */
+/** Onde esta o problema: na rede do servidor (onde o Sentinela roda) ou na regiao do usuario? */
 export function diagnostico(m: Medida | null, reg: Regional[] | null, cint: Cinturao | null = null): { texto: string; classe: string } {
   const rede = m ? estadoRede(m) : null;
   const queda = reg?.filter((r) => r.estado === "queda").map((r) => r.nome) ?? [];
   const semIoda = !reg || reg.every((r) => r.estado === null);
-  if (queda.length) return { texto: `Queda regional detectada pela IODA (${queda.join(", ")}): não é só a sua conexão.`, classe: "n2" };
+  if (queda.length) return { texto: `Queda regional detectada pela IODA (${queda.join(", ")}): afeta a internet da sua região.`, classe: "n2" };
   if (cint?.problemas.length && rede === "online") {
     return { texto: `Cinturão Digital (ETICE) com problema: ${cint.problemas.join("; ")}. Serviços do governo podem ser afetados.`, classe: "n1" };
   }
   if (rede === "offline" || rede === "instavel") {
     return semIoda
-      ? { texto: "Sua conexão está com problema; a visão regional está indisponível para comparar.", classe: rede === "offline" ? "n2" : "n1" }
-      : { texto: "Problema local: sua conexão ou o provedor (a região está normal).", classe: rede === "offline" ? "n2" : "n1" };
+      ? { texto: "A rede do servidor está com problema; a visão regional está indisponível para comparar.", classe: rede === "offline" ? "n2" : "n1" }
+      : { texto: "Problema local: a rede do servidor ou o provedor dele (a sua região está normal).", classe: rede === "offline" ? "n2" : "n1" };
   }
   if (!rede) return { texto: "Aguardando a primeira medida.", classe: "nx" };
-  return { texto: semIoda ? "Sua rede está normal (visão regional indisponível)." : "Tudo normal: sua rede e a internet da região.", classe: "n0" };
+  return { texto: semIoda ? "A rede do servidor está normal (visão regional indisponível)." : "Tudo normal: a rede do servidor e a internet da sua região.", classe: "n0" };
 }
 
 function Blocos({ c }: { c: Conectividade }) {
@@ -48,7 +47,7 @@ function Blocos({ c }: { c: Conectividade }) {
   return (
     <div className="blocos">
       <div className={`bloco ${rede ? classeRede : "nx"}`}>
-        <div className="rot">Sua rede</div>
+        <div className="rot">Rede do servidor</div>
         <div className="val">{rede ? { online: "ONLINE", instavel: "INSTÁVEL", offline: "OFFLINE" }[rede] : "—"}</div>
         {c.agora && <div className="det">{`${ok}/${c.agora.destinos.length} destinos · perda ${perda}%`}</div>}
         {c.ip && <div className="det">{c.ip.provedor}</div>}
@@ -230,9 +229,8 @@ function Tabela({ c, desde, ate }: { c: Conectividade; desde: number; ate: numbe
   );
 }
 
-export function PainelConectividade({ detalhes }: { detalhes: Detalhe[] }) {
+export function PainelConectividade({ dados, erro, detalhes }: { dados: Conectividade | null; erro: string | null; detalhes: Detalhe[] }) {
   const { janela } = useJanela();
-  const { dados, erro } = useConectividade(janela === "7d" ? 168 : 24);
   const serie = useMemo(
     () => (dados ? agregar(dados.historico.destinos, ["DNS", ...(dados.agora?.etice ?? []).map((d) => d.nome)]) : []),
     [dados],
@@ -258,9 +256,16 @@ export function PainelConectividade({ detalhes }: { detalhes: Detalhe[] }) {
           titulo={`Latência mediana dos destinos · ${janela === "7d" ? "últimos 7 dias (blocos de 30 min)" : "últimas 24 h"}`} />
       )}
       <Tabela c={dados} desde={desde} ate={ate} />
+      {dados.regiao && !dados.regiao_ioda && (
+        <div className="sub">{`A IODA não tem dados por estado/província para ${dados.regiao.nome}; a visão regional mostra o país.`}</div>
+      )}
+      <div className="sub">
+        {"A rede do servidor é medida de onde o Sentinela está instalado; a visão regional (IODA) é a da sua posição"
+          + `${dados.regiao ? ` (${dados.regiao.nome}${dados.pais ? `, ${dados.pais.nome}` : ""})` : dados.pais ? ` (${dados.pais.nome})` : ""}.`}
+      </div>
       <div className="sub">
         {`Medida a cada 60 s (3 conexões por destino)${dados.agora ? ` · última ${hora(dados.agora.ts)}` : ""}` +
-          (dados.regional_em ? ` · visão regional e IP atualizados às ${hora(dados.regional_em)} (a cada coleta)` : "") +
+          (dados.regional_em ? ` · visão regional atualizada às ${hora(dados.regional_em)}` : "") +
           (erro ? ` · atualização falhou (${erro})` : "")}
       </div>
     </div>

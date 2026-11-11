@@ -11,11 +11,11 @@ from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 
-from . import aeronaves, avisos, banco, ciclo, conectividade, local, mar, riscos, saude
+from . import aeronaves, avisos, banco, ciclo, conectividade, local, mar, riscos, saude, tempo
 from .coletores import VETORES
 from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
                      ROTULO)
-from .modelos import Aeronaves, Avisos, Conectividade, Estado, LocalUsuario, MarCosta, RiscosCard, Saude, SaudeCard
+from .modelos import Aeronaves, Avisos, Conectividade, Estado, LocalUsuario, MarCosta, RiscosCard, Saude, SaudeCard, TempoCard
 from .util import agora
 
 log = logging.getLogger("sentinela")
@@ -133,6 +133,13 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
         return {"lat": la, "lon": lo, **avisos.para_ponto(la, lo)}
 
+    @app.get("/api/tempo", response_model=TempoCard)
+    def tempo_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
+                    janela: Literal["24h", "7d"] = "24h"):
+        """Tempo agora, series horarias, proximos dias e UV no ponto do usuario; sem lat/lon usa o .env."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return tempo.para_ponto(la, lo, janela)
+
     @app.get("/api/saude-local", response_model=SaudeCard)
     def saude_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
                     janela: Literal["24h", "7d"] = "24h"):
@@ -155,18 +162,26 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         return mar.para_ponto(la, lo, janela=janela)
 
     @app.get("/api/conectividade", response_model=Conectividade)
-    def conectividade_detalhe(horas: int = Query(24, ge=1, le=24 * 7)):
-        """Ultima medida (a cada 60 s), visao regional e IP (coleta de 15 min) e historico agregado."""
+    def conectividade_detalhe(horas: int = Query(24, ge=1, le=24 * 7), lat: Optional[float] = Query(None, ge=-90, le=90),
+                              lon: Optional[float] = Query(None, ge=-180, le=180)):
+        """Rede do servidor (a cada 60 s, com historico), visao regional da IODA no ponto do usuario, Cinturao (so na
+        cobertura), clima espacial e IP; sem lat/lon usa o .env."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        loc = conectividade.regional_para(la, lo)
         con = banco.db()
         try:
             conectividade.preparar(con)
             hist = conectividade.historico(con, horas=horas, bloco_min=5 if horas <= 24 else 30)
         finally:
             con.close()
-        cint = sonda.cinturao and {**sonda.cinturao,
-                                   "problemas": conectividade.problemas_cinturao(sonda.cinturao, sonda.ultima)}
-        return {"agora": sonda.ultima, "regional": sonda.regional, "regional_em": sonda.regional_em,
-                "cinturao": cint, "espaco": sonda.espaco, "ip": sonda.ip, "historico": hist}
+        cint = loc["cinturao_cobre"] and sonda.cinturao and {
+            **sonda.cinturao, "problemas": conectividade.problemas_cinturao(sonda.cinturao, sonda.ultima)}
+        m = sonda.ultima
+        if m and not loc["cinturao_cobre"]:
+            m = {**m, "etice": []}  # servidores da ETICE so interessam a quem esta no Ceara
+        return {"agora": m, **loc, "cinturao": cint or None, "espaco": sonda.espaco, "ip": sonda.ip, "historico": hist,
+                "nivel": m and conectividade.nivel_conectividade(m, loc["regional"], cint or None, sonda.espaco),
+                "resumo": m and conectividade.resumo(m, loc["regional"], cint or None, sonda.espaco)}
 
     @app.get("/api/aeronaves", response_model=Aeronaves)
     def aeronaves_ao_vivo(lat: float = Query(CASA_LAT, ge=-90, le=90), lon: float = Query(CASA_LON, ge=-180, le=180),

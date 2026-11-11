@@ -51,6 +51,8 @@ describe("série temporal e direção", () => {
   });
   it("eixo y: zero quando não há negativo; abraça a maré negativa", () => {
     expect(dominioY([0.4, 1.9])).toEqual([0, 2, 1]);
+    expect(dominioY([0, 100], 100)).toEqual([0, 100, 50]);   // porcentagem nao passa de 100 (sem teto iria a 150)
+    expect(dominioY([0, 100])[1]).toBe(150);
     const [y0, y1] = dominioY([-1.04, 1.43]);
     expect(y0).toBeLessThanOrEqual(-1.04);
     expect(y1).toBeGreaterThanOrEqual(1.43);

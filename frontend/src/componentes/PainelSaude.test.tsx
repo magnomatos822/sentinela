@@ -11,11 +11,11 @@ afterEach(() => {
 });
 
 describe("PainelSaude", () => {
-  it("ar, surtos (seu país em destaque), UV e janela de 24 h", () => {
+  it("ar, surtos (seu país em destaque) e janela de 24 h; UV saiu para o card Tempo", () => {
     const { container } = render(<PainelSaude dados={saudeCard()} erro={null} detalhes={[]} />);
     expect(container.querySelector(".diagnostico")?.textContent).toBe("Atenção: surto recente no seu país (OMS): Dengue - Brazil.");
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
-      ["Qualidade do ar", "Surtos de doenças (OMS)", "Radiação UV"]);
+      ["Qualidade do ar", "Surtos de doenças (OMS)"]);
     expect(screen.getByText("Moderado")).toBeTruthy();                        // categoria sempre em texto
     expect(screen.getByText("250 µg/m³ · 250% OMS")).toBeTruthy();
     expect(screen.getByText("1 boletim(ns) recente(s) sobre Brasil")).toBeTruthy();
@@ -24,7 +24,7 @@ describe("PainelSaude", () => {
     expect(itens[0].textContent).toContain("Dengue - Brazil · seu país");
     expect(screen.getByText("Dengue - Brazil").getAttribute("href")).toBe("https://www.who.int/d/1");
     expect(screen.getByText("AQI (EUA) · 24 h atrás até 24 h à frente")).toBeTruthy();
-    expect(screen.getByText("Amanhã: máximo 9 (Muito alto)")).toBeTruthy();
+    expect(screen.queryByText(/Amanhã: máximo/)).toBeNull();
   });
 
   it("pólen, fonte fora, API fora e Agora sem gráfico", () => {

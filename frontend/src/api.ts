@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Aeronaves, Avisos, Conectividade, Estado, MarCosta, Ponto, RiscosCard, SaudeCard } from "./tipos";
+import type { Aeronaves, Avisos, Conectividade, Estado, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -84,8 +84,19 @@ export function useAeronaves(centro: Ponto | null, raioKm: number, intervalo = I
 export const INTERVALO_CONECTIVIDADE_MS = 60_000;
 
 /** Medida atual, visao regional, IP e historico de 24 h, a cada 60 s. */
-export function useConectividade(horas = 24, intervalo = INTERVALO_CONECTIVIDADE_MS) {
-  const url = horas === 24 ? "/api/conectividade" : `/api/conectividade?horas=${horas}`;
+export function urlConectividade(horas: number, p: Ponto | null): string {
+  const q = new URLSearchParams();
+  if (horas !== 24) q.set("horas", String(horas));
+  if (p) {
+    q.set("lat", p.lat.toFixed(4));
+    q.set("lon", p.lon.toFixed(4));
+  }
+  return `/api/conectividade${q.size ? `?${q}` : ""}`;
+}
+
+/** Rede do servidor (historico) + visao regional da posicao do usuario (null = reserva do .env). */
+export function useConectividade(horas = 24, p: Ponto | null = null, intervalo = INTERVALO_CONECTIVIDADE_MS) {
+  const url = urlConectividade(horas, p);
   return usePeriodico(url, (s) => getJson<Conectividade>(url, s), intervalo);
 }
 
@@ -131,6 +142,14 @@ export function useSaude(p: Ponto | null, janela: "24h" | "7d" = "24h") {
 export function useRiscos(p: Ponto | null, janela: "24h" | "7d" = "24h") {
   const url = urlRiscos(p, janela);
   return usePeriodico(url, (s) => getJson<RiscosCard>(url, s), INTERVALO_AMBIENTE_MS);
+}
+
+export const urlTempo = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorPonto("/api/tempo", p, janela);
+
+/** Tempo e clima para a posicao do usuario (null = reserva do .env), a cada 10 min. */
+export function useTempo(p: Ponto | null, janela: "24h" | "7d" = "24h") {
+  const url = urlTempo(p, janela);
+  return usePeriodico(url, (s) => getJson<TempoCard>(url, s), INTERVALO_AMBIENTE_MS);
 }
 
 export const INTERVALO_MAR_MS = 1_800_000;

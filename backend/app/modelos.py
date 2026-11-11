@@ -181,19 +181,30 @@ class Historico(BaseModel):
     destinos: dict[str, list[PontoHistorico]]
 
 
-class Conectividade(BaseModel):
-    agora: Optional[Medida] = None
-    regional: Optional[list[Regional]] = None
-    regional_em: Optional[datetime] = None
-    cinturao: Optional[Cinturao] = None
-    espaco: Optional[EspacoClima] = None
-    ip: Optional[IpPublico] = None
-    historico: Historico
-
-
 class Pais(BaseModel):
     codigo: str  # ISO 3166-1 alfa-2
     nome: str
+
+
+class RegiaoUsuario(BaseModel):
+    codigo: str  # ISO 3166-2 (ex.: BR-CE)
+    nome: str
+
+
+class Conectividade(BaseModel):
+    agora: Optional[Medida] = None                    # rede do servidor (onde o backend roda)
+    regional: Optional[list[Regional]] = None         # estado/provincia (se a IODA tiver) e pais do ponto
+    regional_em: Optional[datetime] = None
+    pais: Optional[Pais] = None
+    regiao: Optional[RegiaoUsuario] = None
+    regiao_ioda: bool = False                         # False: a IODA nao tem o estado do ponto (so o pais)
+    cinturao_cobre: bool = False                      # o ponto esta na cobertura do Cinturao Digital
+    cinturao: Optional[Cinturao] = None               # so quando cinturao_cobre
+    nivel: Nivel = None                               # para o ponto (rede do servidor + regiao + clima espacial)
+    resumo: Optional[str] = None
+    espaco: Optional[EspacoClima] = None
+    ip: Optional[IpPublico] = None
+    historico: Historico
 
 
 class LocalUsuario(BaseModel):
@@ -296,8 +307,6 @@ class Ar(BaseModel):
     poluentes: list[Poluente]
     dominante: Optional[str] = None
     poeira: Optional[float] = None
-    uv: Optional[Uv] = None
-    uv_amanha: Optional[UvAmanha] = None
     polen: list[Polen]
     fuso: Optional[str] = None
     serie: list[PontoAr] = []         # janela pedida (24 h ou 7 dias para tras e para frente; previsao ate 5 dias)
@@ -457,6 +466,70 @@ class MarCosta(BaseModel):
     proximas_mares: list[Mare] = []
     amplitude_hoje: Optional[float] = None
     sizigia: Optional[Sizigia] = None
+    sol: Optional[Sol] = None
+    nivel: Nivel
+    motivos: list[str]
+    atualizado: datetime
+
+
+class TempoAgora(BaseModel):
+    temp: Optional[float] = None          # C
+    sensacao: Optional[float] = None
+    umidade: Optional[float] = None       # %
+    chuva: Optional[float] = None         # mm na ultima hora
+    nuvens: Optional[float] = None        # %
+    pressao: Optional[float] = None       # hPa ao nivel do mar
+    vento: Optional[float] = None         # km/h a 10 m
+    vento_dir: Optional[float] = None     # de onde vem (graus)
+    rajada: Optional[float] = None
+    dia: bool = True
+    codigo: Optional[int] = None          # codigo de tempo WMO
+    condicao: Optional[str] = None
+    icone: Optional[str] = None           # limpo, parcial, nublado, nevoa, chuva, trovoada, neve
+
+
+class HoraTempo(BaseModel):
+    t: datetime
+    temp: Optional[float] = None
+    sensacao: Optional[float] = None
+    chuva_prob: Optional[float] = None    # %
+    chuva: Optional[float] = None         # mm na hora
+    neve: Optional[float] = None          # cm na hora
+    codigo: Optional[int] = None
+    vento: Optional[float] = None
+    rajada: Optional[float] = None
+    uv: Optional[float] = None
+
+
+class DiaTempo(BaseModel):
+    dia: str                              # AAAA-MM-DD no fuso do local
+    codigo: Optional[int] = None
+    condicao: Optional[str] = None
+    icone: Optional[str] = None
+    max: Optional[float] = None
+    min: Optional[float] = None
+    sensacao_max: Optional[float] = None
+    sensacao_min: Optional[float] = None
+    chuva: Optional[float] = None         # mm
+    chuva_prob: Optional[float] = None    # %
+    neve: Optional[float] = None          # cm
+    rajada: Optional[float] = None        # km/h
+    uv_max: Optional[float] = None
+    nascer: Optional[datetime] = None
+    por: Optional[datetime] = None
+
+
+class TempoCard(BaseModel):
+    """Tempo e clima no ponto do usuario (Open-Meteo Forecast, fuso pela posicao)."""
+    lat: float
+    lon: float
+    janela: str = "24h"
+    fuso: Optional[str] = None
+    agora: TempoAgora
+    serie: list[HoraTempo] = []           # janela pedida, hora a hora
+    dias: list[DiaTempo] = []             # hoje + proximos dias
+    uv: Optional[Uv] = None
+    uv_amanha: Optional[UvAmanha] = None
     sol: Optional[Sol] = None
     nivel: Nivel
     motivos: list[str]

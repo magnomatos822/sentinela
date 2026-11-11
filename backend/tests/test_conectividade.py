@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import banco, coletores, conectividade as cn
@@ -22,6 +23,74 @@ def conectar_roteiro(*resultados):
             return Conexao()
         raise TimeoutError("sem resposta")
     return conectar
+
+
+@pytest.fixture(autouse=True)
+def caches_limpos():
+    cn._regioes_ioda.clear()
+    cn._regional_cache.clear()
+
+
+def loc(regional, cobre=True, regiao=("BR-CE", "Ceará"), pais=("BR", "Brasil"), regiao_ioda=True):
+    """Resultado de regional_para para os testes do coletor e da API."""
+    return {"regional": regional, "regional_em": agora().isoformat(), "pais": {"codigo": pais[0], "nome": pais[1]},
+            "regiao": regiao and {"codigo": regiao[0], "nome": regiao[1]}, "regiao_ioda": regiao_ioda, "cinturao_cobre": cobre}
+
+
+IODA_BR = {"data": [{"code": "493", "name": "Ceará", "attrs": {"ne_region_id": "621"}},
+                    {"code": "477", "name": "Goiás", "attrs": {"ne_region_id": "1294"}},
+                    {"code": "999", "name": "[Invalid Region]", "attrs": {}}]}
+
+
+def ioda_falsa(urls, regioes=IODA_BR, quebrar=False):
+    def get_json(u):
+        urls.append(u)
+        if quebrar:
+            raise TimeoutError("IODA fora")
+        if "entities/query" in u:
+            return regioes
+        if "outages/alerts" in u:
+            return {"data": [{"datasource": "bgp", "level": "critical", "time": 1}]} if "region&entityCode=477" in u else {"data": []}
+        return {"data": [[]]}
+    return get_json
+
+
+def test_ioda_regiao_por_codigo_do_natural_earth_com_cache(monkeypatch):
+    urls = []
+    monkeypatch.setattr(cn, "get_json", ioda_falsa(urls))
+    assert cn.ioda_regiao("BR", 621) == "493" and cn.ioda_regiao("BR", 1294) == "477"
+    assert cn.ioda_regiao("BR", 5) is None                                  # estado que a IODA nao tem
+    assert len(urls) == 1                                                   # lista do pais em cache
+    monkeypatch.setattr(cn, "get_json", ioda_falsa(urls, quebrar=True))
+    assert cn.ioda_regiao("PT", 746) is None                                 # IODA fora: sem regiao, sem cache
+    assert "PT" not in cn._regioes_ioda
+
+
+def test_regional_para_estado_pais_e_cobertura_do_cinturao(monkeypatch):
+    urls = []
+    monkeypatch.setattr(cn, "get_json", ioda_falsa(urls))
+    r = cn.regional_para(-3.7319, -38.5267)                                  # Fortaleza
+    assert r["regiao"] == {"codigo": "BR-CE", "nome": "Ceará"} and r["pais"] == {"codigo": "BR", "nome": "Brasil"}
+    assert r["regiao_ioda"] and r["cinturao_cobre"]
+    assert [x["nome"] for x in r["regional"]] == ["Ceará", "Brasil"]
+    assert any("entityType=region&entityCode=493" in u for u in urls)         # Ceara pelo codigo, nao pelo nome
+    g = cn.regional_para(-16.68, -49.25)                                      # Goiania
+    assert not g["cinturao_cobre"] and g["regional"][0] == {**g["regional"][0], "nome": "Goiás", "estado": "queda"}
+    n = len(urls)
+    cn.regional_para(-16.6801, -49.2499)
+    assert len(urls) == n                                                     # cache por ponto arredondado
+    monkeypatch.setattr(cn, "get_json", ioda_falsa(urls, regioes={"data": []}))
+    lx = cn.regional_para(38.72, -9.14)                                       # Lisboa: IODA sem o distrito
+    assert lx["regiao"]["codigo"] == "PT-11" and not lx["regiao_ioda"] and [x["nome"] for x in lx["regional"]] == ["Portugal"]
+    mar = cn.regional_para(0.0, -30.0)                                        # oceano
+    assert mar["regional"] == [] and mar["pais"] is None and not mar["cinturao_cobre"]
+
+
+def test_resumo_usa_a_regiao_mais_especifica():
+    m = medida((12, 0), (40, 0))
+    assert cn.resumo(m, [{"nome": "Ontário", "estado": None}, {"nome": "Canadá", "estado": "instavel"}]) == \
+        "2/2 destinos · perda 0% · Canadá instável"
+    assert cn.resumo(m, []) == "2/2 destinos · perda 0%"
 
 
 def medida(*destinos, dns_ok=2):
@@ -125,10 +194,10 @@ def test_sonda_grava_destinos_e_dns():
 def test_col_conectividade_queda_regional(monkeypatch):
     s = cn.Sonda(medir=lambda: medida((12, 0), (40, 0), (55, 0)), abrir_banco=None)
     monkeypatch.setattr(cn, "sonda", s)
-    monkeypatch.setattr(cn, "regional", lambda: [
+    monkeypatch.setattr(cn, "regional_para", lambda lat, lon: loc([
         {"nome": "Ceará", "estado": "queda", "erro": None,
          "sinais": [{"chave": "ping-slash24", "nome": "sondagem ativa", "estado": "queda", "pct": 18}]},
-        {"nome": "Brasil", "estado": None, "erro": "IODA indisponível (TimeoutError)", "sinais": []}])
+        {"nome": "Brasil", "estado": None, "erro": "IODA indisponível (TimeoutError)", "sinais": []}]))
     monkeypatch.setattr(cn, "ip_publico", lambda: {"ip": "200.1.2.3", "provedor": "AS7738 V tal", "cidade": "Fortaleza"})
     monkeypatch.setattr(cn, "cinturao", lambda anterior: CINT_OK)
     r = coletores.col_conectividade()
@@ -223,7 +292,7 @@ def test_col_conectividade_cinturao_com_problema(monkeypatch):
         return x
     s = cn.Sonda(medir=med, abrir_banco=None)
     monkeypatch.setattr(cn, "sonda", s)
-    monkeypatch.setattr(cn, "regional", lambda: [{"nome": "Ceará", "estado": "normal", "erro": None, "sinais": []}])
+    monkeypatch.setattr(cn, "regional_para", lambda lat, lon: loc([{"nome": "Ceará", "estado": "normal", "erro": None, "sinais": []}]))
     monkeypatch.setattr(cn, "ip_publico", lambda: None)
     monkeypatch.setattr(cn, "cinturao", lambda anterior: {**CINT_OK, "transito_perdido": ["Aloo"]})
     r = coletores.col_conectividade()
@@ -237,7 +306,23 @@ def test_col_conectividade_cinturao_com_problema(monkeypatch):
     assert r["dados"]["cinturao"] == {"estado": "normal", "visibilidade": 99} and s.cinturao["transito_perdido"] == ["Aloo"]
 
 
-def test_api_conectividade():
+def test_col_conectividade_fora_do_ceara_nao_mostra_cinturao(monkeypatch):
+    def med():
+        x = medida((12, 0), (40, 0))
+        x["etice"] = [{"nome": "ETICE DNS intsrv007", "ms": None, "perda": 100, "erro": "TimeoutError"}]
+        return x
+    monkeypatch.setattr(cn, "sonda", cn.Sonda(medir=med, abrir_banco=None))
+    monkeypatch.setattr(cn, "regional_para", lambda lat, lon: loc([{"nome": "São Paulo", "estado": "normal", "erro": None, "sinais": []}],
+                                                                  cobre=False, regiao=("BR-SP", "São Paulo")))
+    monkeypatch.setattr(cn, "ip_publico", lambda: None)
+    monkeypatch.setattr(cn, "cinturao", lambda anterior: {**CINT_OK, "estado": "queda"})
+    r = coletores.col_conectividade()
+    assert r["nivel"] == VERDE and r["resumo"] == "2/2 destinos · perda 0% · São Paulo normal"   # queda do Cinturao nao pesa
+    assert not any("Cinturão" in d["t"] or "ETICE" in d["t"] for d in r["detalhes"])
+
+
+def test_api_conectividade(monkeypatch):
+    monkeypatch.setattr(cn, "get_json", ioda_falsa([]))                       # sem rede nos testes
     s = cn.Sonda(medir=lambda: medida((10, 0), (None, 100)))
     s.medir_e_gravar()
     s.atualizar_externo([{"nome": "Ceará", "estado": "normal", "erro": None, "sinais": []}],
@@ -252,3 +337,9 @@ def test_api_conectividade():
     assert set(j["historico"]["destinos"]) == {"d0", "d1", "DNS"} and j["historico"]["bloco_min"] == 5
     assert c.get("/api/conectividade?horas=72").json()["historico"]["bloco_min"] == 30
     assert c.get("/api/conectividade?horas=999").status_code == 422
+    assert j["regiao"]["codigo"] == "BR-CE" and j["cinturao_cobre"] and j["nivel"] == AMARELO   # 1 de 2 destinos fora
+    assert j["resumo"] == "1/2 destinos · perda 50% · Ceará normal"
+    sp = c.get("/api/conectividade?lat=-23.55&lon=-46.63").json()            # Sao Paulo: fora da cobertura
+    assert sp["regiao"]["codigo"] == "BR-SP" and not sp["cinturao_cobre"] and sp["cinturao"] is None
+    assert sp["agora"]["etice"] == [] and sp["pais"]["codigo"] == "BR"
+    assert c.get("/api/conectividade?lat=-16.68&lon=-49.25").json()["resumo"].endswith(" · Goiás QUEDA DETECTADA")

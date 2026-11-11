@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ajustarEstado, deAvisos, deMar, deRiscos, deSaude, resumoMar, resumoRiscos, resumoSaude } from "./nivelLocal";
+import { ajustarEstado, deAvisos, deConectividade, deMar, deRiscos, deSaude, deTempo, resumoMar, resumoRiscos, resumoSaude, resumoTempo } from "./nivelLocal";
+import { tempoCard } from "./teste/tempo";
 import { marCosta } from "./teste/mar";
 import { riscosCard, saudeCard } from "./teste/blocos";
 import { avisos } from "./teste/avisos";
@@ -29,6 +30,25 @@ describe("nivel pela posicao do usuario", () => {
     expect(resumoSaude(saudeCard())).toBe("Ar moderado (AQI 53) · 1 surto(s) recente(s) no seu país");
     expect(resumoSaude(saudeCard({ ar: null, surtos: null }))).toBe("Sem dados de saúde para este ponto");
     expect(resumoRiscos(riscosCard({ sismos: null, desastres: null }))).toBe("Sem dados de riscos naturais para este ponto");
+  });
+
+  it("tempo substitui o card do backend (ponto do .env) pelo da posição do usuário", () => {
+    expect(resumoTempo(tempoCard())).toBe("29 °C (parcialmente nublado) · sensação 33 °C · hoje 24–31 °C · chuva 20%");
+    const vazio = tempoCard({ dias: [] });
+    vazio.agora = { ...vazio.agora, temp: null };
+    expect(resumoTempo(vazio)).toBe("Sem previsão do tempo para este ponto");
+    const e = estadoTeste();
+    const semNoticias = { ...e, setores: e.setores.filter((s) => s.chave !== "noticias") };
+    const r = ajustarEstado(semNoticias, { clima: deTempo(tempoCard({ nivel: 2 })) });
+    expect(r.setores.find((s) => s.chave === "clima")).toMatchObject({ nivel: 2, rotulo: "VERMELHO" });
+    expect(r.geral).toBe(2);
+    expect(deTempo({} as never)).toBeNull();                       // resposta malformada: fica o card do backend
+  });
+
+  it("conectividade usa nivel e resumo calculados para o ponto pelo backend", () => {
+    const c = { agora: { ts: "x" }, nivel: 1, resumo: "5/5 destinos · perda 0% · Lisboa instável" } as never;
+    expect(deConectividade(c)).toEqual({ nivel: 1, resumo: "5/5 destinos · perda 0% · Lisboa instável" });
+    expect(deConectividade({ agora: null, nivel: null, resumo: null } as never)).toBeNull();   // sem medida: fica o backend
   });
 });
 

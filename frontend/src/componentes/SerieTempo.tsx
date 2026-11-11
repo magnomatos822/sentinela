@@ -24,13 +24,15 @@ export function passoRedondo(intervalo: number): number {
   return ([1, 2, 2.5, 5, 10].find((m) => m * p >= bruto) ?? 10) * p;
 }
 
-/** Dominio do eixo y: comeca em zero se nao ha negativos; senao abraca min..max (ex.: mare). */
-export function dominioY(valores: number[]): [number, number, number] {
+/** Dominio do eixo y: comeca em zero se nao ha negativos; senao abraca min..max (ex.: mare). `teto`: limite
+ * natural da grandeza (ex.: 100 para %), que o eixo nao ultrapassa. */
+export function dominioY(valores: number[], teto?: number): [number, number, number] {
   if (!valores.length) return [0, 1, 0.25];
   const min = Math.min(...valores), max = Math.max(...valores);
   const baixo = min >= 0 ? 0 : min;
   const passo = passoRedondo((max - baixo) * 1.1 || 1);
-  return [Math.floor(baixo / passo) * passo, Math.ceil((max * 1.05) / passo) * passo || passo, passo];
+  const alto = Math.ceil((max * 1.05) / passo) * passo || passo;
+  return [Math.floor(baixo / passo) * passo, teto !== undefined && max <= teto ? Math.min(alto, teto) : alto, passo];
 }
 
 /** Separa a linha em passado e previsao, com o ponto mais perto de "agora" nas duas (sem buraco no meio). */
@@ -72,8 +74,9 @@ export function marcasRotuladas(xs: number[], minPx = 64, textos?: string[]): bo
   });
 }
 
-export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.toFixed(1), marcas = [], altura = 160, semDados }: {
+export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.toFixed(1), marcas = [], altura = 160, semDados, teto }: {
   titulo: string; series: Serie[]; agora: number; unidade: string; formato?: (v: number) => string; marcas?: Marca[]; altura?: number;
+  teto?: number; // limite natural do eixo y (ex.: 100 para %)
   semDados?: string; // texto quando nenhuma serie tem valor (ex.: baia abrigada sem ondas no modelo)
 }) {
   const [ref, largura] = useLargura<HTMLDivElement>(720);
@@ -90,7 +93,7 @@ export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.
     );
   }
   const t0 = Math.min(...ts), t1 = Math.max(...ts);
-  const [y0, y1, passo] = dominioY(todos.map((p) => p.v).filter((v): v is number => v !== null));
+  const [y0, y1, passo] = dominioY(todos.map((p) => p.v).filter((v): v is number => v !== null), teto);
   const x = (t: number) => M.esq + ((t - t0) / (t1 - t0 || 1)) * (largura - M.esq - M.dir);
   const y = (v: number) => M.topo + (1 - (v - y0) / (y1 - y0 || 1)) * (altura - M.topo - M.base);
   const ticksY: number[] = [];

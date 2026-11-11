@@ -2,7 +2,7 @@
 
 Os cards Saude (app/saude.py) e Riscos naturais (app/riscos.py) sao montados a partir destes blocos.
 Cada bloco tem fonte global e sem chave (exceto incendios, opcional):
-ar e UV (Open-Meteo Air Quality / CAMS), polen (so onde o modelo cobre: Europa), rios (Open-Meteo Flood /
+ar (Open-Meteo Air Quality / CAMS), polen (so onde o modelo cobre: Europa), rios (Open-Meteo Flood /
 GloFAS), sismos (USGS) e focos de incendio (NASA FIRMS, com FIRMS_MAP_KEY). O mar tem card proprio (app/mar.py). Uma fonte fora do ar so desliga o proprio bloco.
 """
 import csv
@@ -64,6 +64,24 @@ def _categoria(tabela, valor):
     return next(c for c in tabela if valor <= c[0])
 
 
+def uv_do_dia(tempos, valores, hoje, agora_uv=None):
+    """(uv de hoje, maximo de amanha) a partir de horarios locais. UV e informativo: nao muda nivel."""
+    horas = [{"hora": t.strftime("%H:%M"), "uv": u} for t, u in zip(tempos, valores)
+             if t.date() == hoje and isinstance(u, (int, float))]
+    amanha = [u for t, u in zip(tempos, valores) if t.date() == hoje + timedelta(days=1) and isinstance(u, (int, float))]
+    uv_amanha = None
+    if amanha:
+        cat_a = _categoria(CATEGORIAS_UV, max(amanha))
+        uv_amanha = {"max": max(amanha), "categoria": cat_a[1], "cor": cat_a[2]}
+    uv = None
+    if horas:
+        pico_uv = max(horas, key=lambda h: h["uv"])
+        cat_uv = _categoria(CATEGORIAS_UV, pico_uv["uv"])
+        uv = {"agora": agora_uv, "max": pico_uv["uv"], "hora_max": pico_uv["hora"], "categoria": cat_uv[1],
+              "cor": cat_uv[2], "orientacao": cat_uv[3], "horas": horas}
+    return uv, uv_amanha
+
+
 # --- blocos ------------------------------------------------------------------------------------
 def _horas_locais(d):
     """Horarios do Open-Meteo (timezone=auto, sem offset) -> datetimes com o fuso do local."""
@@ -72,13 +90,13 @@ def _horas_locais(d):
 
 
 def ar(lat, lon, agora=None, janela="24h"):
-    """Agora + serie de AQI e PM2.5 na janela pedida (previsao ate 5 dias), pico previsto, UV de hoje e de amanha."""
+    """Agora + serie de AQI e PM2.5 na janela pedida (previsao ate 5 dias) e pico previsto. O UV e do card Tempo."""
     agora = agora or datetime.now(timezone.utc)
     passado_h, futuro_h = JANELAS[janela]
     futuro_h = min(futuro_h, AR_MAX_FUTURO_H)
-    campos = ",".join(["us_aqi", "european_aqi", "dust", "aerosol_optical_depth", "uv_index"]
+    campos = ",".join(["us_aqi", "european_aqi", "dust", "aerosol_optical_depth"]
                       + [c for c, _, _ in POLUENTES] + [c for c, _ in POLENS])
-    d = get_json(f"{AR}?latitude={lat}&longitude={lon}&current={campos}&hourly=us_aqi,pm2_5,uv_index"
+    d = get_json(f"{AR}?latitude={lat}&longitude={lon}&current={campos}&hourly=us_aqi,pm2_5"
                  f"&past_days={math.ceil(passado_h / 24)}&forecast_days={math.ceil(futuro_h / 24) + 1}&timezone=auto")
     c = d.get("current") or {}
     fuso, tempos = _horas_locais(d)
@@ -92,7 +110,6 @@ def ar(lat, lon, agora=None, janela="24h"):
         topo = max(futuro, key=lambda p: p["aqi"])
         cat_p = _categoria(CATEGORIAS_AQI, topo["aqi"])
         pico = {"t": topo["t"], "aqi": topo["aqi"], "categoria": cat_p[1], "cor": cat_p[2]}
-    hoje_local = agora.astimezone(fuso).date()
     aqi = c.get("us_aqi")
     cat = _categoria(CATEGORIAS_AQI, aqi) if isinstance(aqi, (int, float)) else None
     poluentes = []
@@ -100,25 +117,12 @@ def ar(lat, lon, agora=None, janela="24h"):
         v = c.get(chave)
         if isinstance(v, (int, float)):
             poluentes.append({"chave": chave, "nome": nome, "valor": round(v, 1), "ref_oms": ref, "pct": round(100 * v / ref)})
-    horas = [{"hora": t.strftime("%H:%M"), "uv": u} for t, u in zip(tempos, col("uv_index"))
-             if t.date() == hoje_local and isinstance(u, (int, float))]
-    amanha = [u for t, u in zip(tempos, col("uv_index")) if t.date() == hoje_local + timedelta(days=1) and isinstance(u, (int, float))]
-    uv_amanha = None
-    if amanha:
-        cat_a = _categoria(CATEGORIAS_UV, max(amanha))
-        uv_amanha = {"max": max(amanha), "categoria": cat_a[1], "cor": cat_a[2]}
-    uv = None
-    if horas:
-        pico_uv = max(horas, key=lambda h: h["uv"])
-        cat_uv = _categoria(CATEGORIAS_UV, pico_uv["uv"])
-        uv = {"agora": c.get("uv_index"), "max": pico_uv["uv"], "hora_max": pico_uv["hora"], "categoria": cat_uv[1],
-              "cor": cat_uv[2], "orientacao": cat_uv[3], "horas": horas}
     polen = [{"nome": nome, "valor": round(c[ch])} for ch, nome in POLENS if isinstance(c.get(ch), (int, float))]
     return {
         "aqi": aqi, "categoria": cat[1] if cat else None, "cor": cat[2] if cat else None,
         "recomendacao": cat[3] if cat else None, "aqi_europeu": c.get("european_aqi"),
         "poluentes": poluentes, "dominante": max(poluentes, key=lambda p: p["pct"])["nome"] if poluentes else None,
-        "poeira": c.get("dust"), "uv": uv, "uv_amanha": uv_amanha, "polen": polen, "fuso": d.get("timezone"),
+        "poeira": c.get("dust"), "polen": polen, "fuso": d.get("timezone"),
         "serie": serie, "pico": pico,
     }
 

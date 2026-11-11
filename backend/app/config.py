@@ -37,6 +37,8 @@ LIMIAR = {
     "chuva_dia_mm": (50, 100),    # chuva prevista em 24 h
     "rajada_kmh": (60, 90),
     "sensacao_c": (41, 46),
+    "frio_c": (-20, -30),         # sensacao minima: <= -20 amarelo, <= -30 vermelho
+    "neve_dia_cm": (10, 30),      # neve prevista no dia
     "pm25": (35, 55),             # ug/m3
     "dolar_pct": (2.0, 5.0),      # variacao diaria absoluta USD/BRL
     "voos_queda": 0.30,           # trafego < 30% da mediana do mesmo horario
@@ -83,7 +85,9 @@ CONECT_PERDA_AMARELO = 20             # perda media (%) que deixa o card amarelo
 
 # IODA (Georgia Tech): quedas de internet por regiao, vistas de fora da sua rede
 IODA = "https://api.ioda.inetintel.cc.gatech.edu/v2"
-IODA_ALVOS = [("region", "493", "Ceará"), ("country", "BR", "Brasil")]
+# Alvos da IODA vem da posicao: estado/provincia (codigo Natural Earth -> regiao da IODA) e pais.
+IODA_REGIOES_CACHE_S = 86400          # lista de regioes de um pais na IODA (muda raramente)
+CONECT_REGIONAL_CACHE_S = 600         # visao regional por ponto (arredondado ~1 km)
 IODA_SINAIS = {"bgp": "BGP", "ping-slash24": "sondagem ativa"}  # telescopio (merit-nt) e ruidoso aqui
 IODA_JANELA_H = 6                     # alertas mais antigos que isso nao contam
 
@@ -91,6 +95,7 @@ IODA_JANELA_H = 6                     # alertas mais antigos que isso nao contam
 # Mede-se de fora: roteamento (RIPEstat), IODA e latencia ate servidores dentro do bloco da ETICE.
 # Nao enxerga os enlaces internos entre cidades (a ETICE nao publica esse status).
 ETICE_ASN = "28197"
+ETICE_COBERTURA = ("BR-CE",)          # ISO 3166-2: o Cinturao so aparece para quem esta dentro (AGENTS.md regra 3)
 ETICE_HOSTS = [  # DNS autoritativos de ce.gov.br, dentro de 189.90.160.0/20 (AS28197)
     ("ETICE DNS intsrv007", "189.90.164.21", 53),
     ("ETICE DNS intsrv008", "189.90.164.31", 53),
@@ -123,6 +128,12 @@ AMB_SISMO_VERMELHO = (6.0, 300, 24)
 FIRMS_MAP_KEY = os.environ.get("FIRMS_MAP_KEY") or ""  # focos de incendio (NASA FIRMS); vazio = bloco inativo
 AMB_FOGO_RAIO_KM = 25
 AMB_FOGO_AMARELO = 3                  # focos a ate AMB_FOGO_RAIO_KM nas ultimas 24 h
+
+# Tempo no ponto do usuario (app/tempo.py): previsao Open-Meteo, nivel nas proximas 48 h
+TEMPO_CACHE_S = 600
+TEMPO_DIAS = 7                        # faixa de proximos dias (hoje incluso)
+TEMPO_AVALIA_H = 48
+TEMPO_GRANIZO = (96, 99)              # codigos WMO de trovoada com granizo -> amarelo
 
 # Mar e costa (app/mar.py): so para pontos que o modelo marinho cobre (~12-15 km da costa em Fortaleza)
 MAR_CACHE_S = 1800

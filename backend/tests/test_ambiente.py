@@ -51,16 +51,24 @@ def limpo(monkeypatch):
     monkeypatch.setattr(config, "FIRMS_MAP_KEY", "")
 
 
-def test_ar_aqi_poluentes_uv_e_polen(monkeypatch):
+def test_ar_aqi_poluentes_e_polen_sem_uv(monkeypatch):
     monkeypatch.setattr(amb, "get_json", falsa({"air-quality": AR}))
     a = amb.ar(-3.72, -38.54, agora=AGORA)
     assert (a["aqi"], a["categoria"], a["cor"]) == (53, "Moderado", "#ffff00")
     pm25 = a["poluentes"][0]
     assert (pm25["nome"], pm25["ref_oms"], pm25["pct"]) == ("PM2.5", 15, 67)
     assert a["dominante"] == "PM2.5"                       # maior % da diretriz da OMS (PM10 18.2/45 = 40%)
-    assert (a["uv"]["max"], a["uv"]["hora_max"], a["uv"]["categoria"]) == (11.2, "11:00", "Extremo")
-    assert len(a["uv"]["horas"]) == 24                     # so as horas de hoje (no fuso do local)
-    assert a["uv_amanha"] == {"max": 9.4, "categoria": "Muito alto", "cor": "#e53210"}
+    assert "uv" not in a                                   # UV passou para o card Tempo (app/tempo.py)
+
+
+def test_uv_do_dia_hoje_e_amanha():
+    h = AR["hourly"]
+    fuso = timezone(timedelta(hours=-3))
+    tempos = [datetime.fromisoformat(t).replace(tzinfo=fuso) for t in h["time"]]
+    uv, amanha = amb.uv_do_dia(tempos, h["uv_index"], AGORA.astimezone(fuso).date(), 6.1)
+    assert (uv["agora"], uv["max"], uv["hora_max"], uv["categoria"]) == (6.1, 11.2, "11:00", "Extremo")
+    assert len(uv["horas"]) == 24                          # so as horas de hoje (no fuso do local)
+    assert amanha == {"max": 9.4, "categoria": "Muito alto", "cor": "#e53210"}
 
 
 def test_ar_janelas_24h_e_7_dias_e_pico(monkeypatch):

@@ -3,6 +3,9 @@
 Fronteiras: Natural Earth 1:50m (dominio publico), reduzidas a codigo ISO-2, nome e coordenadas com
 3 casas em app/dados/paises.json. Pontos no litoral podem cair fora do contorno simplificado; por isso,
 fora de qualquer pais, vale o mais proximo ate MARGEM_KM.
+
+Estados/provincias (1o nivel): Natural Earth 1:10m admin-1 em app/dados/regioes.json, com o codigo ISO 3166-2
+(ex.: BR-CE) e o `diss_me` do Natural Earth (a IODA usa o mesmo numero como ne_region_id).
 """
 import json
 import math
@@ -12,10 +15,21 @@ from pathlib import Path
 from .util import dist_km
 
 ARQUIVO = Path(__file__).parent / "dados" / "paises.json"
+ARQUIVO_REGIOES = Path(__file__).parent / "dados" / "regioes.json"
 MARGEM_KM = 30
 
 _trava = threading.Lock()
 _paises = None  # [(codigo, info, [(bbox, aneis), ...])]; info = o que pais() devolve
+_regioes = None  # mesmo formato; info = o que regiao() devolve
+
+
+def _poligonos(p):
+    polys = []
+    for aneis in p["p"]:
+        xs = [x for x, _ in aneis[0]]
+        ys = [y for _, y in aneis[0]]
+        polys.append(((min(xs), min(ys), max(xs), max(ys)), aneis))
+    return polys
 
 
 def _carregar():
@@ -25,14 +39,42 @@ def _carregar():
             dados = json.loads(ARQUIVO.read_text(encoding="utf-8"))
             _paises = []
             for p in dados:
-                polys = []
-                for aneis in p["p"]:
-                    xs = [x for x, _ in aneis[0]]
-                    ys = [y for _, y in aneis[0]]
-                    polys.append(((min(xs), min(ys), max(xs), max(ys)), aneis))
                 info = {"codigo": p["c"], "codigo3": p.get("c3") or "", "nome": p["n"], "nomes_en": p.get("e") or []}
-                _paises.append((p["c"], info, polys))
+                _paises.append((p["c"], info, _poligonos(p)))
     return _paises
+
+
+def _carregar_regioes():
+    global _regioes
+    with _trava:
+        if _regioes is None:
+            dados = json.loads(ARQUIVO_REGIOES.read_text(encoding="utf-8"))
+            _regioes = [(p["i"], {"codigo": p["i"], "pais": p["c"], "nome": p["n"], "ne": p["d"]}, _poligonos(p))
+                        for p in dados]
+    return _regioes
+
+
+def _localizar(itens, lat, lon):
+    """Item cujo poligono contem o ponto; senao o de vertice mais proximo ate MARGEM_KM (litoral simplificado)."""
+    for cod, info, polys in itens:
+        for (x0, y0, x1, y1), aneis in polys:
+            if x0 <= lon <= x1 and y0 <= lat <= y1 and dentro_poligono(lon, lat, aneis):
+                return dict(info)
+    folga = MARGEM_KM / 111 / max(0.2, math.cos(math.radians(lat)))
+    melhor = (MARGEM_KM, None)
+    for cod, info, polys in itens:
+        for (x0, y0, x1, y1), aneis in polys:
+            if x0 - folga <= lon <= x1 + folga and y0 - folga <= lat <= y1 + folga:
+                for x, y in aneis[0]:
+                    d = dist_km(lat, lon, y, x)
+                    if d < melhor[0]:
+                        melhor = (d, dict(info))
+    return melhor[1]
+
+
+def regiao(lat, lon):
+    """{"codigo": "BR-CE", "pais": "BR", "nome": "Ceará", "ne": 621} ou None (oceano, ilha muito pequena)."""
+    return _localizar(_carregar_regioes(), lat, lon)
 
 
 def dentro_anel(lon, lat, anel):
@@ -89,19 +131,4 @@ def dist_costa_km(lat, lon):
 def pais(lat, lon):
     """{"codigo": "BR", "codigo3": "BRA", "nome": "Brasil", "nomes_en": ["Brazil", ...]} ou None (oceano...).
     nomes_en serve para casar com fontes que citam o pais em texto (ex.: titulos da OMS)."""
-    paises = _carregar()
-    for cod, info, polys in paises:
-        for (x0, y0, x1, y1), aneis in polys:
-            if x0 <= lon <= x1 and y0 <= lat <= y1 and dentro_poligono(lon, lat, aneis):
-                return dict(info)
-    # litoral: o pais com vertice mais proximo, se estiver perto
-    folga = MARGEM_KM / 111 / max(0.2, math.cos(math.radians(lat)))
-    melhor = (MARGEM_KM, None)
-    for cod, info, polys in paises:
-        for (x0, y0, x1, y1), aneis in polys:
-            if x0 - folga <= lon <= x1 + folga and y0 - folga <= lat <= y1 + folga:
-                for x, y in aneis[0]:
-                    d = dist_km(lat, lon, y, x)
-                    if d < melhor[0]:
-                        melhor = (d, dict(info))
-    return melhor[1]
+    return _localizar(_carregar(), lat, lon)

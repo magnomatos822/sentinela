@@ -1,7 +1,7 @@
 // Cards calculados para a posicao do usuario substituem o que o backend coletou no ponto fixo (AGENTS.md,
 // regras 5 e 8): o nivel e o resumo do card mudam, e o nivel geral do painel e recalculado.
 import { resumoAvisos } from "./avisos";
-import type { Avisos, Estado, MarCosta, Nivel, RiscosCard, SaudeCard } from "./tipos";
+import type { Avisos, Conectividade, Estado, MarCosta, Nivel, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 import { ROTULO } from "./tipos";
 
 export interface Substituto {
@@ -39,6 +39,24 @@ export const deSaude = (a: SaudeCard | null): Substituto | null => a && { nivel:
 export const deRiscos = (r: RiscosCard | null): Substituto | null => r && { nivel: r.nivel, resumo: resumoRiscos(r) };
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+export function resumoTempo(t: TempoCard): string {
+  const a = t.agora;
+  const partes: string[] = [];
+  if (a.temp !== null) partes.push(`${a.temp.toFixed(0)} °C${a.condicao ? ` (${a.condicao.toLowerCase()})` : ""}`);
+  if (a.temp !== null && a.sensacao !== null && Math.abs(a.sensacao - a.temp) >= 2) partes.push(`sensação ${a.sensacao.toFixed(0)} °C`);
+  const hoje = t.dias[0];
+  if (hoje?.min != null && hoje.max != null) partes.push(`hoje ${hoje.min.toFixed(0)}–${hoje.max.toFixed(0)} °C`);
+  if (hoje?.chuva_prob != null) partes.push(`chuva ${hoje.chuva_prob.toFixed(0)}%`);
+  return partes.join(" · ") || "Sem previsão do tempo para este ponto";
+}
+
+/** Resposta sem `agora` (malformada) nao substitui nada: fica o card do backend. */
+export const deTempo = (t: TempoCard | null): Substituto | null => (t?.agora ? { nivel: t.nivel, resumo: resumoTempo(t) } : null);
+
+/** Conectividade: nivel e resumo ja vem calculados para o ponto pelo backend (precisa da medida da rede). */
+export const deConectividade = (c: Conectividade | null): Substituto | null =>
+  c?.agora && c.resumo ? { nivel: c.nivel, resumo: c.resumo } : null;
 
 export function resumoMar(m: MarCosta): string {
   if (!m.litoral) return "Longe do mar: não se aplica";

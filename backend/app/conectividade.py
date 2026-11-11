@@ -1,8 +1,9 @@
-"""Conectividade e infraestrutura: sua rede (com historico), visao regional (IODA), Cinturao Digital (ETICE),
-clima espacial (NOAA: GPS e radio HF) e IP publico.
+"""Conectividade e infraestrutura: rede do servidor (com historico), visao regional (IODA) do ponto do usuario,
+Cinturao Digital (ETICE, so para quem esta no Ceara), clima espacial (NOAA: GPS e radio HF) e IP publico.
 
-A medida leve roda a cada CONECT_INTERVALO_S numa thread propria e alimenta o grafico; a visao
-regional e o IP sao lentos/externos e so rodam na coleta de 15 min (col_conectividade).
+A medida leve roda a cada CONECT_INTERVALO_S numa thread propria e alimenta o grafico: ela mede a rede de onde
+o backend roda, nao a do usuario. A visao regional vem da posicao (AGENTS.md): estado/provincia pelo poligono
+(app/local.py) e pais, consultados na IODA sob demanda com cache por ponto; Cinturao e IP vem da coleta de 15 min.
 """
 import logging
 import re
@@ -13,10 +14,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from .config import (AMARELO, CONECT_INTERVALO_S, CONECT_PERDA_AMARELO, CONECT_RETENCAO_DIAS, CONECT_TENTATIVAS,
-                     DNS_TESTE, ETICE_ASN, ETICE_HOSTS, ETICE_TRANSITO_POWER_MIN, ETICE_VISIBILIDADE_MIN, HOSTS_TESTE,
-                     IODA, IODA_ALVOS, IODA_JANELA_H, IODA_SINAIS, RIPESTAT, VERDE, VERMELHO)
-from . import banco
+from .config import (AMARELO, CONECT_INTERVALO_S, CONECT_PERDA_AMARELO, CONECT_REGIONAL_CACHE_S, CONECT_RETENCAO_DIAS,
+                     CONECT_TENTATIVAS, DNS_TESTE, ETICE_ASN, ETICE_COBERTURA, ETICE_HOSTS, ETICE_TRANSITO_POWER_MIN,
+                     ETICE_VISIBILIDADE_MIN, HOSTS_TESTE, IODA, IODA_JANELA_H, IODA_REGIOES_CACHE_S, IODA_SINAIS, RIPESTAT,
+                     VERDE, VERMELHO)
+from . import banco, local
 from .config import LIMIAR
 from .util import agora, get_json, nivel_por
 
@@ -134,9 +136,56 @@ def regional_um(tipo, codigo, nome):
     return {"nome": nome, "estado": geral, "erro": None, "sinais": sinais}
 
 
-def regional():
-    with ThreadPoolExecutor(len(IODA_ALVOS)) as ex:
-        return list(ex.map(lambda a: regional_um(*a), IODA_ALVOS))
+_trava_reg = threading.Lock()
+_regioes_ioda = {}   # pais -> (expira, {diss_me do Natural Earth: codigo da regiao na IODA})
+_regional_cache = {}  # (lat, lon) arredondados -> (expira, resultado)
+
+
+def ioda_regiao(pais, ne):
+    """Codigo da regiao na IODA para um estado do Natural Earth (a IODA guarda o mesmo numero em ne_region_id).
+    None se a IODA nao tiver a regiao ou nao responder (falha nao fica em cache)."""
+    with _trava_reg:
+        c = _regioes_ioda.get(pais)
+        if c and time.monotonic() < c[0]:
+            return c[1].get(str(ne))
+    try:
+        dados = get_json(f"{IODA}/entities/query?entityType=region&relatedTo=country/{pais}").get("data") or []
+    except Exception:
+        return None
+    mapa = {str((r.get("attrs") or {}).get("ne_region_id")): str(r["code"]) for r in dados
+            if (r.get("attrs") or {}).get("ne_region_id") and r.get("code")}
+    with _trava_reg:
+        _regioes_ioda[pais] = (time.monotonic() + IODA_REGIOES_CACHE_S, mapa)
+    return mapa.get(str(ne))
+
+
+def regional_para(lat, lon):
+    """Visao regional do ponto: seu estado/provincia (se a IODA o tiver) e seu pais, e se o Cinturao cobre o ponto."""
+    lat, lon = round(lat, 2), round(lon, 2)
+    with _trava_reg:
+        c = _regional_cache.get((lat, lon))
+        if c and time.monotonic() < c[0]:
+            return c[1]
+    p, r = local.pais(lat, lon), local.regiao(lat, lon)
+    alvos, regiao_ioda = [], False
+    if r:
+        rid = ioda_regiao(r["pais"], r["ne"])
+        if rid:
+            alvos.append(("region", rid, r["nome"]))
+            regiao_ioda = True
+    if p:
+        alvos.append(("country", p["codigo"], p["nome"]))
+    reg = []
+    if alvos:
+        with ThreadPoolExecutor(len(alvos)) as ex:
+            reg = list(ex.map(lambda a: regional_um(*a), alvos))
+    saida = {"regional": reg, "regional_em": agora().isoformat(),
+             "pais": p and {"codigo": p["codigo"], "nome": p["nome"]},
+             "regiao": r and {"codigo": r["codigo"], "nome": r["nome"]}, "regiao_ioda": regiao_ioda,
+             "cinturao_cobre": bool(r and r["codigo"] in ETICE_COBERTURA)}
+    with _trava_reg:
+        _regional_cache[(lat, lon)] = (time.monotonic() + CONECT_REGIONAL_CACHE_S, saida)
+    return saida
 
 
 # --- Cinturao Digital (ETICE, AS28197): roteamento visto de fora --------------------------------
@@ -244,6 +293,25 @@ def nivel_conectividade(m, reg, cint=None, esp=None):
             or perda_media >= CONECT_PERDA_AMARELO or queda_regional or problemas_cinturao(cint, m)):
         return max(AMARELO, (esp or {}).get("nivel") or VERDE)
     return (esp or {}).get("nivel") or VERDE  # tempestade geomagnetica/solar: amarelo ou vermelho pela escala NOAA
+
+
+ESTADO_REGIONAL = {"normal": "normal", "instavel": "instável", "queda": "QUEDA DETECTADA"}
+
+
+def resumo(m, reg, cint=None, esp=None):
+    """Texto do card: destinos da rede do servidor + a regiao mais especifica do ponto (estado, senao pais)."""
+    ok = sum(1 for d in m["destinos"] if d["ms"] is not None)
+    total = len(m["destinos"])
+    perda = round(sum(d["perda"] for d in m["destinos"]) / total)
+    texto = f"{ok}/{total} destinos · perda {perda}%"
+    alvo = next((r for r in reg or [] if r.get("estado")), None)
+    if alvo:
+        texto += f" · {alvo['nome']} {ESTADO_REGIONAL[alvo['estado']]}"
+    if problemas_cinturao(cint, m):
+        texto += " · Cinturão Digital com problema"
+    if esp and esp.get("nivel"):
+        texto += f" · clima espacial R{esp['r']} S{esp['s']} G{esp['g']}"
+    return texto
 
 
 # --- estado compartilhado: medida leve continua + ultima visao regional/IP ---------------------

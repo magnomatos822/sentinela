@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { type Janela } from "../janela";
 import { BarrasDia, contarPorDia } from "./BarrasDia";
 import { SerieTempo } from "./SerieTempo";
-import type { ArBloco, FogoBloco, RiosBloco, SismosBloco } from "../tipos";
+import type { ArBloco, FogoBloco, RiosBloco, SismosBloco, Uv, UvAmanha } from "../tipos";
 
 // faixas do AQI (EPA) em segmentos de mesma largura, para a escala ser legivel tambem no topo
 const FAIXAS_AQI: [number, number, string][] = [[0, 50, "#00e400"], [51, 100, "#ffff00"], [101, 150, "#ff7e00"],
@@ -74,7 +74,7 @@ export function BlocoAr({ ar, agora, janela }: { ar: ArBloco; agora: number; jan
   );
 }
 
-export function BlocoUv({ uv, amanha }: { uv: NonNullable<ArBloco["uv"]>; amanha: ArBloco["uv_amanha"] }) {
+export function BlocoUv({ uv, amanha }: { uv: Uv; amanha: UvAmanha | null }) {
   const teto = Math.max(12, uv.max);
   return (
     <>

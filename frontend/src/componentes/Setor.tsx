@@ -1,17 +1,19 @@
 import type { Periodico } from "../api";
-import { cls, type Avisos, type MarCosta, type RiscosCard, type SaudeCard, type Setor as SetorT } from "../tipos";
+import { cls, type Avisos, type Conectividade, type MarCosta, type RiscosCard, type SaudeCard, type Setor as SetorT, type TempoCard } from "../tipos";
 import { MapaAereo } from "./MapaAereo";
 import { PainelAvisos } from "./PainelAvisos";
 import { PainelConectividade } from "./PainelConectividade";
 import { PainelMar } from "./PainelMar";
 import { PainelRiscos } from "./PainelRiscos";
 import { PainelSaude } from "./PainelSaude";
+import { PainelTempo } from "./PainelTempo";
 import { Tag } from "./Tag";
 
-const PROPRIOS = ["conectividade", "avisos", "saude", "riscos", "mar"]; // cards com painel proprio: a lista de texto vira reserva dentro dele
+const PROPRIOS = ["conectividade", "avisos", "clima", "saude", "riscos", "mar"]; // cards com painel proprio: a lista de texto vira reserva dentro dele
 
-export function Setor({ setor, avisos, saude, riscos, mar }: {
-  setor: SetorT; avisos?: Periodico<Avisos>; saude?: Periodico<SaudeCard>; riscos?: Periodico<RiscosCard>; mar?: Periodico<MarCosta>;
+export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade, padrao = false }: {
+  setor: SetorT; avisos?: Periodico<Avisos>; tempo?: Periodico<TempoCard>; saude?: Periodico<SaudeCard>; riscos?: Periodico<RiscosCard>;
+  mar?: Periodico<MarCosta>; conectividade?: Periodico<Conectividade>; padrao?: boolean; // padrao = sem posicao do navegador (reserva do .env)
 }) {
   return (
     <section className={`card ${cls(setor.nivel)}`} aria-labelledby={`tit-${setor.chave}`}>
@@ -22,10 +24,13 @@ export function Setor({ setor, avisos, saude, riscos, mar }: {
       </h2>
       <p className="res">{setor.resumo}</p>
       {setor.radar && <MapaAereo foto={setor.radar} />}
-      {setor.chave === "conectividade" && <PainelConectividade detalhes={setor.detalhes} />}
+      {setor.chave === "conectividade" && (
+        <PainelConectividade dados={conectividade?.dados ?? null} erro={conectividade?.erro ?? null} detalhes={setor.detalhes} />
+      )}
       {setor.chave === "avisos" && (
         <PainelAvisos dados={avisos?.dados ?? null} erro={avisos?.erro ?? null} detalhes={setor.detalhes} />
       )}
+      {setor.chave === "clima" && <PainelTempo dados={tempo?.dados ?? null} erro={tempo?.erro ?? null} detalhes={setor.detalhes} padrao={padrao} />}
       {setor.chave === "saude" && <PainelSaude dados={saude?.dados ?? null} erro={saude?.erro ?? null} detalhes={setor.detalhes} />}
       {setor.chave === "riscos" && <PainelRiscos dados={riscos?.dados ?? null} erro={riscos?.erro ?? null} detalhes={setor.detalhes} />}
       {setor.chave === "mar" && <PainelMar dados={mar?.dados ?? null} erro={mar?.erro ?? null} detalhes={setor.detalhes} />}

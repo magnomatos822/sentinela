@@ -9,7 +9,7 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: 
 const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit" }).replace(".", "");
 
 /** Seta para onde o fluxo VAI. Ondas e vento sao informados "de onde vem" (meteorologia): gira 180°. */
-function Seta({ graus, deOndeVem = true }: { graus: number; deOndeVem?: boolean }) {
+export function Seta({ graus, deOndeVem = true }: { graus: number; deOndeVem?: boolean }) {
   const para = deOndeVem ? graus + 180 : graus;
   return (
     <svg className="seta" width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true">
@@ -18,7 +18,7 @@ function Seta({ graus, deOndeVem = true }: { graus: number; deOndeVem?: boolean 
   );
 }
 
-function Medida({ rotulo, valor, detalhe, dir, deOndeVem = true }: {
+export function Medida({ rotulo, valor, detalhe, dir, deOndeVem = true }: {
   rotulo: string; valor: string; detalhe?: string; dir?: number | null; deOndeVem?: boolean;
 }) {
   return (

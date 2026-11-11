@@ -37,20 +37,25 @@ Regras:
 ### Dívida atual (código ainda preso a Fortaleza) — migrar ao tocar em cada parte
 
 - `backend/app/config.py`: `LAT`/`LON`, `FUSO` (UTC−3 fixo), `AEROPORTO` (SBFZ), `TERMOS_LOCAIS`,
-  `FEEDS` marcados como locais (G1 Ceará), `IODA_ALVOS` (Ceará/Brasil), `ETICE_*` (Cinturão Digital).
-- `backend/app/coletores.py`: `col_clima` no ponto fixo, notícias com termos locais fixos.
-- `frontend`: rótulos "Ceará"/"Cinturão Digital" fixos no card de conectividade.
+  `FEEDS` marcados como locais (G1 Ceará).
+- `backend/app/coletores.py`: notícias com termos locais fixos.
 - Já segue o princípio: barra lateral (país e posição do usuário, fuso do navegador), mapa de aeronaves
   (`/api/aeronaves?lat&lon`) e avisos meteorológicos (`/api/avisos?lat&lon`, `app/avisos.py`: INMET no
   Brasil, NWS nos EUA, agregador CAP da WMO nos demais; "atinge você" por polígono; o nível do card e o
-  nível geral no navegador são recalculados para a posição do usuário), riscos naturais
+  nível geral no navegador são recalculados para a posição do usuário), tempo (`/api/tempo?lat&lon`,
+  `app/tempo.py`: Open-Meteo Forecast com `timezone=auto`, agora + séries + 7 dias + UV; nível nas próximas 48 h
+  com chuva, neve, rajada, calor, frio extremo e granizo), riscos naturais
   (`/api/riscos?lat&lon`, `app/riscos.py`), saúde (`/api/saude-local?lat&lon`, `app/saude.py`; `/api/saude` é o
-  healthcheck) e mar e costa (`/api/mar?lat&lon`, `app/mar.py`). Cards por
+  healthcheck), mar e costa (`/api/mar?lat&lon`, `app/mar.py`) e conectividade (`/api/conectividade?lat&lon`: a
+  rede medida é a do servidor; a visão regional da IODA é o estado/província do usuário — polígono em
+  `app/dados/regioes.json`, Natural Earth admin-1 com ISO 3166-2, casado com a IODA pelo `ne_region_id` = `diss_me`
+  — e o país; o Cinturão Digital/ETICE só aparece com o ponto em `ETICE_COBERTURA` = `BR-CE`). `local.regiao(lat, lon)`
+  dá o estado/província de qualquer ponto (limitação do dado: Fernando de Noronha vem como BR-RN). Cards por
   posição substituem o card do backend e o nível geral via `frontend/src/nivelLocal.ts` — use esse mecanismo
   para os próximos; `oculto: true` tira o card de quem ele não se aplica (ex.: mar no interior).
 - Cards por contexto (`VETORES` em `coletores.py`, nesta ordem): Alertas oficiais · Tempo · Mar e costa ·
   Riscos naturais (sismos USGS, focos FIRMS, rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km)
-  · Saúde (ar CAMS, surtos OMS com o país do usuário em destaque, UV e pólen) · Conectividade e
+  · Saúde (ar CAMS, surtos OMS com o país do usuário em destaque e pólen; o UV fica em Tempo) · Conectividade e
   infraestrutura (inclui clima espacial NOAA) · Tráfego aéreo · Economia · Notícias. Um dado novo entra no
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.

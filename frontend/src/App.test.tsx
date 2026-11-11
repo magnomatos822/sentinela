@@ -74,11 +74,13 @@ describe("Painel", () => {
     const botoes = [...container.querySelectorAll(".seletor-janela button")];
     expect(botoes.map((b) => b.textContent)).toEqual(["Agora", "24 h", "7 dias"]);
     expect(container.querySelector('.seletor-janela [aria-checked="true"]')?.textContent).toBe("24 h");
+    expect(urls).toContain("/api/tempo");
     expect(urls).toContain("/api/saude-local");
     expect(urls).toContain("/api/riscos");
     fireEvent.click(botoes[2]);
     await act(async () => {});
     expect(localStorage.getItem("sentinela.janela")).toBe("7d");
+    expect(urls).toContain("/api/tempo?janela=7d");
     expect(urls).toContain("/api/saude-local?janela=7d");
     expect(urls).toContain("/api/riscos?janela=7d");
     expect(urls).toContain("/api/mar?janela=7d");

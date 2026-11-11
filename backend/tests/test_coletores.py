@@ -68,12 +68,8 @@ def test_limiares_dos_coletores_json(monkeypatch):
             return [["t", "Kp"], ["2026-11-10", "5.3"]]
         if "air-quality" in u:
             return {"current": {"pm2_5": 40, "pm10": 50, "us_aqi": 110}}
-        return {"current": {"temperature_2m": 31, "apparent_temperature": 42, "wind_gusts_10m": 30,
-                            "relative_humidity_2m": 50},
-                "daily": {"precipitation_sum": [3, 60], "wind_gusts_10m_max": [40, 70],
-                          "apparent_temperature_max": [38, 40]}}
+        raise AssertionError(u)
 
     monkeypatch.setattr(coletores, "get_json", falsa)
     eco = coletores.col_economia()
     assert (eco["nivel"], eco["resumo"]) == (1, "Dólar R$ 5.61 (-2.40 % no dia)")
-    assert coletores.col_clima()["nivel"] == 1                 # chuva 60 mm, rajada 70, sensacao 42
