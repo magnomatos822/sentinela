@@ -7,15 +7,15 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import timedelta
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 
-from . import aeronaves, banco, ciclo, conectividade, local
+from . import aeronaves, avisos, banco, ciclo, conectividade, local, mar, riscos, saude
 from .coletores import VETORES
 from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
                      ROTULO)
-from .modelos import Aeronaves, Conectividade, Estado, LocalUsuario, Saude
+from .modelos import Aeronaves, Avisos, Conectividade, Estado, LocalUsuario, MarCosta, RiscosCard, Saude, SaudeCard
 from .util import agora
 
 log = logging.getLogger("sentinela")
@@ -116,7 +116,7 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         return monitor.estado
 
     @app.get("/api/saude", response_model=Saude)
-    def saude():
+    def saude_servico():  # healthcheck do container (nao confundir com o card Saude: /api/saude-local)
         return Saude(ok=True, coletando=monitor.coletando, ultimo_ciclo=monitor.ultimo_ciclo,
                      proximo_ciclo=monitor.proximo_ciclo)
 
@@ -126,6 +126,33 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         usuario = lat is not None and lon is not None
         la, lo = (lat, lon) if usuario else (CASA_LAT, CASA_LON)
         return {"lat": la, "lon": lo, "fonte": "usuario" if usuario else "padrao", "pais": local.pais(la, lo)}
+
+    @app.get("/api/avisos", response_model=Avisos)
+    def avisos_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+        """Avisos meteorologicos oficiais para o ponto do usuario (provedor pelo pais); sem lat/lon usa o .env."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return {"lat": la, "lon": lo, **avisos.para_ponto(la, lo)}
+
+    @app.get("/api/saude-local", response_model=SaudeCard)
+    def saude_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
+                    janela: Literal["24h", "7d"] = "24h"):
+        """Qualidade do ar, polen e surtos da OMS (os do pais do usuario em destaque); sem lat/lon usa o .env."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return saude.para_ponto(la, lo, janela)
+
+    @app.get("/api/riscos", response_model=RiscosCard)
+    def riscos_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
+                     janela: Literal["24h", "7d"] = "24h"):
+        """Sismos, focos de incendio, rios/cheias e desastres GDACS perto do usuario; sem lat/lon usa o .env."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return riscos.para_ponto(la, lo, janela)
+
+    @app.get("/api/mar", response_model=MarCosta)
+    def mar_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
+                  janela: Literal["24h", "7d"] = "24h"):
+        """Mare, ondas, swell, vento costeiro, corrente e agua no ponto do usuario (so no litoral)."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return mar.para_ponto(la, lo, janela=janela)
 
     @app.get("/api/conectividade", response_model=Conectividade)
     def conectividade_detalhe(horas: int = Query(24, ge=1, le=24 * 7)):
@@ -139,7 +166,7 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         cint = sonda.cinturao and {**sonda.cinturao,
                                    "problemas": conectividade.problemas_cinturao(sonda.cinturao, sonda.ultima)}
         return {"agora": sonda.ultima, "regional": sonda.regional, "regional_em": sonda.regional_em,
-                "cinturao": cint, "ip": sonda.ip, "historico": hist}
+                "cinturao": cint, "espaco": sonda.espaco, "ip": sonda.ip, "historico": hist}
 
     @app.get("/api/aeronaves", response_model=Aeronaves)
     def aeronaves_ao_vivo(lat: float = Query(CASA_LAT, ge=-90, le=90), lon: float = Query(CASA_LON, ge=-180, le=180),

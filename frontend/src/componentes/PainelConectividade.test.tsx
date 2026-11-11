@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Cinturao, Conectividade, Medida, Regional } from "../tipos";
+import { ProvedorJanela } from "../janela";
 import { GraficoLatencia, PainelConectividade, diagnostico, estadoRede } from "./PainelConectividade";
 
 const agora = "2026-11-10T19:30:00-03:00";
@@ -28,6 +29,7 @@ const dados = (extra: Partial<Conectividade> = {}): Conectividade => ({
   regional: reg("normal"),
   regional_em: "2026-11-10T19:15:00-03:00",
   cinturao: cint(),
+  espaco: { r: 0, s: 0, g: 1, kp: 4.3, nivel: 0, impacto: null },
   ip: { ip: "200.149.62.217", provedor: "AS7738 V tal", cidade: "Fortaleza" },
   historico: {
     bloco_min: 5, desde: new Date(Date.parse(agora) - 86_400_000).toISOString(),
@@ -82,7 +84,8 @@ describe("PainelConectividade", () => {
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/conectividade", expect.anything());
     const vals = [...container.querySelectorAll(".bloco .val")].map((e) => e.textContent);
-    expect(vals).toEqual(["ONLINE", "NORMAL", "NORMAL", "NORMAL"]);
+    expect(vals).toEqual(["ONLINE", "NORMAL", "R0 S0 G1", "NORMAL", "NORMAL"]);  // clima espacial entrou na infraestrutura
+    expect(screen.getByText("GPS e rádio HF sem impacto esperado")).toBeTruthy();
     expect(screen.getByText("BGP visível 99% (318/320)")).toBeTruthy();
     expect(screen.getByText("servidores ETICE 15 ms")).toBeTruthy();
     expect(screen.getByText("trânsito: BR.Digital Telecom · ALOO TELECOM")).toBeTruthy();
@@ -103,10 +106,10 @@ describe("PainelConectividade", () => {
     const { container } = render(<PainelConectividade detalhes={[]} />);
     await act(async () => {});
     const blocosEl = [...container.querySelectorAll(".bloco")];
-    // ordem: sua rede, Cinturão Digital, Ceará, Brasil
-    expect(blocosEl[2].className).toContain("n2");
-    expect(blocosEl[2].querySelector(".val")?.textContent).toBe("QUEDA DETECTADA");
-    expect(blocosEl[3].querySelector(".val")?.textContent).toBe("SEM DADOS");
+    // ordem: sua rede, Cinturão Digital, clima espacial, Ceará, Brasil
+    expect(blocosEl[3].className).toContain("n2");
+    expect(blocosEl[3].querySelector(".val")?.textContent).toBe("QUEDA DETECTADA");
+    expect(blocosEl[4].querySelector(".val")?.textContent).toBe("SEM DADOS");
     expect(screen.getByText("IODA indisponível (TimeoutError)")).toBeTruthy();
     expect(container.querySelector(".diagnostico")?.className).toContain("n2");
   });
@@ -156,5 +159,23 @@ describe("GraficoLatencia", () => {
     expect(dica.textContent).toBe("09:05–09:1060 ms (mediana)✕ falha: BBC (Europa)");
     fireEvent.pointerLeave(alvo);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("conectividade com janela", () => {
+  afterEach(() => localStorage.clear());
+  it("7 dias pede 168 h; Agora esconde o gráfico de latência", async () => {
+    servir(dados());
+    localStorage.setItem("sentinela.janela", "7d");
+    render(<ProvedorJanela><PainelConectividade detalhes={[]} /></ProvedorJanela>);
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledWith("/api/conectividade?horas=168", expect.anything());
+    expect(screen.getByText("Latência mediana dos destinos · últimos 7 dias (blocos de 30 min)")).toBeTruthy();
+    cleanup();
+    localStorage.setItem("sentinela.janela", "agora");
+    const { container } = render(<ProvedorJanela><PainelConectividade detalhes={[]} /></ProvedorJanela>);
+    await act(async () => {});
+    expect(container.querySelector(".grafico")).toBeNull();
+    expect(container.querySelectorAll(".bloco")).toHaveLength(5);   // blocos e tabela continuam
   });
 });

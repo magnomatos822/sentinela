@@ -76,22 +76,4 @@ def test_limiares_dos_coletores_json(monkeypatch):
     monkeypatch.setattr(coletores, "get_json", falsa)
     eco = coletores.col_economia()
     assert (eco["nivel"], eco["resumo"]) == (1, "Dólar R$ 5.61 (-2.40 % no dia)")
-    esp = coletores.col_espaco()
-    assert esp["nivel"] == 1 and esp["dados"] == {"R": 1, "S": 0, "G": 3, "Kp": 5.3}
-    assert coletores.col_ar()["nivel"] == 1                    # PM2.5 40 >= 35
     assert coletores.col_clima()["nivel"] == 1                 # chuva 60 mm, rajada 70, sensacao 42
-
-
-def test_feeds(monkeypatch):
-    rss = b"""<rss><channel>
-      <item><title>Aviso de Tempestade - Fortaleza</title><link>https://inmet/1</link>
-            <description>Ceara grande perigo</description></item>
-      <item><title>Aviso Sul</title><link>https://inmet/2</link><description>RS</description></item>
-      <item><title>Drought in Brazil</title><link>https://gdacs/1</link><alertlevel>Red</alertlevel>
-            <country>Brazil</country></item>
-    </channel></rss>"""
-    monkeypatch.setattr(coletores, "http_get", lambda u: rss)
-    inmet = coletores.col_inmet()
-    assert inmet["nivel"] == 2 and inmet["detalhes"] == [{"t": "Aviso de Tempestade - Fortaleza", "u": "https://inmet/1"}]
-    gdacs = coletores.col_desastres()
-    assert gdacs["nivel"] == 2 and gdacs["detalhes"][0]["t"] == "[VERMELHO] Drought in Brazil"

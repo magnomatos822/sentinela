@@ -1,28 +1,12 @@
 import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef } from "react";
 import { useAeronaves } from "../api";
 import { MINUTOS_A_FRENTE, arco, distKm, estiloRota, fmtAlt, fmtRota, pontoAFrente } from "../geo";
-import type { AeronaveVivo, Aeronaves, Ponto, Radar } from "../tipos";
+import type { AeronaveVivo, Aeronaves, Radar } from "../tipos";
 import { useLocal } from "../localizacao";
+import { criarMapa, el, ll } from "../mapaBase";
 
-// Esri Dark Gray: fundo + camada de nomes (PNG transparente), sem chave de API
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
-const TILES_FUNDO = `${ESRI}/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
-const TILES_NOMES = `${ESRI}/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`;
-const ATRIBUICAO =
-  'Mapa &copy; <a href="https://www.esri.com/">Esri</a>, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const ANEIS = [0.2, 0.5, 1];
-
-const ll = (p: Ponto): L.LatLngExpression => [p.lat, p.lon];
-
-/** Elemento com texto seguro (nada vindo da API vira HTML). */
-function el(tag: string, classe: string, texto?: string): HTMLElement {
-  const e = document.createElement(tag);
-  if (classe) e.className = classe;
-  if (texto !== undefined) e.textContent = texto;
-  return e;
-}
 
 /** A foto da ultima coleta vira o mesmo formato do ao vivo (sem rota), para o mapa nunca ficar vazio. */
 export function daFoto(r: Radar): Aeronaves {
@@ -123,10 +107,7 @@ export function MapaAereo({ foto }: { foto: Radar }) {
   const avioes = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
-    const m = L.map(div.current!, { zoomControl: true, attributionControl: true, worldCopyJump: true });
-    m.setMaxZoom(16); // limite dos servicos Canvas da Esri
-    L.tileLayer(TILES_FUNDO, { maxZoom: 16, attribution: ATRIBUICAO }).addTo(m);
-    L.tileLayer(TILES_NOMES, { maxZoom: 16, opacity: 0.5 }).addTo(m); // nomes discretos: rotulos das aeronaves por cima
+    const m = criarMapa(div.current!);
     base.current = L.layerGroup().addTo(m);
     avioes.current = L.layerGroup().addTo(m);
     mapa.current = m;

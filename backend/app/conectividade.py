@@ -1,4 +1,5 @@
-"""Conectividade: sua rede (com historico), visao regional (IODA), Cinturao Digital (ETICE) e IP publico.
+"""Conectividade e infraestrutura: sua rede (com historico), visao regional (IODA), Cinturao Digital (ETICE),
+clima espacial (NOAA: GPS e radio HF) e IP publico.
 
 A medida leve roda a cada CONECT_INTERVALO_S numa thread propria e alimenta o grafico; a visao
 regional e o IP sao lentos/externos e so rodam na coleta de 15 min (col_conectividade).
@@ -16,7 +17,8 @@ from .config import (AMARELO, CONECT_INTERVALO_S, CONECT_PERDA_AMARELO, CONECT_R
                      DNS_TESTE, ETICE_ASN, ETICE_HOSTS, ETICE_TRANSITO_POWER_MIN, ETICE_VISIBILIDADE_MIN, HOSTS_TESTE,
                      IODA, IODA_ALVOS, IODA_JANELA_H, IODA_SINAIS, RIPESTAT, VERDE, VERMELHO)
 from . import banco
-from .util import agora, get_json
+from .config import LIMIAR
+from .util import agora, get_json, nivel_por
 
 log = logging.getLogger("sentinela")
 
@@ -200,6 +202,26 @@ def problemas_cinturao(c, m):
     return motivos
 
 
+# --- clima espacial (NOAA SWPC): efeito em GPS/GNSS e radio HF, por isso fica junto da conectividade ---------
+def espaco():
+    d = get_json("https://services.swpc.noaa.gov/products/noaa-scales.json")["0"]
+    esc = {}
+    for k in "RSG":
+        try:
+            esc[k] = int((d.get(k) or {}).get("Scale") or 0)
+        except (TypeError, ValueError):
+            esc[k] = 0
+    kp = None
+    try:
+        ult = get_json("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json")[-1]
+        kp = float(ult[1]) if isinstance(ult, list) else float(ult.get("Kp", ult.get("kp_index")))
+    except Exception:
+        pass
+    nivel = nivel_por(max(esc.values()), LIMIAR["escala_noaa"])
+    return {"r": esc["R"], "s": esc["S"], "g": esc["G"], "kp": kp, "nivel": nivel,
+            "impacto": "GPS/GNSS e rádio HF provavelmente degradados; não é risco direto à saúde." if nivel else None}
+
+
 def ip_publico():
     try:
         d = get_json("https://ipinfo.io/json")
@@ -209,7 +231,7 @@ def ip_publico():
 
 
 # --- nivel do card -----------------------------------------------------------------------------
-def nivel_conectividade(m, reg, cint=None):
+def nivel_conectividade(m, reg, cint=None, esp=None):
     """VERMELHO: nenhum destino; AMARELO: metade ou menos, DNS falhando, perda media alta, queda regional
     ou Cinturao Digital com problema."""
     destinos = m["destinos"]
@@ -220,8 +242,8 @@ def nivel_conectividade(m, reg, cint=None):
     queda_regional = any(r.get("estado") == "queda" for r in reg or [])
     if (ok <= len(destinos) // 2 or m["dns"]["ok"] < m["dns"]["total"]
             or perda_media >= CONECT_PERDA_AMARELO or queda_regional or problemas_cinturao(cint, m)):
-        return AMARELO
-    return VERDE
+        return max(AMARELO, (esp or {}).get("nivel") or VERDE)
+    return (esp or {}).get("nivel") or VERDE  # tempestade geomagnetica/solar: amarelo ou vermelho pela escala NOAA
 
 
 # --- estado compartilhado: medida leve continua + ultima visao regional/IP ---------------------
@@ -236,6 +258,7 @@ class Sonda:
         self.ip = None
         self.regional_em = None
         self.cinturao = None
+        self.espaco = None
 
     def medir_e_gravar(self):
         m = self._medir()
@@ -250,9 +273,10 @@ class Sonda:
                 con.close()
         return m
 
-    def atualizar_externo(self, reg, ip, cint=None):
+    def atualizar_externo(self, reg, ip, cint=None, esp=None):
         with self._trava:
-            self.regional, self.ip, self.cinturao, self.regional_em = reg, ip, cint, agora().isoformat()
+            self.regional, self.ip, self.cinturao, self.espaco = reg, ip, cint, esp
+            self.regional_em = agora().isoformat()
 
     def laco(self, parar):
         n = 0

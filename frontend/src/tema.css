@@ -181,3 +181,126 @@ border-bottom:1px solid var(--linha)}
 color:var(--cy);cursor:pointer;background:rgba(62,230,255,.08);border:1px solid var(--cy);padding:5px 9px}
 .loc button:hover{background:rgba(62,230,255,.18)}.loc button:disabled{opacity:.5;cursor:wait}
 .loc-erro{font:600 10.5px var(--mono);color:var(--v1)}
+
+/* --- card de avisos meteorologicos --- */
+.avisos{display:flex;flex-direction:column;gap:14px}
+.mapa-avisos{height:clamp(300px,48vh,480px)}
+.av-poligono{stroke-linejoin:round}
+.av-sec{margin:0 0 8px;font:600 11.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--tx)}
+.av-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px}
+.av-cartao{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:rgba(4,10,15,.6);
+border:1px solid var(--linha);border-left:4px solid var(--sev)}
+.av-cartao.atinge{border-color:var(--sev);box-shadow:0 0 18px -8px var(--sev)}
+.av-cartao header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.av-ev{font:700 13px var(--mono);letter-spacing:.06em;color:var(--tx);flex:1 1 160px}
+.av-sev{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--mono);color:var(--tx)}
+.av-sev i{width:10px;height:10px;border-radius:2px;background:var(--sev)}
+.av-tag{font:700 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mu);
+border:1px solid var(--linha);padding:2px 7px}
+.av-tag.atinge{color:#04070b;background:var(--sev);border-color:var(--sev)}
+.av-tempo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font:12px var(--mono);color:var(--tx)}
+.av-tempo .fraco{color:var(--mu);font-size:11px}
+.av-barra{flex:1 0 100%;height:4px;background:var(--linha);overflow:hidden}
+.av-barra i{display:block;height:100%;background:var(--sev)}
+.av-area{font-size:12px;color:var(--mu);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.av-cartao ul{border-top:0;padding-top:0;font-size:12.5px;color:var(--tx)}
+.av-cartao details{font-size:12.5px;color:var(--mu)}
+.av-cartao summary{cursor:pointer;font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--cy)}
+.av-cartao details ul{margin-top:6px;color:var(--tx)}
+.av-link{font:600 11px var(--mono);letter-spacing:.06em}
+.av-vazio{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px dashed var(--linha);
+font:600 12.5px var(--mono);color:var(--tx)}
+.av-nota{padding:8px 12px;font:12px var(--mono);color:var(--mu);border:1px solid var(--linha)}
+.av-nota.n1{color:var(--v1);border-color:var(--v1)}
+
+/* --- card de condicoes ambientais --- */
+.ambiente{display:flex;flex-direction:column;gap:14px}
+.amb-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.amb-bloco{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:rgba(4,10,15,.6);border:1px solid var(--linha);
+min-width:0}
+.amb-bloco.largo{grid-column:1/-1}
+.amb-tit{margin:0;font:600 10.5px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--mu)}
+.amb-na,.amb-fora{font:12px var(--mono);color:var(--mu)}.amb-fora{color:var(--v1)}
+.amb-txt{margin:0;font-size:12.5px;color:var(--tx)}
+.fraco{font:11px var(--mono);color:var(--mu)}
+.aqi{display:flex;flex-direction:column;gap:8px}
+.aqi-cab{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.aqi-num{font:700 28px var(--mono);color:var(--tx);text-shadow:0 0 12px rgba(62,230,255,.35)}
+.aqi-cat{display:inline-flex;align-items:center;gap:6px;font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--tx)}
+.aqi-cat i{width:12px;height:12px;border-radius:2px}
+.aqi-escala{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:2px;height:8px;max-width:520px}
+.aqi-escala span{border-radius:1px;opacity:.85}
+.aqi-escala b{position:absolute;top:-4px;width:3px;height:16px;margin-left:-1.5px;background:var(--tx);box-shadow:0 0 0 2px #04070b}
+.polu{display:flex;flex-direction:column;gap:5px;max-width:720px}
+.polu-lin{display:grid;grid-template-columns:52px minmax(80px,1fr) auto;align-items:center;gap:10px;font:12px var(--mono);color:var(--tx)}
+.polu-barra{position:relative;height:8px;background:var(--linha)}
+.polu-barra i{display:block;height:100%;background:var(--cy);border-radius:0 2px 2px 0}
+.polu-barra b{position:absolute;top:-3px;width:2px;height:14px;background:var(--tx);opacity:.7}
+.polu-val{color:var(--mu);white-space:nowrap}
+.uv-horas{display:flex;align-items:flex-end;gap:2px;height:64px}
+.uv-horas span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px}
+.uv-horas i{width:100%;min-height:2px;border-radius:2px 2px 0 0}
+.uv-horas small{font:9px var(--mono);color:var(--mu)}
+.amb-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font:12.5px var(--mono)}
+.amb-dl dt{color:var(--mu)}.amb-dl dd{margin:0;color:var(--tx)}
+.rio-graf .linha{fill:none;stroke:var(--cy);stroke-width:2;stroke-linejoin:round}
+.rio-graf .mediana{fill:none;stroke:var(--mu);stroke-width:1.5;stroke-dasharray:4 4}
+.legenda .l-mediana{border-top:2px dashed var(--mu)}
+.amb-lista{padding-top:0;border-top:0;font-size:12.5px;color:var(--tx)}
+.amb-lista b{color:var(--tx)}
+@media (max-width:520px){.polu-lin{grid-template-columns:48px 1fr;gap:2px 10px;padding-bottom:6px;
+border-bottom:1px dashed var(--linha)}.polu-val{grid-column:2;font-size:11px}}
+
+/* --- serie temporal comum: passado (apagado) | agora | previsao (viva) --- */
+.serie{position:relative;min-width:0}
+.serie svg{display:block;max-width:100%;overflow:visible}
+.serie .grade{stroke:var(--linha);stroke-width:1}
+.serie .eixo-y{fill:var(--mu);font:10px var(--mono);text-anchor:end}
+.serie .eixo-x{fill:var(--mu);font:10px var(--mono);text-anchor:middle}
+.serie path{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.serie .s-principal{stroke:var(--cy);fill:var(--cy)}
+.serie .s-secundaria{stroke:#c9a2ff;fill:#c9a2ff}
+.serie .passado{opacity:.4}
+.serie .agora line{stroke:var(--tx);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
+.serie .agora text{fill:var(--tx);font:600 10px var(--mono);letter-spacing:.08em}
+.serie .marca circle{fill:var(--cy);stroke:#04070b;stroke-width:2}
+.serie .marca text{fill:var(--tx);font:600 10px var(--mono)} /* alinhamento vem do componente (borda direita/esquerda) */
+.serie .foco{stroke:var(--tx);stroke-opacity:.5;stroke-dasharray:3 3}
+.serie .alvo{fill:transparent;cursor:crosshair}
+.legenda .l-serie{border-top-width:2.5px;border-top-style:solid}
+.legenda .l-serie.s-principal{border-top-color:var(--cy)}.legenda .l-serie.s-secundaria{border-top-color:#c9a2ff}
+.legenda .l-passado{border-top:2.5px solid var(--cy);opacity:.4}
+
+/* --- card mar e costa --- */
+.mar{display:flex;flex-direction:column;gap:16px}
+.mar-agora{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.mar-med{padding:10px 12px;background:rgba(4,10,15,.6);border:1px solid var(--linha)}
+.mar-med .rot,.mar-mares .rot{font:600 10.5px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--mu)}
+.mar-val{display:flex;align-items:center;gap:8px;font:700 17px var(--mono);color:var(--tx);margin:2px 0}
+.seta path{fill:var(--cy)}
+.mar-mares{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;
+padding:12px 14px;background:rgba(4,10,15,.6);border:1px solid var(--linha)}
+.mar-lua{margin-top:8px;font:600 11.5px var(--mono);color:var(--mu)}
+.mar-lua.sizigia{color:var(--cy)}
+
+/* --- barras diarias (eventos) --- */
+.barras-dia{min-width:0}
+.barras{display:flex;align-items:flex-end;gap:2px;height:56px}
+.barras span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px;min-width:0}
+.barras i{width:100%;background:var(--cy);border-radius:2px 2px 0 0;opacity:.85}
+.barras span.hoje i{opacity:1;box-shadow:0 0 6px var(--cy)}
+.barras small{font:9px var(--mono);color:var(--mu);height:11px}
+.barras span::before{content:"";width:100%;border-bottom:1px solid var(--linha);order:1}
+.amb-lista li.recente{color:var(--tx)}.amb-lista li.recente b{color:var(--v1)}
+
+/* graficos medem a largura do contêiner; sem isto o SVG inicial (720 px) alarga a coluna do grid e a medida
+   passa a ler a coluna ja alargada (graficos vazando no celular) */
+.serie,.grafico,.barras-dia{width:100%;contain:inline-size;overflow:hidden}
+
+/* --- seletor de janela de tempo --- */
+.seletor-janela{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.seletor-janela .sub{margin-right:6px}
+.seletor-janela button{font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mu);cursor:pointer;
+background:transparent;border:1px solid var(--linha);padding:5px 10px}
+.seletor-janela button:hover{color:var(--cy);border-color:var(--cy)}
+.seletor-janela button.ativo{color:#04070b;background:var(--cy);border-color:var(--cy)}

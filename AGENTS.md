@@ -38,11 +38,29 @@ Regras:
 
 - `backend/app/config.py`: `LAT`/`LON`, `FUSO` (UTC−3 fixo), `AEROPORTO` (SBFZ), `TERMOS_LOCAIS`,
   `FEEDS` marcados como locais (G1 Ceará), `IODA_ALVOS` (Ceará/Brasil), `ETICE_*` (Cinturão Digital).
-- `backend/app/coletores.py`: `col_inmet` (só Brasil, filtro por texto), `col_clima`/`col_ar` no ponto
-  fixo, notícias com termos locais fixos.
+- `backend/app/coletores.py`: `col_clima` no ponto fixo, notícias com termos locais fixos.
 - `frontend`: rótulos "Ceará"/"Cinturão Digital" fixos no card de conectividade.
-- Já segue o princípio: barra lateral (país e posição do usuário, fuso do navegador) e mapa de aeronaves
-  (`/api/aeronaves?lat&lon`).
+- Já segue o princípio: barra lateral (país e posição do usuário, fuso do navegador), mapa de aeronaves
+  (`/api/aeronaves?lat&lon`) e avisos meteorológicos (`/api/avisos?lat&lon`, `app/avisos.py`: INMET no
+  Brasil, NWS nos EUA, agregador CAP da WMO nos demais; "atinge você" por polígono; o nível do card e o
+  nível geral no navegador são recalculados para a posição do usuário), riscos naturais
+  (`/api/riscos?lat&lon`, `app/riscos.py`), saúde (`/api/saude-local?lat&lon`, `app/saude.py`; `/api/saude` é o
+  healthcheck) e mar e costa (`/api/mar?lat&lon`, `app/mar.py`). Cards por
+  posição substituem o card do backend e o nível geral via `frontend/src/nivelLocal.ts` — use esse mecanismo
+  para os próximos; `oculto: true` tira o card de quem ele não se aplica (ex.: mar no interior).
+- Cards por contexto (`VETORES` em `coletores.py`, nesta ordem): Alertas oficiais · Tempo · Mar e costa ·
+  Riscos naturais (sismos USGS, focos FIRMS, rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km)
+  · Saúde (ar CAMS, surtos OMS com o país do usuário em destaque, UV e pólen) · Conectividade e
+  infraestrutura (inclui clima espacial NOAA) · Tráfego aéreo · Economia · Notícias. Um dado novo entra no
+  card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
+  avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
+- Gráficos de tempo usam `frontend/src/componentes/SerieTempo.tsx`: passado apagado, linha "agora", previsão
+  viva, fuso do navegador. Janelas por tipo de dado: previsão = "agora + o que vem" (com contexto do passado);
+  eventos = "o que aconteceu" (recente em destaque). Cards novos seguem o mesmo componente.
+- Seletor de janela no topo (`frontend/src/janela.tsx`, `useJanela()`): Agora = só valores atuais e o que está
+  ativo (sem gráficos); 24 h (padrão) e 7 dias = horizonte para trás e para frente, cortado no limite da fonte,
+  com a janela real no título. O backend recebe `janela=24h|7d` (`JANELAS` em `config.py`). Avisos e aeronaves
+  não dependem da janela (vigente/ao vivo).
 
 ### Como um card obtém a localização
 

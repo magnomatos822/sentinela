@@ -153,6 +153,16 @@ class Cinturao(Regional):
     problemas: list[str] = []  # motivos para considerar o Cinturao com problema (vazio = normal ou sem dados)
 
 
+class EspacoClima(BaseModel):
+    """Escalas NOAA de clima espacial (R radio HF, S radiacao, G geomagnetica) e indice Kp."""
+    r: int
+    s: int
+    g: int
+    kp: Optional[float] = None
+    nivel: Nivel
+    impacto: Optional[str] = None
+
+
 class IpPublico(BaseModel):
     ip: str
     provedor: str
@@ -176,6 +186,7 @@ class Conectividade(BaseModel):
     regional: Optional[list[Regional]] = None
     regional_em: Optional[datetime] = None
     cinturao: Optional[Cinturao] = None
+    espaco: Optional[EspacoClima] = None
     ip: Optional[IpPublico] = None
     historico: Historico
 
@@ -191,3 +202,262 @@ class LocalUsuario(BaseModel):
     lon: float
     fonte: str  # "usuario" (veio na requisicao) ou "padrao" (CASA_LAT/CASA_LON do .env)
     pais: Optional[Pais] = None  # None: oceano ou fora das fronteiras conhecidas
+
+
+class Aviso(BaseModel):
+    id: str
+    fonte: str                     # INMET, NWS ou WMO
+    evento: str
+    severidade: str                # como a fonte publica (ex.: "Perigo Potencial", "Moderate")
+    grau: int                      # escala comum: 0 menor, 1 moderado, 2 severo, 3 extremo
+    cor: str
+    inicio: Optional[datetime] = None
+    fim: Optional[datetime] = None
+    area: str
+    titulo: str
+    riscos: list[str]
+    instrucoes: list[str]
+    link: Optional[str] = None
+    poligonos: list[list[list[list[float]]]]  # [poligono][anel][ponto][lon, lat], simplificados
+    atinge: Optional[bool] = None  # o ponto do usuario esta na area? None = aviso sem area desenhada
+    distancia_km: Optional[float] = None
+
+
+class Avisos(BaseModel):
+    """Avisos meteorologicos oficiais para um ponto."""
+    lat: float
+    lon: float
+    pais: Optional[Pais] = None
+    fonte: Optional[str] = None    # None: nenhuma fonte cobre este lugar
+    cobertura: bool
+    nota: Optional[str] = None
+    erro: Optional[str] = None
+    nivel: Nivel                   # so avisos ativos que atingem o ponto contam
+    ativos: list[Aviso]
+    proximos: list[Aviso]
+    longe_no_pais: int             # avisos alem do raio de contexto (so contados)
+    pendentes: int                 # CAPs da WMO ainda baixando (aparecem nas proximas consultas)
+    atualizado: datetime
+
+
+class Poluente(BaseModel):
+    chave: str
+    nome: str
+    valor: float          # ug/m3
+    ref_oms: float        # diretriz OMS 2021 (ug/m3)
+    pct: int              # valor em % da diretriz
+
+
+class HoraUv(BaseModel):
+    hora: str             # HH:MM no fuso do local
+    uv: float
+
+
+class Uv(BaseModel):
+    agora: Optional[float] = None
+    max: float
+    hora_max: str
+    categoria: str
+    cor: str
+    orientacao: str
+    horas: list[HoraUv]
+
+
+class UvAmanha(BaseModel):
+    max: float
+    categoria: str
+    cor: str
+
+
+class PontoAr(BaseModel):
+    t: datetime
+    aqi: Optional[float] = None
+    pm25: Optional[float] = None
+
+
+class PicoAr(BaseModel):
+    t: datetime
+    aqi: float
+    categoria: str
+    cor: str
+
+
+class Polen(BaseModel):
+    nome: str
+    valor: int            # graos/m3
+
+
+class Ar(BaseModel):
+    aqi: Optional[int] = None       # AQI (EPA, EUA)
+    categoria: Optional[str] = None
+    cor: Optional[str] = None
+    recomendacao: Optional[str] = None
+    aqi_europeu: Optional[int] = None
+    poluentes: list[Poluente]
+    dominante: Optional[str] = None
+    poeira: Optional[float] = None
+    uv: Optional[Uv] = None
+    uv_amanha: Optional[UvAmanha] = None
+    polen: list[Polen]
+    fuso: Optional[str] = None
+    serie: list[PontoAr] = []         # janela pedida (24 h ou 7 dias para tras e para frente; previsao ate 5 dias)
+    pico: Optional[PicoAr] = None     # maior AQI previsto nas proximas 48 h
+
+
+class DiaRio(BaseModel):
+    dia: str
+    vazao: float
+    mediana: Optional[float] = None
+
+
+class Rios(BaseModel):
+    serie: list[DiaRio]               # 7 dias atras + 7 a frente
+    hoje: Optional[str] = None
+    pico_m3s: float
+    pico_dia: str
+    fator: Optional[float] = None
+    relevante: bool
+
+
+class Sismo(BaseModel):
+    mag: float
+    lugar: str
+    km: int
+    quando: datetime
+    horas: float
+    link: Optional[str] = None
+
+
+class FocoIncendio(BaseModel):
+    km: float
+    data: str
+    hora: str
+    confianca: str
+
+
+class DiaFogo(BaseModel):
+    dia: str
+    focos: int
+
+
+class Fogo(BaseModel):
+    ativo: bool                     # False: sem FIRMS_MAP_KEY no .env
+    focos: int
+    mais_perto_km: Optional[float] = None
+    lista: list[FocoIncendio]
+    satelites: list[str] = []                 # quais responderam (zero focos com nenhum satelite = sem dado)
+    ultima_deteccao: Optional[datetime] = None  # deteccao mais recente na area consultada (UTC)
+    por_dia: list[DiaFogo] = []               # focos no raio por dia (UTC), ultimos 7 dias
+
+
+class Surto(BaseModel):
+    titulo: str
+    data: Optional[datetime] = None
+    recente: bool                  # publicado nos ultimos 30 dias
+    seu_pais: bool                 # o titulo cita o pais do usuario
+    link: Optional[str] = None
+
+
+class Surtos(BaseModel):
+    pais: Optional[str] = None
+    lista: list[Surto]
+
+
+class Desastre(BaseModel):
+    titulo: str
+    tipo: str
+    alerta: str                    # VERMELHO / LARANJA / VERDE (GDACS)
+    grau: int                      # 0 verde, 1 laranja, 2 vermelho
+    km: int                        # distancia ate o ponto do evento
+    na_area: bool                  # o usuario esta dentro da area afetada (retangulo do GDACS)
+    seu_pais: bool
+    pais: str
+    link: Optional[str] = None
+    data: Optional[datetime] = None
+
+
+class Desastres(BaseModel):
+    perto: list[Desastre]          # na area ou a ate RISCOS_GDACS_KM
+    mundo: list[Desastre]          # laranja/vermelho no resto do mundo (contexto)
+    mundo_total: int
+    atualizado: datetime
+
+
+class CardBlocos(BaseModel):
+    lat: float
+    lon: float
+    janela: str = "24h"
+    nivel: Nivel
+    motivos: list[str]
+    erros: dict[str, str]          # bloco -> mensagem, quando a fonte falhou
+    atualizado: datetime
+
+
+class SaudeCard(CardBlocos):
+    """Saude no ponto: ar e polen (CAMS) e surtos da OMS. Bloco None = fonte fora."""
+    ar: Optional[Ar] = None
+    surtos: Optional[Surtos] = None
+
+
+class RiscosCard(CardBlocos):
+    """Riscos naturais no ponto: sismos, incendios, rios/cheias e desastres GDACS por proximidade."""
+    sismos: Optional[list[Sismo]] = None
+    fogo: Optional[Fogo] = None
+    rios: Optional[Rios] = None
+    desastres: Optional[Desastres] = None
+
+
+class HoraMar(BaseModel):
+    t: datetime
+    mare: Optional[float] = None          # nivel do mar em relacao ao medio (m), com mare
+    onda: Optional[float] = None          # altura significativa total (m)
+    onda_dir: Optional[float] = None      # de onde vem (graus)
+    onda_periodo: Optional[float] = None
+    swell: Optional[float] = None
+    swell_dir: Optional[float] = None
+    swell_periodo: Optional[float] = None
+    onda_vento: Optional[float] = None
+    vento: Optional[float] = None         # km/h a 10 m
+    rajada: Optional[float] = None
+    vento_dir: Optional[float] = None
+    corrente: Optional[float] = None      # km/h
+    corrente_dir: Optional[float] = None  # para onde vai (graus)
+    agua: Optional[float] = None          # temperatura da superficie (C)
+
+
+class Mare(BaseModel):
+    t: datetime
+    altura: float
+    tipo: str                             # alta / baixa
+
+
+class Sizigia(BaseModel):
+    ativa: bool
+    fase: str
+    dias_da_sizigia: float
+
+
+class Sol(BaseModel):
+    nascer: datetime
+    por: datetime
+
+
+class MarCosta(BaseModel):
+    """Mar e costa no ponto do usuario; litoral=False: longe do mar (card nao se aplica)."""
+    lat: float
+    lon: float
+    janela: str = "24h"
+    litoral: bool
+    costa_km: Optional[float] = None
+    celula_km: Optional[float] = None     # distancia ate a celula do modelo marinho usada
+    fuso: Optional[str] = None
+    agora: Optional[HoraMar] = None
+    serie: list[HoraMar] = []             # janela pedida para tras; para frente >= 72 h (ate 7 dias), hora a hora
+    mares: list[Mare] = []
+    proximas_mares: list[Mare] = []
+    amplitude_hoje: Optional[float] = None
+    sizigia: Optional[Sizigia] = None
+    sol: Optional[Sol] = None
+    nivel: Nivel
+    motivos: list[str]
+    atualizado: datetime

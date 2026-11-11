@@ -1,0 +1,304 @@
+"""Blocos ambientais no ponto do usuario, em qualquer lugar (AGENTS.md), e suas regras de nivel.
+
+Os cards Saude (app/saude.py) e Riscos naturais (app/riscos.py) sao montados a partir destes blocos.
+Cada bloco tem fonte global e sem chave (exceto incendios, opcional):
+ar e UV (Open-Meteo Air Quality / CAMS), polen (so onde o modelo cobre: Europa), rios (Open-Meteo Flood /
+GloFAS), sismos (USGS) e focos de incendio (NASA FIRMS, com FIRMS_MAP_KEY). O mar tem card proprio (app/mar.py). Uma fonte fora do ar so desliga o proprio bloco.
+"""
+import csv
+import io
+import math
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+from . import config
+from .config import (AMARELO, AMB_AQI, AMB_CACHE_S, AMB_FOGO_AMARELO, AR_MAX_FUTURO_H, JANELAS,
+                     AMB_FOGO_DIAS, AMB_FOGO_RAIO_KM, AMB_RIO_FATOR, AMB_RIO_FUTURO_D, AMB_RIO_PASSADO_D,
+                     AMB_RIO_MIN_M3S, AMB_SISMO_AMARELO, AMB_SISMO_DIAS, AMB_SISMO_MAG_MIN, AMB_SISMO_RAIO_KM,
+                     AMB_SISMO_VERMELHO, VERDE, VERMELHO)
+from .util import dist_km, get_json, http_get, link_seguro
+
+AR = "https://air-quality-api.open-meteo.com/v1/air-quality"
+RIO = "https://flood-api.open-meteo.com/v1/flood"
+USGS = "https://earthquake.usgs.gov/fdsnws/event/1/query"
+# {dias} sao DIAS INTEIROS em UTC (1 = so o dia UTC corrente: logo apos 00:00 UTC volta vazio) e a API aceita no
+# maximo 5 por consulta. Para 7 dias de tendencia: os 5 mais recentes + 3 a partir de uma data (8 dias UTC),
+# filtrando depois pelo horario de deteccao.
+FIRMS = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/{chave}/{fonte}/{o},{s},{l},{n}/{dias}"
+FIRMS_MAX_DIAS = 5
+# VIIRS NOAA-21 e NOAA-20 passam ~50 min um do outro; MODIS so como reserva. O VIIRS S-NPP saiu: em 11/2026
+# devolvia zero focos no Brasil inteiro enquanto os outros dois traziam ~6300 (o card diria "nenhum foco").
+FIRMS_FONTES = [("VIIRS_NOAA21_NRT", "VIIRS NOAA-21"), ("VIIRS_NOAA20_NRT", "VIIRS NOAA-20")]
+FIRMS_RESERVA = ("MODIS_NRT", "MODIS")
+
+# (chave Open-Meteo, nome, referencia OMS em ug/m3 — diretrizes 2021, medias de 24 h; O3: 8 h)
+POLUENTES = [("pm2_5", "PM2.5", 15), ("pm10", "PM10", 45), ("ozone", "O₃", 100), ("nitrogen_dioxide", "NO₂", 25),
+             ("sulphur_dioxide", "SO₂", 40), ("carbon_monoxide", "CO", 4000)]
+POLENS = [("alder_pollen", "Amieiro"), ("birch_pollen", "Bétula"), ("grass_pollen", "Gramíneas"),
+          ("mugwort_pollen", "Artemísia"), ("olive_pollen", "Oliveira"), ("ragweed_pollen", "Ambrósia")]
+# AQI (EPA, EUA): limite superior, categoria, cor oficial, recomendacao
+CATEGORIAS_AQI = [
+    (50, "Bom", "#00e400", "Qualidade do ar satisfatória."),
+    (100, "Moderado", "#ffff00", "Pessoas muito sensíveis devem evitar esforço prolongado ao ar livre."),
+    (150, "Insalubre para sensíveis", "#ff7e00", "Crianças, idosos e quem tem doença respiratória ou cardíaca deve reduzir esforço ao ar livre."),
+    (200, "Insalubre", "#ff0000", "Todos devem reduzir esforço ao ar livre; sensíveis devem evitar."),
+    (300, "Muito insalubre", "#8f3f97", "Evite atividades ao ar livre; use máscara PFF2 se precisar sair."),
+    (10 ** 9, "Perigoso", "#7e0023", "Alerta de saúde: permaneça em ambiente fechado."),
+]
+# UV (OMS): limite superior, categoria, cor, orientacao
+CATEGORIAS_UV = [
+    (2.9, "Baixo", "#3ea72d", "Sem proteção especial."),
+    (5.9, "Moderado", "#fff300", "Protetor solar e chapéu perto do meio-dia."),
+    (7.9, "Alto", "#f18b00", "Protetor solar, chapéu e sombra entre o fim da manhã e o meio da tarde."),
+    (10.9, "Muito alto", "#e53210", "Evite sol nas horas de pico; proteção completa."),
+    (99, "Extremo", "#b567a4", "Evite exposição nas horas de pico; pele desprotegida queima em minutos."),
+]
+
+_trava = threading.Lock()
+_cache = {}
+
+
+def _categoria(tabela, valor):
+    return next(c for c in tabela if valor <= c[0])
+
+
+# --- blocos ------------------------------------------------------------------------------------
+def _horas_locais(d):
+    """Horarios do Open-Meteo (timezone=auto, sem offset) -> datetimes com o fuso do local."""
+    fuso = timezone(timedelta(seconds=d.get("utc_offset_seconds") or 0))
+    return fuso, [datetime.fromisoformat(t).replace(tzinfo=fuso) for t in (d.get("hourly") or {}).get("time") or []]
+
+
+def ar(lat, lon, agora=None, janela="24h"):
+    """Agora + serie de AQI e PM2.5 na janela pedida (previsao ate 5 dias), pico previsto, UV de hoje e de amanha."""
+    agora = agora or datetime.now(timezone.utc)
+    passado_h, futuro_h = JANELAS[janela]
+    futuro_h = min(futuro_h, AR_MAX_FUTURO_H)
+    campos = ",".join(["us_aqi", "european_aqi", "dust", "aerosol_optical_depth", "uv_index"]
+                      + [c for c, _, _ in POLUENTES] + [c for c, _ in POLENS])
+    d = get_json(f"{AR}?latitude={lat}&longitude={lon}&current={campos}&hourly=us_aqi,pm2_5,uv_index"
+                 f"&past_days={math.ceil(passado_h / 24)}&forecast_days={math.ceil(futuro_h / 24) + 1}&timezone=auto")
+    c = d.get("current") or {}
+    fuso, tempos = _horas_locais(d)
+    hh = d.get("hourly") or {}
+    col = lambda k: (hh.get(k) or []) + [None] * (len(tempos) - len(hh.get(k) or []))
+    serie = [{"t": t, "aqi": a, "pm25": p} for t, a, p in zip(tempos, col("us_aqi"), col("pm2_5"))
+             if agora - timedelta(hours=passado_h) <= t <= agora + timedelta(hours=futuro_h)]
+    futuro = [p for p in serie if agora < p["t"] <= agora + timedelta(hours=48) and isinstance(p["aqi"], (int, float))]
+    pico = None
+    if futuro:
+        topo = max(futuro, key=lambda p: p["aqi"])
+        cat_p = _categoria(CATEGORIAS_AQI, topo["aqi"])
+        pico = {"t": topo["t"], "aqi": topo["aqi"], "categoria": cat_p[1], "cor": cat_p[2]}
+    hoje_local = agora.astimezone(fuso).date()
+    aqi = c.get("us_aqi")
+    cat = _categoria(CATEGORIAS_AQI, aqi) if isinstance(aqi, (int, float)) else None
+    poluentes = []
+    for chave, nome, ref in POLUENTES:
+        v = c.get(chave)
+        if isinstance(v, (int, float)):
+            poluentes.append({"chave": chave, "nome": nome, "valor": round(v, 1), "ref_oms": ref, "pct": round(100 * v / ref)})
+    horas = [{"hora": t.strftime("%H:%M"), "uv": u} for t, u in zip(tempos, col("uv_index"))
+             if t.date() == hoje_local and isinstance(u, (int, float))]
+    amanha = [u for t, u in zip(tempos, col("uv_index")) if t.date() == hoje_local + timedelta(days=1) and isinstance(u, (int, float))]
+    uv_amanha = None
+    if amanha:
+        cat_a = _categoria(CATEGORIAS_UV, max(amanha))
+        uv_amanha = {"max": max(amanha), "categoria": cat_a[1], "cor": cat_a[2]}
+    uv = None
+    if horas:
+        pico_uv = max(horas, key=lambda h: h["uv"])
+        cat_uv = _categoria(CATEGORIAS_UV, pico_uv["uv"])
+        uv = {"agora": c.get("uv_index"), "max": pico_uv["uv"], "hora_max": pico_uv["hora"], "categoria": cat_uv[1],
+              "cor": cat_uv[2], "orientacao": cat_uv[3], "horas": horas}
+    polen = [{"nome": nome, "valor": round(c[ch])} for ch, nome in POLENS if isinstance(c.get(ch), (int, float))]
+    return {
+        "aqi": aqi, "categoria": cat[1] if cat else None, "cor": cat[2] if cat else None,
+        "recomendacao": cat[3] if cat else None, "aqi_europeu": c.get("european_aqi"),
+        "poluentes": poluentes, "dominante": max(poluentes, key=lambda p: p["pct"])["nome"] if poluentes else None,
+        "poeira": c.get("dust"), "uv": uv, "uv_amanha": uv_amanha, "polen": polen, "fuso": d.get("timezone"),
+        "serie": serie, "pico": pico,
+    }
+
+
+def rios(lat, lon, agora=None):
+    d = get_json(f"{RIO}?latitude={lat}&longitude={lon}&daily=river_discharge,river_discharge_median"
+                 f"&past_days={AMB_RIO_PASSADO_D}&forecast_days={AMB_RIO_FUTURO_D}")
+    dd = d.get("daily") or {}
+    serie = [{"dia": t, "vazao": v, "mediana": m}
+             for t, v, m in zip(dd.get("time") or [], dd.get("river_discharge") or [], dd.get("river_discharge_median") or [])
+             if isinstance(v, (int, float))]
+    if not serie:
+        return None  # fora da rede de rios do modelo
+    hoje = (agora or datetime.now(timezone.utc)).date().isoformat()
+    previsao = [p for p in serie if p["dia"] >= hoje] or serie
+    pico = max(previsao, key=lambda p: p["vazao"])
+    fator = round(pico["vazao"] / pico["mediana"], 1) if pico.get("mediana") else None
+    return {"serie": serie, "hoje": hoje, "pico_m3s": pico["vazao"], "pico_dia": pico["dia"], "fator": fator,
+            "relevante": max(p["vazao"] for p in serie) >= 1}
+
+
+def sismos(lat, lon, agora=None):
+    agora = agora or datetime.now(timezone.utc)
+    inicio = (agora - timedelta(days=AMB_SISMO_DIAS)).strftime("%Y-%m-%d")
+    d = get_json(f"{USGS}?format=geojson&latitude={lat}&longitude={lon}&maxradiuskm={AMB_SISMO_RAIO_KM}"
+                 f"&starttime={inicio}&minmagnitude={AMB_SISMO_MAG_MIN}&orderby=time")
+    lista = []
+    for f in d.get("features") or []:
+        p, g = f.get("properties") or {}, (f.get("geometry") or {}).get("coordinates") or []
+        if len(g) < 2 or not isinstance(p.get("mag"), (int, float)):
+            continue
+        quando = datetime.fromtimestamp((p.get("time") or 0) / 1000, timezone.utc)
+        lista.append({"mag": round(p["mag"], 1), "lugar": p.get("place") or "", "km": round(dist_km(lat, lon, g[1], g[0])),
+                      "quando": quando.isoformat(), "horas": round((agora - quando).total_seconds() / 3600, 1),
+                      "link": link_seguro(p.get("url") or "") or None})
+    return lista
+
+
+def _firms(fonte, caixa, agora=None):
+    """Focos da fonte nos ultimos 8 dias UTC, em duas consultas (a API limita 5 dias cada)."""
+    o, sul, l, n = caixa
+    agora = agora or datetime.now(timezone.utc)
+    inicio_antigo = (agora - timedelta(days=AMB_FOGO_DIAS)).strftime("%Y-%m-%d")
+    linhas = []
+    for dias in (str(FIRMS_MAX_DIAS), f"{AMB_FOGO_DIAS + 1 - FIRMS_MAX_DIAS}/{inicio_antigo}"):
+        url = FIRMS.format(chave=config.FIRMS_MAP_KEY, fonte=fonte, o=o, s=sul, l=l, n=n, dias=dias)
+        linhas += csv.DictReader(io.StringIO(http_get(url).decode("utf-8", "replace")))
+    return linhas
+
+
+def _deteccao(r):
+    """acq_date + acq_time (HHMM, UTC) -> datetime, ou None."""
+    try:
+        return datetime.strptime(f"{r['acq_date']} {r['acq_time'].zfill(4)}", "%Y-%m-%d %H%M").replace(tzinfo=timezone.utc)
+    except (KeyError, ValueError, AttributeError):
+        return None
+
+
+def fogo(lat, lon, agora=None):
+    """Focos a ate AMB_FOGO_RAIO_KM nas ultimas 24 h. Junta VIIRS NOAA-21 e NOAA-20 (sem repetir o mesmo foco);
+    se os dois falharem ou vierem vazios, tenta o MODIS. Informa quais satelites responderam, porque "zero
+    focos" e "fonte parada" so se distinguem por ai."""
+    vazio = {"ativo": False, "focos": 0, "mais_perto_km": None, "lista": [], "satelites": [], "ultima_deteccao": None,
+             "por_dia": []}
+    if not config.FIRMS_MAP_KEY:
+        return vazio
+    m = AMB_FOGO_RAIO_KM / 111 * 1.5
+    caixa = (round(lon - m, 3), round(lat - m, 3), round(lon + m, 3), round(lat + m, 3))
+    with ThreadPoolExecutor(len(FIRMS_FONTES)) as ex:
+        futuros = [(nome, ex.submit(_firms, fonte, caixa, agora)) for fonte, nome in FIRMS_FONTES]
+    linhas, satelites, falhas = [], [], 0
+    for nome, f in futuros:
+        try:
+            dados = f.result()
+            satelites.append(nome)
+            linhas += dados
+        except Exception:
+            falhas += 1
+    if not linhas:  # os dois falharam ou nao viram nada: o MODIS confirma ou completa
+        try:
+            linhas = _firms(FIRMS_RESERVA[0], caixa, agora)
+            satelites.append(FIRMS_RESERVA[1])
+        except Exception:
+            if falhas == len(FIRMS_FONTES):
+                raise
+    agora = agora or datetime.now(timezone.utc)
+    dias = [(agora - timedelta(days=k)).date().isoformat() for k in range(AMB_FOGO_DIAS - 1, -1, -1)]
+    por_dia = dict.fromkeys(dias, 0)
+    focos, vistos, ultima = [], set(), None
+    for r in linhas:
+        quando = _deteccao(r)
+        try:
+            la, lo = float(r["latitude"]), float(r["longitude"])
+        except (KeyError, ValueError):
+            continue
+        if not quando or agora - quando > timedelta(days=AMB_FOGO_DIAS):
+            continue
+        ultima = max(ultima or quando, quando)
+        chave = (round(la, 2), round(lo, 2), r.get("acq_date"))  # mesmo foco visto pelos dois satelites (~1 km, mesmo dia)
+        km = dist_km(lat, lon, la, lo)
+        if km > AMB_FOGO_RAIO_KM or chave in vistos:
+            continue
+        vistos.add(chave)
+        if quando.date().isoformat() in por_dia:
+            por_dia[quando.date().isoformat()] += 1
+        if agora - quando > timedelta(hours=24):
+            continue  # entra na tendencia, nao no nivel
+        focos.append({"km": round(km, 1), "data": r.get("acq_date", ""), "hora": r.get("acq_time", ""),
+                      "confianca": r.get("confidence", "")})
+    focos.sort(key=lambda f: f["km"])
+    return {**vazio, "ativo": True, "focos": len(focos), "mais_perto_km": focos[0]["km"] if focos else None,
+            "lista": focos[:10], "satelites": satelites, "ultima_deteccao": ultima.isoformat() if ultima else None,
+            "por_dia": [{"dia": d, "focos": n} for d, n in por_dia.items()]}
+
+
+# --- nivel ---------------------------------------------------------------------------------------
+def motivos_ar(a):
+    """UV e polen sao so informativos (UV extremo e rotina nos tropicos)."""
+    if not a or not isinstance(a.get("aqi"), (int, float)):
+        return []
+    if a["aqi"] >= AMB_AQI[1]:
+        return [(VERMELHO, f"ar {a['categoria'].lower()} (AQI {a['aqi']})")]
+    if a["aqi"] >= AMB_AQI[0]:
+        return [(AMARELO, f"ar {a['categoria'].lower()} (AQI {a['aqi']})")]
+    return []
+
+
+def motivos_rios(rio):
+    if rio and rio.get("fator") and rio["fator"] >= AMB_RIO_FATOR and rio["pico_m3s"] >= AMB_RIO_MIN_M3S:
+        return [(AMARELO, f"rio com vazão prevista {rio['fator']}× a mediana ({rio['pico_dia']})")]
+    return []
+
+
+def motivos_sismos(lista):
+    saida = []
+    for s in lista or []:
+        for niv, (mag, km, horas) in ((VERMELHO, AMB_SISMO_VERMELHO), (AMARELO, AMB_SISMO_AMARELO)):
+            if s["mag"] >= mag and s["km"] <= km and s["horas"] <= horas:
+                saida.append((niv, f"sismo M{s['mag']} a {s['km']} km há {s['horas']:.0f} h"))
+                break
+    return saida
+
+
+def motivos_fogo(f):
+    if f and f.get("ativo") and f["focos"] >= AMB_FOGO_AMARELO:
+        return [(AMARELO, f"{f['focos']} focos de incêndio a até {AMB_FOGO_RAIO_KM} km (24 h)")]
+    return []
+
+
+def consolidar(motivos):
+    """[(nivel, texto)] -> (nivel do card, textos do mais grave para o menos)."""
+    nivel = max((n for n, _ in motivos), default=VERDE)
+    return nivel, [t for _, t in sorted(motivos, key=lambda x: -x[0])]
+
+
+# --- consulta de um card feito de blocos ---------------------------------------------------------
+def consultar(card, lat, lon, janela, blocos, avaliar, opcionais=()):
+    """Roda os blocos {nome: fn(lat, lon, janela)} em paralelo; uma fonte fora so desliga o proprio bloco.
+    `opcionais`: blocos que podem nao consultar nada (ex.: incendio sem chave) e nao contam como "tudo falhou".
+    Cache por card, ponto arredondado (~1 km, AGENTS.md regra 7) e janela."""
+    lat, lon = round(lat, 2), round(lon, 2)
+    chave = (card, lat, lon, janela)
+    with _trava:
+        c = _cache.get(chave)
+        if c and time.monotonic() < c[0]:
+            return c[1]
+    with ThreadPoolExecutor(len(blocos)) as ex:
+        futuros = {nome: ex.submit(fn, lat, lon, janela) for nome, fn in blocos.items()}
+    r, erros = {}, {}
+    for nome, f in futuros.items():
+        try:
+            r[nome] = f.result()
+        except Exception as e:
+            r[nome], erros[nome] = None, f"indisponível ({type(e).__name__})"
+    nivel, motivos = avaliar(r)
+    saida = {**r, "lat": lat, "lon": lon, "janela": janela, "nivel": nivel, "motivos": motivos, "erros": erros,
+             "atualizado": datetime.now(timezone.utc).isoformat()}
+    consultados = [b for b in blocos if b not in opcionais]
+    saida["tudo_falhou"] = bool(consultados) and all(b in erros for b in consultados)
+    if not saida["tudo_falhou"]:  # nao guarda resposta sem nenhum dado
+        with _trava:
+            _cache[chave] = (time.monotonic() + AMB_CACHE_S, saida)
+    return saida

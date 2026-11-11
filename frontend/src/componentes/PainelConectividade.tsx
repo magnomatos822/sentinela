@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useConectividade } from "../api";
 import { agregar, caminho, tetoRedondo, type PontoSerie } from "../serie";
+import { useJanela } from "../janela";
+import { useLargura } from "../useLargura";
 import type { Cinturao, Conectividade, Detalhe, Medida, PontoHistorico, Regional } from "../tipos";
 
 const ESTADO_REG: Record<string, [string, string]> = {
@@ -38,19 +40,6 @@ export function diagnostico(m: Medida | null, reg: Regional[] | null, cint: Cint
   return { texto: semIoda ? "Sua rede está normal (visão regional indisponível)." : "Tudo normal: sua rede e a internet da região.", classe: "n0" };
 }
 
-function useLargura<T extends HTMLElement>(padrao: number) {
-  const ref = useRef<T>(null);
-  const [largura, setLargura] = useState(padrao);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => setLargura(Math.max(240, Math.round(e.contentRect.width))));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, largura] as const;
-}
-
 function Blocos({ c }: { c: Conectividade }) {
   const rede = c.agora ? estadoRede(c.agora) : null;
   const ok = c.agora?.destinos.filter((d) => d.ms !== null).length ?? 0;
@@ -66,6 +55,7 @@ function Blocos({ c }: { c: Conectividade }) {
         {c.ip && <div className="det fraco">{`IP ${c.ip.ip}`}</div>}
       </div>
       {c.cinturao && <BlocoCinturao c={c.cinturao} etice={c.agora?.etice ?? []} />}
+      {c.espaco && <BlocoEspaco e={c.espaco} />}
       {(c.regional ?? []).map((r) => {
         const [rotulo, classe] = r.estado ? ESTADO_REG[r.estado] : ["SEM DADOS", "nx"];
         return (
@@ -81,6 +71,19 @@ function Blocos({ c }: { c: Conectividade }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function BlocoEspaco({ e }: { e: NonNullable<Conectividade["espaco"]> }) {
+  const classe = ["n0", "n1", "n2"][e.nivel ?? 0];
+  return (
+    <div className={`bloco ${classe}`}>
+      <div className="rot">Clima espacial · NOAA</div>
+      <div className="val">{`R${e.r} S${e.s} G${e.g}`}</div>
+      <div className="det">{`rádio HF R${e.r} · radiação S${e.s} · geomagnética G${e.g}`}</div>
+      {e.kp != null && <div className="det fraco">{`índice Kp ${e.kp.toFixed(1)}`}</div>}
+      <div className="det fraco">{e.impacto ?? "GPS e rádio HF sem impacto esperado"}</div>
     </div>
   );
 }
@@ -107,7 +110,9 @@ function BlocoCinturao({ c, etice }: { c: Cinturao; etice: Medida["etice"] }) {
 
 const M = { esq: 44, dir: 12, topo: 18, base: 24 };
 
-export function GraficoLatencia({ serie, desde, ate, blocoMin }: { serie: PontoSerie[]; desde: number; ate: number; blocoMin: number }) {
+export function GraficoLatencia({ serie, desde, ate, blocoMin, titulo = "Latência mediana dos destinos · últimas 24 h" }: {
+  serie: PontoSerie[]; desde: number; ate: number; blocoMin: number; titulo?: string;
+}) {
   const [ref, largura] = useLargura<HTMLDivElement>(720);
   const [foco, setFoco] = useState<PontoSerie | null>(null);
   const altura = 180;
@@ -130,7 +135,7 @@ export function GraficoLatencia({ serie, desde, ate, blocoMin }: { serie: PontoS
 
   return (
     <div className="grafico" ref={ref}>
-      <div className="grafico-tit">Latência mediana dos destinos · últimas 24 h</div>
+      <div className="grafico-tit">{titulo}</div>
       <svg width={largura} height={altura} role="img"
         aria-label={`Latência mediana nas últimas 24 h; ${serie.filter((p) => p.falhas.length).length} blocos com falha`}>
         {[0, teto / 2, teto].map((v) => (
@@ -226,7 +231,8 @@ function Tabela({ c, desde, ate }: { c: Conectividade; desde: number; ate: numbe
 }
 
 export function PainelConectividade({ detalhes }: { detalhes: Detalhe[] }) {
-  const { dados, erro } = useConectividade();
+  const { janela } = useJanela();
+  const { dados, erro } = useConectividade(janela === "7d" ? 168 : 24);
   const serie = useMemo(
     () => (dados ? agregar(dados.historico.destinos, ["DNS", ...(dados.agora?.etice ?? []).map((d) => d.nome)]) : []),
     [dados],
@@ -247,7 +253,10 @@ export function PainelConectividade({ detalhes }: { detalhes: Detalhe[] }) {
     <div className="conect">
       <Blocos c={dados} />
       <div className={`diagnostico ${diag.classe}`}><i className="led" />{diag.texto}</div>
-      <GraficoLatencia serie={serie} desde={desde} ate={ate} blocoMin={dados.historico.bloco_min} />
+      {janela !== "agora" && (
+        <GraficoLatencia serie={serie} desde={desde} ate={ate} blocoMin={dados.historico.bloco_min}
+          titulo={`Latência mediana dos destinos · ${janela === "7d" ? "últimos 7 dias (blocos de 30 min)" : "últimas 24 h"}`} />
+      )}
       <Tabela c={dados} desde={desde} ate={ate} />
       <div className="sub">
         {`Medida a cada 60 s (3 conexões por destino)${dados.agora ? ` · última ${hora(dados.agora.ts)}` : ""}` +

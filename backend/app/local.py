@@ -15,7 +15,7 @@ ARQUIVO = Path(__file__).parent / "dados" / "paises.json"
 MARGEM_KM = 30
 
 _trava = threading.Lock()
-_paises = None  # [(codigo, nome, [(bbox, aneis), ...])]
+_paises = None  # [(codigo, info, [(bbox, aneis), ...])]; info = o que pais() devolve
 
 
 def _carregar():
@@ -30,7 +30,8 @@ def _carregar():
                     xs = [x for x, _ in aneis[0]]
                     ys = [y for _, y in aneis[0]]
                     polys.append(((min(xs), min(ys), max(xs), max(ys)), aneis))
-                _paises.append((p["c"], p["n"], polys))
+                info = {"codigo": p["c"], "codigo3": p.get("c3") or "", "nome": p["n"], "nomes_en": p.get("e") or []}
+                _paises.append((p["c"], info, polys))
     return _paises
 
 
@@ -52,21 +53,55 @@ def dentro_poligono(lon, lat, aneis):
     return dentro_anel(lon, lat, aneis[0]) and not any(dentro_anel(lon, lat, b) for b in aneis[1:])
 
 
-def pais(lat, lon):
-    """{"codigo": "BR", "nome": "Brasil"} ou None (oceano, Antartida sem codigo...)."""
-    paises = _carregar()
-    for cod, nome, polys in paises:
+def dist_borda_km(lat, lon, anel):
+    """Distancia do ponto a borda do anel (segmentos, nao vertices: lados longos ficam perto mesmo com vertices
+    longe). Projecao plana local centrada no ponto; erro pequeno nas distancias que importam (< ~1000 km)."""
+    kx, ky = 111.32 * math.cos(math.radians(lat)), 110.57
+    pts = [((x - lon) * kx, (y - lat) * ky) for x, y in anel]
+    melhor = math.inf
+    for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+        dx, dy = x2 - x1, y2 - y1
+        t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, -(x1 * dx + y1 * dy) / (dx * dx + dy * dy)))
+        melhor = min(melhor, math.hypot(x1 + t * dx, y1 + t * dy))
+    return melhor
+
+
+def _poligonos_do_pais(lat, lon):
+    for cod, info, polys in _carregar():
         for (x0, y0, x1, y1), aneis in polys:
             if x0 <= lon <= x1 and y0 <= lat <= y1 and dentro_poligono(lon, lat, aneis):
-                return {"codigo": cod, "nome": nome}
+                return polys
+    return None
+
+
+def dist_costa_km(lat, lon):
+    """Distancia ate a borda do pais em que o ponto esta (fora de qualquer pais: 0). Perto do mar e a
+    distancia ate a costa; junto a fronteira terrestre tambem fica pequena, por isso so serve combinada com
+    outra evidencia de mar (ex.: o modelo marinho ter dados para o ponto)."""
+    polys = _poligonos_do_pais(lat, lon)
+    if not polys:
+        return 0.0
+    folga = 2.0  # graus: so aneis com caixa a ate ~200 km entram na conta
+    return round(min(dist_borda_km(lat, lon, aneis[0]) for (x0, y0, x1, y1), aneis in polys
+                     if x0 - folga <= lon <= x1 + folga and y0 - folga <= lat <= y1 + folga), 1)
+
+
+def pais(lat, lon):
+    """{"codigo": "BR", "codigo3": "BRA", "nome": "Brasil", "nomes_en": ["Brazil", ...]} ou None (oceano...).
+    nomes_en serve para casar com fontes que citam o pais em texto (ex.: titulos da OMS)."""
+    paises = _carregar()
+    for cod, info, polys in paises:
+        for (x0, y0, x1, y1), aneis in polys:
+            if x0 <= lon <= x1 and y0 <= lat <= y1 and dentro_poligono(lon, lat, aneis):
+                return dict(info)
     # litoral: o pais com vertice mais proximo, se estiver perto
     folga = MARGEM_KM / 111 / max(0.2, math.cos(math.radians(lat)))
     melhor = (MARGEM_KM, None)
-    for cod, nome, polys in paises:
+    for cod, info, polys in paises:
         for (x0, y0, x1, y1), aneis in polys:
             if x0 - folga <= lon <= x1 + folga and y0 - folga <= lat <= y1 + folga:
                 for x, y in aneis[0]:
                     d = dist_km(lat, lon, y, x)
                     if d < melhor[0]:
-                        melhor = (d, {"codigo": cod, "nome": nome})
+                        melhor = (d, dict(info))
     return melhor[1]

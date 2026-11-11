@@ -98,3 +98,37 @@ ETICE_HOSTS = [  # DNS autoritativos de ce.gov.br, dentro de 189.90.160.0/20 (AS
 RIPESTAT = "https://stat.ripe.net/data"
 ETICE_VISIBILIDADE_MIN = 80           # % dos coletores BGP do mundo que precisam ver o prefixo
 ETICE_TRANSITO_POWER_MIN = 10         # vizinho "left" com menos que isso e ruido, nao provedor de transito
+
+# Avisos meteorologicos: provedor escolhido pelo pais do usuario (AGENTS.md)
+AVISOS_RAIO_CONTEXTO_KM = 300         # avisos a ate esta distancia aparecem como contexto (nao mudam o nivel)
+AVISOS_CACHE_S = 300                  # listas de avisos (INMET, WMO) reaproveitadas por este tempo
+AVISOS_CAP_TEMPO_S = 20               # orcamento para baixar CAPs da WMO numa consulta; o resto vem depois
+AVISOS_MAX_PONTOS = 250               # pontos por anel enviados ao navegador (poligonos simplificados)
+
+# Condicoes ambientais no ponto do usuario (app/ambiente.py). Todo limiar e heuristica.
+AMB_CACHE_S = 600                     # resposta por ponto (arredondado ~1 km) reaproveitada por este tempo
+AMB_AQI = (101, 151)                  # AQI (EUA): >= 101 insalubre p/ sensiveis -> amarelo; >= 151 -> vermelho
+AMB_RIO_FATOR = 3                     # pico previsto >= 3x a mediana historica do dia...
+AMB_RIO_MIN_M3S = 100                 # ...e acima disso (corrego de 0,1 -> 0,4 m3/s nao e cheia)
+AMB_SISMO_RAIO_KM, AMB_SISMO_DIAS, AMB_SISMO_MAG_MIN = 300, 30, 2.5  # 30 dias de contexto; o nivel olha 24 h
+# Janelas do seletor do painel (Agora usa os dados de 24 h, so esconde os graficos). Horas para tras e para frente;
+# cada fonte corta no proprio limite (previsao do ar: 5 dias; mar: 7 dias).
+JANELAS = {"24h": (24, 24), "7d": (7 * 24, 7 * 24)}
+AR_MAX_FUTURO_H = 5 * 24
+MAR_MAX_FUTURO_H = 7 * 24
+AMB_RIO_PASSADO_D, AMB_RIO_FUTURO_D = 7, 7
+AMB_FOGO_DIAS = 7                     # tendencia diaria de focos (o nivel olha 24 h)
+AMB_SISMO_AMARELO = (4.5, 100, 24)    # magnitude, km, horas
+AMB_SISMO_VERMELHO = (6.0, 300, 24)
+FIRMS_MAP_KEY = os.environ.get("FIRMS_MAP_KEY") or ""  # focos de incendio (NASA FIRMS); vazio = bloco inativo
+AMB_FOGO_RAIO_KM = 25
+AMB_FOGO_AMARELO = 3                  # focos a ate AMB_FOGO_RAIO_KM nas ultimas 24 h
+
+# Mar e costa (app/mar.py): so para pontos que o modelo marinho cobre (~12-15 km da costa em Fortaleza)
+MAR_CACHE_S = 1800
+MAR_LITORAL_KM = 20                   # litoral = modelo tem mare para o ponto E ate 20 km da costa
+MAR_RESSACA_M = (2.5, 4.0)            # ondas nas proximas 24 h: amarelo / vermelho
+MAR_AVANCO_ONDA_M = (2.0, 3.0)        # avanco do mar: na mesma hora, ondas >= isso...
+MAR_AVANCO_MARE_FRACAO = 0.85         # ...com nivel >= 85% da maior preamar prevista (relativo ao local)...
+MAR_SIZIGIA_DIAS = 2                  # ...em sizigia (ate 2 dias da lua nova ou cheia)
+RISCOS_GDACS_KM = 500                 # desastre GDACS conta como "perto" se voce esta na area dele ou a ate isso do ponto

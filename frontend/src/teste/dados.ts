@@ -16,15 +16,13 @@ export function estadoTeste(): Estado {
     atualizado_em: "2026-11-10T13:16:11-03:00", geral: 1, rede: 0,
     local: { lat: -3.7319, lon: -38.5267, raio_nm: 250 },
     setores: [
-      setor(1, "conectividade", "Conectividade (medida daqui)", 0),
-      setor(2, "inmet", "Avisos meteorológicos INMET", 1, {
-        resumo: "<script>alert(1)</script>",
-        detalhes: [{ t: "aviso oficial", u: "https://inmet/1" }, { t: "link ruim", u: "javascript:alert(1)" }],
-      }),
-      setor(3, "clima", "Tempo em Fortaleza", 0),
-      setor(4, "ar", "Qualidade do ar", null),
-      setor(5, "espaco", "Clima espacial (NOAA SWPC)", 0),
-      setor(6, "voos", "Tráfego aéreo regional", 0, {
+      setor(1, "avisos", "Alertas oficiais", 1),
+      setor(2, "clima", "Tempo", 0),
+      setor(3, "mar", "Mar e costa", 0),
+      setor(4, "riscos", "Riscos naturais", 0),
+      setor(5, "saude", "Saúde", null),
+      setor(6, "conectividade", "Conectividade e infraestrutura", 0),
+      setor(7, "voos", "Tráfego aéreo", 0, {
         radar: {
           hora: "13:16", centro: CENTRO, raio_km: 50, aeroporto: { nome: "SBFZ", lat: -3.7763, lon: -38.5326 },
           ac: [
@@ -35,10 +33,11 @@ export function estadoTeste(): Estado {
           ],
         },
       }),
-      setor(7, "economia", "Câmbio", 0, { detalhes: [] }),
-      setor(8, "saude", "Surtos (OMS)", 0),
-      setor(9, "desastres", "Desastres globais (GDACS)", 0),
-      setor(10, "noticias", "Notícias", 2),
+      setor(8, "economia", "Economia", 0, { detalhes: [] }),
+      setor(9, "noticias", "Notícias", 2, {
+        resumo: "<script>alert(1)</script>",
+        detalhes: [{ t: "manchete oficial", u: "https://g1/1" }, { t: "link ruim", u: "javascript:alert(1)" }],
+      }),
     ],
   };
 }

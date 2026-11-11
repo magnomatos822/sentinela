@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Aeronaves, Conectividade, Estado, Ponto } from "./tipos";
+import type { Aeronaves, Avisos, Conectividade, Estado, MarCosta, Ponto, RiscosCard, SaudeCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -84,6 +84,61 @@ export function useAeronaves(centro: Ponto | null, raioKm: number, intervalo = I
 export const INTERVALO_CONECTIVIDADE_MS = 60_000;
 
 /** Medida atual, visao regional, IP e historico de 24 h, a cada 60 s. */
-export function useConectividade(intervalo = INTERVALO_CONECTIVIDADE_MS) {
-  return usePeriodico("conectividade", (s) => getJson<Conectividade>("/api/conectividade", s), intervalo);
+export function useConectividade(horas = 24, intervalo = INTERVALO_CONECTIVIDADE_MS) {
+  const url = horas === 24 ? "/api/conectividade" : `/api/conectividade?horas=${horas}`;
+  return usePeriodico(url, (s) => getJson<Conectividade>(url, s), intervalo);
+}
+
+export const INTERVALO_AVISOS_MS = 300_000;
+
+export function urlAvisos(p: Ponto | null): string {
+  return p ? `/api/avisos?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}` : "/api/avisos";
+}
+
+/** Avisos meteorologicos para a posicao do usuario (null = reserva do .env). Com CAPs ainda baixando, volta em 20 s. */
+export function useAvisos(p: Ponto | null) {
+  const url = urlAvisos(p);
+  const [pendentes, setPendentes] = useState(false);
+  const r = usePeriodico(url, (s) => getJson<Avisos>(url, s), pendentes ? 20_000 : INTERVALO_AVISOS_MS);
+  useEffect(() => setPendentes((r.dados?.pendentes ?? 0) > 0), [r.dados]);
+  return r;
+}
+
+export const INTERVALO_AMBIENTE_MS = 600_000;
+
+/** Monta a URL com o ponto (null = reserva do .env) e a janela (24 h e o padrao do backend: nao vai na URL). */
+function urlPorPonto(base: string, p: Ponto | null, janela: "24h" | "7d" = "24h"): string {
+  const q = new URLSearchParams();
+  if (p) {
+    q.set("lat", p.lat.toFixed(4));
+    q.set("lon", p.lon.toFixed(4));
+  }
+  if (janela !== "24h") q.set("janela", janela);
+  const qs = q.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
+export const urlSaude = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorPonto("/api/saude-local", p, janela);
+export const urlRiscos = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorPonto("/api/riscos", p, janela);
+
+/** Saude (ar, polen, surtos da OMS) para a posicao do usuario (null = reserva do .env), a cada 10 min. */
+export function useSaude(p: Ponto | null, janela: "24h" | "7d" = "24h") {
+  const url = urlSaude(p, janela);
+  return usePeriodico(url, (s) => getJson<SaudeCard>(url, s), INTERVALO_AMBIENTE_MS);
+}
+
+/** Riscos naturais (sismos, incendios, rios, GDACS) para a posicao do usuario, a cada 10 min. */
+export function useRiscos(p: Ponto | null, janela: "24h" | "7d" = "24h") {
+  const url = urlRiscos(p, janela);
+  return usePeriodico(url, (s) => getJson<RiscosCard>(url, s), INTERVALO_AMBIENTE_MS);
+}
+
+export const INTERVALO_MAR_MS = 1_800_000;
+
+export const urlMar = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorPonto("/api/mar", p, janela);
+
+/** Mar e costa para a posicao do usuario (null = reserva do .env), a cada 30 min. */
+export function useMar(p: Ponto | null, janela: "24h" | "7d" = "24h") {
+  const url = urlMar(p, janela);
+  return usePeriodico(url, (s) => getJson<MarCosta>(url, s), INTERVALO_MAR_MS);
 }

@@ -13,10 +13,10 @@ afterEach(() => {
 const ok = { estado: estadoTeste(), erro: null, ultimaResposta: new Date("2026-11-10T16:16:00Z") };
 
 describe("Painel", () => {
-  it("abre na visao geral com os 10 setores e a barra lateral", () => {
+  it("abre na visao geral com os 9 setores e a barra lateral", () => {
     const { container } = render(<Painel leitura={ok} />);
-    expect(container.querySelectorAll(".mini")).toHaveLength(10);
-    expect(container.querySelectorAll(".lateral .item")).toHaveLength(11);
+    expect(container.querySelectorAll(".mini")).toHaveLength(9);
+    expect(container.querySelectorAll(".lateral .item")).toHaveLength(10);
     expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-00");
     expect(container.querySelector(".geral")?.className).toContain("n1");
     expect(screen.getByText("REDE ONLINE")).toBeTruthy();
@@ -25,10 +25,10 @@ describe("Painel", () => {
 
   it("abre a aba da ancora e mostra o mapa com a foto da coleta enquanto o ao vivo nao chega", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); // ao vivo pendente
-    window.location.hash = "#sec-06";
+    window.location.hash = "#sec-07";
     const { container } = render(<Painel leitura={ok} />);
     expect(container.querySelector(".mini")).toBeNull();
-    expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-06");
+    expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-07");
     expect(container.querySelector(".mapa")?.getAttribute("aria-label")).toBe("Mapa: 4 aeronave(s) a até 50 km");
     expect(container.querySelectorAll(".alvos li")).toHaveLength(4);
     expect(container.querySelector(".alvos .sub")?.textContent).toBe("4 no raio de 50 km · foto da coleta das 13:16");
@@ -36,19 +36,19 @@ describe("Painel", () => {
   });
 
   it("texto da API e renderizado como texto e link perigoso vira texto", () => {
-    window.location.hash = "#sec-02";
+    window.location.hash = "#sec-09"; // noticias: lista de texto padrao
     const { container } = render(<Painel leitura={ok} />);
     expect(container.querySelector("script")).toBeNull();
     expect(screen.getByText("<script>alert(1)</script>")).toBeTruthy();
     const links = [...container.querySelectorAll(".card a")].map((a) => a.getAttribute("href"));
-    expect(links).toEqual(["https://inmet/1"]);
+    expect(links).toEqual(["https://g1/1"]);
     expect(screen.getByText("link ruim").tagName).toBe("LI");
   });
 
   it("falha da API mostra aviso e mantem o ultimo estado", () => {
     const { container } = render(<Painel leitura={{ ...ok, erro: "HTTP 502" }} />);
     expect(screen.getByRole("alert").textContent).toMatch(/Dados desatualizados · última resposta 10\/11\/2026 13:16 · HTTP 502/);
-    expect(container.querySelectorAll(".mini")).toHaveLength(10);
+    expect(container.querySelectorAll(".mini")).toHaveLength(9);
   });
 
   it("barra lateral mostra o pais da localizacao e o botao explica quando nao da para localizar", async () => {
@@ -64,6 +64,26 @@ describe("Painel", () => {
     fireEvent.click(screen.getByText("◎ Usar minha localização")); // jsdom nao tem geolocalizacao
     expect(screen.getByText("localização do navegador só funciona em https ou localhost")).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+
+  it("seletor de janela: troca, fica guardado e as consultas pedem 7 dias", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { urls.push(url); return new Response("", { status: 404 }); }));
+    const { container } = render(<Painel leitura={ok} />);
+    await act(async () => {});
+    const botoes = [...container.querySelectorAll(".seletor-janela button")];
+    expect(botoes.map((b) => b.textContent)).toEqual(["Agora", "24 h", "7 dias"]);
+    expect(container.querySelector('.seletor-janela [aria-checked="true"]')?.textContent).toBe("24 h");
+    expect(urls).toContain("/api/saude-local");
+    expect(urls).toContain("/api/riscos");
+    fireEvent.click(botoes[2]);
+    await act(async () => {});
+    expect(localStorage.getItem("sentinela.janela")).toBe("7d");
+    expect(urls).toContain("/api/saude-local?janela=7d");
+    expect(urls).toContain("/api/riscos?janela=7d");
+    expect(urls).toContain("/api/mar?janela=7d");
+    vi.unstubAllGlobals();
+    localStorage.clear();
   });
 
   it("sem estado ainda mostra a tela de espera", () => {

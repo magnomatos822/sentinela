@@ -1,21 +1,35 @@
-import { useEstado, type Leitura } from "./api";
+import { useAvisos, useEstado, useMar, useRiscos, useSaude, type Leitura } from "./api";
+import { ajustarEstado, deAvisos, deMar, deRiscos, deSaude } from "./nivelLocal";
 import { FaixaAmeaca } from "./componentes/FaixaAmeaca";
 import { Lateral, horaLocal } from "./componentes/Lateral";
 import { Setor } from "./componentes/Setor";
-import { ProvedorLocalizacao } from "./localizacao";
+import { ProvedorJanela, SeletorJanela, janelaApi, useJanela } from "./janela";
+import { ProvedorLocalizacao, useLocal } from "./localizacao";
 import { VisaoGeral, idAba } from "./componentes/VisaoGeral";
 import { useHashAba } from "./useHashAba";
 
 export function Painel({ leitura }: { leitura: Leitura }) {
   return (
     <ProvedorLocalizacao>
-      <PainelConteudo leitura={leitura} />
+      <ProvedorJanela>
+        <PainelConteudo leitura={leitura} />
+      </ProvedorJanela>
     </ProvedorLocalizacao>
   );
 }
 
 function PainelConteudo({ leitura }: { leitura: Leitura }) {
-  const { estado, erro, ultimaResposta } = leitura;
+  const { erro, ultimaResposta } = leitura;
+  const loc = useLocal();
+  // cards calculados para a posicao do usuario (o backend coleta num ponto fixo)
+  const avisos = useAvisos(loc.ponto);
+  const { janela } = useJanela();
+  const saude = useSaude(loc.ponto, janelaApi(janela));
+  const riscos = useRiscos(loc.ponto, janelaApi(janela));
+  const mar = useMar(loc.ponto, janelaApi(janela));
+  const estado = leitura.estado && ajustarEstado(leitura.estado, {
+    avisos: deAvisos(avisos.dados), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados),
+  });
   const ids = estado ? ["sec-00", ...estado.setores.map((s) => idAba(s.codigo))] : undefined;
   const aba = useHashAba(ids);
 
@@ -38,8 +52,9 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
             {`Dados desatualizados · última resposta ${ultimaResposta ? horaLocal(ultimaResposta.toISOString()) : "?"} · ${erro}`}
           </div>
         )}
+        <SeletorJanela />
         <FaixaAmeaca nivel={estado.geral} />
-        {setor ? <Setor setor={setor} /> : <VisaoGeral setores={estado.setores} />}
+        {setor ? <Setor setor={setor} avisos={avisos} saude={saude} riscos={riscos} mar={mar} /> : <VisaoGeral setores={estado.setores} />}
         <footer>
           Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não
           previsões. Amarelo significa "olhe com atenção e confirme em fonte oficial"; vermelho significa "condição

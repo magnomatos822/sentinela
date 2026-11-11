@@ -1,0 +1,68 @@
+// Cards calculados para a posicao do usuario substituem o que o backend coletou no ponto fixo (AGENTS.md,
+// regras 5 e 8): o nivel e o resumo do card mudam, e o nivel geral do painel e recalculado.
+import { resumoAvisos } from "./avisos";
+import type { Avisos, Estado, MarCosta, Nivel, RiscosCard, SaudeCard } from "./tipos";
+import { ROTULO } from "./tipos";
+
+export interface Substituto {
+  nivel: Nivel;
+  resumo: string;
+  oculto?: boolean; // o card nao se aplica a este usuario (ex.: mar longe da costa): sai da barra e da visao geral
+}
+
+export function deAvisos(av: Avisos | null): Substituto | null {
+  return av && { nivel: av.cobertura ? av.nivel : null, resumo: resumoAvisos(av) };
+}
+
+export function resumoSaude(a: SaudeCard): string {
+  const partes: string[] = [];
+  if (a.ar?.aqi != null && a.ar.categoria) partes.push(`Ar ${a.ar.categoria.toLowerCase()} (AQI ${a.ar.aqi})`);
+  if (a.surtos) {
+    const meus = a.surtos.lista.filter((s) => s.seu_pais && s.recente).length;
+    partes.push(meus ? `${meus} surto(s) recente(s) no seu país` : "nenhum surto recente no seu país");
+  }
+  return partes.join(" · ") || "Sem dados de saúde para este ponto";
+}
+
+export function resumoRiscos(r: RiscosCard): string {
+  const partes: string[] = [];
+  if (r.sismos) partes.push(`${r.sismos.filter((s) => s.horas <= 24).length} sismo(s) em 24 h`);
+  if (r.fogo?.ativo) partes.push(`${r.fogo.focos} foco(s) a até 25 km`);
+  if (r.desastres) {
+    const sev = r.desastres.perto.filter((e) => e.grau >= 1).length;
+    partes.push(sev ? `${sev} alerta(s) GDACS perto de você` : "nenhum alerta GDACS perto de você");
+  }
+  return partes.join(" · ") || "Sem dados de riscos naturais para este ponto";
+}
+
+export const deSaude = (a: SaudeCard | null): Substituto | null => a && { nivel: a.nivel, resumo: resumoSaude(a) };
+export const deRiscos = (r: RiscosCard | null): Substituto | null => r && { nivel: r.nivel, resumo: resumoRiscos(r) };
+
+const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+export function resumoMar(m: MarCosta): string {
+  if (!m.litoral) return "Longe do mar: não se aplica";
+  const partes: string[] = [];
+  if (m.agora?.onda != null) partes.push(`ondas ${m.agora.onda.toFixed(1)} m`);
+  const prox = m.proximas_mares[0];
+  if (prox) partes.push(`${prox.tipo === "alta" ? "preamar" : "baixa-mar"} ${hora(prox.t)} (${prox.altura >= 0 ? "+" : ""}${prox.altura.toFixed(1)} m)`);
+  if (m.agora?.agua != null) partes.push(`água ${m.agora.agua.toFixed(0)} °C`);
+  if (m.sizigia?.ativa) partes.push("maré de sizígia");
+  return partes.join(" · ");
+}
+
+export function deMar(m: MarCosta | null): Substituto | null {
+  return m && { nivel: m.litoral ? m.nivel : null, resumo: resumoMar(m), oculto: !m.litoral };
+}
+
+export function ajustarEstado(estado: Estado, subs: Record<string, Substituto | null>): Estado {
+  if (!Object.values(subs).some(Boolean)) return estado;
+  const setores = estado.setores
+    .filter((s) => !subs[s.chave]?.oculto)
+    .map((s) => {
+      const novo = subs[s.chave];
+      return novo ? { ...s, nivel: novo.nivel, rotulo: ROTULO[String(novo.nivel)], resumo: novo.resumo } : s;
+    });
+  const niveis = setores.map((s) => s.nivel).filter((n): n is 0 | 1 | 2 => n !== null);
+  return { ...estado, setores, geral: niveis.length ? (Math.max(...niveis) as Nivel) : null };
+}

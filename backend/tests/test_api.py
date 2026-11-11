@@ -42,14 +42,14 @@ def test_estado_formato_do_contrato():
     j = r.json()
     Estado.model_validate(j)
     assert j["geral"] == 1 and j["rede"] == 2
-    assert [s["codigo"] for s in j["setores"]] == [f"SEC-{i:02d}" for i in range(1, 11)]
+    assert [s["codigo"] for s in j["setores"]] == [f"SEC-{i:02d}" for i in range(1, 10)]
     eco = next(s for s in j["setores"] if s["chave"] == "economia")
     assert eco["nivel"] is None and eco["rotulo"] == "SEM DADOS" and eco["radar"] is None
     voos = next(s for s in j["setores"] if s["chave"] == "voos")
     assert voos["radar"]["raio_km"] == 50 and voos["radar"]["aeroporto"]["nome"] == "SBFZ"
     assert voos["radar"]["ac"][1]["alt"] == "ground" and voos["radar"]["ac"][0]["alt"] == 12850
-    ins = next(s for s in j["setores"] if s["chave"] == "inmet")
-    assert ins["resumo"] == "resumo inmet <b>cru</b>"  # texto cru: o React escapa
+    ins = next(s for s in j["setores"] if s["chave"] == "avisos")
+    assert ins["resumo"] == "resumo avisos <b>cru</b>"  # texto cru: o React escapa
     assert ins["detalhes"] == [{"t": "linha", "u": None}, {"t": "link", "u": "https://x/1"}]
 
 

@@ -4,22 +4,27 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import conectividade
-from .config import (AMARELO, CASA_LAT, CASA_LON, FEEDS, LAT, LIMIAR, LON, RADAR_KM,
-                     RAIO_NM, TERMOS_CRISE, TERMOS_LOCAIS, VERDE, VERMELHO)
-from .util import R, agora, dist_km, get_json, http_get, ler_data, ler_feed, link_seguro, nivel_por, norm
+from . import avisos, conectividade, mar, riscos, saude
+from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, FEEDS, LAT, LIMIAR, LON, RADAR_KM,
+                     RAIO_NM, TERMOS_CRISE, TERMOS_LOCAIS, VERDE)
+from .util import R, agora, dist_km, get_json, http_get, ler_feed, link_seguro, nivel_por, norm
 
 
 def col_conectividade():
     """Sua rede (3 tentativas por destino + DNS), visao regional da IODA, Cinturao Digital e IP publico."""
     sonda = conectividade.sonda
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(5) as ex:
         f_med = ex.submit(sonda.medir_e_gravar)
         f_reg = ex.submit(conectividade.regional)
         f_cint = ex.submit(conectividade.cinturao, sonda.cinturao)
         f_ip = ex.submit(conectividade.ip_publico)
+        f_esp = ex.submit(conectividade.espaco)
         m, reg, cint, ip = f_med.result(), f_reg.result(), f_cint.result(), f_ip.result()
-    sonda.atualizar_externo(reg, ip, cint)
+        try:
+            esp = f_esp.result()
+        except Exception:
+            esp = None  # NOAA fora: o resto da conectividade segue
+    sonda.atualizar_externo(reg, ip, cint, esp)
     det = [{"t": f"{d['nome']}: {d['ms']:.0f} ms (perda {d['perda']}%)" if d["ms"] is not None
             else f"{d['nome']}: FALHOU ({d['erro']})"} for d in m["destinos"]]
     dns = m["dns"]
@@ -33,6 +38,10 @@ def col_conectividade():
             sin = ", ".join(f"{s['nome']} {s['pct']}%" for s in r["sinais"] if s["pct"] is not None)
             det.append({"t": f"{r['nome']}: {ESTADO_REGIONAL[r['estado']]}" + (f" ({sin} do normal)" if sin else "")})
     det += detalhes_cinturao(cint, m)
+    if esp:
+        det.append({"t": f"Clima espacial (NOAA): R{esp['r']} rádio HF · S{esp['s']} radiação · G{esp['g']} geomagnética"
+                         + (f" · Kp {esp['kp']:.1f}" if esp["kp"] is not None else "")
+                         + (f" · {esp['impacto']}" if esp["impacto"] else "")})
     if ip:
         det.append({"t": f"IP público {ip['ip']} · {ip['provedor']}"})
     ok = sum(1 for d in m["destinos"] if d["ms"] is not None)
@@ -44,7 +53,9 @@ def col_conectividade():
         resumo += f" · Ceará {ESTADO_REGIONAL[ceara['estado']]}"
     if conectividade.problemas_cinturao(cint, m):
         resumo += " · Cinturão Digital com problema"
-    return R(conectividade.nivel_conectividade(m, reg, cint), resumo, det,
+    if esp and esp["nivel"]:
+        resumo += f" · clima espacial R{esp['r']} S{esp['s']} G{esp['g']}"
+    return R(conectividade.nivel_conectividade(m, reg, cint, esp), resumo, det,
              {"ok": ok, "perda": perda, "dns_ok": dns["ok"],
               "regional": {r["nome"]: r["estado"] for r in reg},
               "cinturao": {"estado": cint["estado"], "visibilidade": cint["visibilidade"]}})
@@ -72,29 +83,6 @@ def detalhes_cinturao(c, m):
 ESTADO_REGIONAL = {"normal": "normal", "instavel": "instável", "queda": "QUEDA DETECTADA"}
 
 
-def col_espaco():
-    d = get_json("https://services.swpc.noaa.gov/products/noaa-scales.json")["0"]
-    esc = {}
-    for k in "RSG":
-        try:
-            esc[k] = int((d.get(k) or {}).get("Scale") or 0)
-        except (TypeError, ValueError):
-            esc[k] = 0
-    det = [{"t": f"R{esc['R']} apagão de rádio HF · S{esc['S']} radiação · G{esc['G']} tempestade geomagnética"}]
-    try:
-        kp = get_json("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json")[-1]
-        v = float(kp[1]) if isinstance(kp, list) else float(kp.get("Kp", kp.get("kp_index")))
-        det.append({"t": f"Índice Kp planetário: {v:.1f}"})
-        esc["Kp"] = v
-    except Exception:
-        pass
-    pior = max(esc["R"], esc["S"], esc["G"])
-    nivel = nivel_por(pior, LIMIAR["escala_noaa"])
-    if nivel:
-        det.append({"t": "Efeito provável aqui: GPS/GNSS e rádio HF degradados. Não é risco direto à saúde."})
-    return R(nivel, f"Escalas NOAA agora: R{esc['R']} S{esc['S']} G{esc['G']}", det, esc)
-
-
 def col_clima():
     u = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
          "&current=temperature_2m,apparent_temperature,precipitation,wind_gusts_10m,relative_humidity_2m"
@@ -115,39 +103,68 @@ def col_clima():
              {"chuva": chuva, "rajada": rajada, "sensacao": sens})
 
 
-def col_ar():
-    u = ("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%s&longitude=%s"
-         "&current=pm2_5,pm10,us_aqi&timezone=America%%2FFortaleza" % (LAT, LON))
-    c = get_json(u)["current"]
-    pm = c.get("pm2_5") or 0
-    nivel = nivel_por(pm, LIMIAR["pm25"])
-    det = [{"t": f"PM2.5 {pm} µg/m³ · PM10 {c.get('pm10')} µg/m³ · AQI (EUA) {c.get('us_aqi')}"}]
-    if nivel:
-        det.append({"t": "Reduza esforço ao ar livre; PFF2 se precisar sair."})
-    return R(nivel, f"PM2.5 {pm} µg/m³", det, {"pm25": pm})
+def col_riscos():
+    """Riscos naturais no ponto padrao: sismos, incendios, rios/cheias e desastres GDACS por proximidade."""
+    r = riscos.para_ponto(CASA_LAT, CASA_LON)
+    if r["tudo_falhou"]:
+        raise RuntimeError("todas as fontes de riscos naturais indisponíveis")
+    det = [{"t": t[0].upper() + t[1:]} for t in r["motivos"]]
+    det += [{"t": f"{e['tipo']} ({e['alerta']}) · " + ("você está na área" if e["na_area"] else f"a {e['km']} km"), "u": e["link"]}
+            for e in (r["desastres"] or {}).get("perto", [])[:4]]
+    det += [{"t": f"{nome}: {erro}"} for nome, erro in r["erros"].items()]
+    return R(r["nivel"], riscos.resumo(r), det, {"motivos": len(r["motivos"])})
 
 
-def col_inmet():
-    erro = None
-    for u in ("https://apiprevmet3.inmet.gov.br/avisos/rss",
-              "https://alert-as.inmet.gov.br/cap_12/rss/alert-as.rss"):
-        try:
-            itens = ler_feed(http_get(u))
-            break
-        except Exception as e:
-            erro = e
-    else:
-        raise erro
-    meus, nivel = [], VERDE
-    for it in itens:
-        alvo = norm(it["titulo"] + " " + it["texto"] + " " + " ".join(it["extra"].values()))
-        if not any(t in alvo for t in ("fortaleza", "cearense", "ceara")):
-            continue
-        n = VERMELHO if "grande perigo" in alvo else AMARELO
-        nivel = max(nivel, n)
-        meus.append({"t": it["titulo"], "u": link_seguro(it["link"])})
-    resumo = f"{len(meus)} aviso(s) ativo(s) para o Ceará" if meus else "Nenhum aviso do INMET para o Ceará"
-    return R(nivel, resumo, meus[:8], {"n": len(meus), "total_brasil": len(itens)})
+def col_saude():
+    """Saude no ponto padrao: qualidade do ar, polen e surtos da OMS (os do pais em destaque)."""
+    r = saude.para_ponto(CASA_LAT, CASA_LON)
+    if r["tudo_falhou"]:
+        raise RuntimeError("todas as fontes de saúde indisponíveis")
+    det = [{"t": t[0].upper() + t[1:]} for t in r["motivos"]]
+    a = r["ar"]
+    if a and a.get("poluentes"):
+        det.append({"t": " · ".join(f"{p['nome']} {p['valor']}" for p in a["poluentes"]) + " µg/m³"})
+    det += [{"t": x["titulo"], "u": x["link"]} for x in (r["surtos"] or {}).get("lista", [])[:5]]
+    det += [{"t": f"{nome}: {erro}"} for nome, erro in r["erros"].items()]
+    return R(r["nivel"], saude.resumo(r), det, {"aqi": a.get("aqi") if a else None})
+
+
+def col_mar():
+    """Mar e costa no ponto padrao (CASA_LAT/LON); o card no navegador usa /api/mar com o ponto do usuario e
+    some quando ele nao esta no litoral (app/mar.py)."""
+    m = mar.para_ponto(CASA_LAT, CASA_LON)
+    if not m["litoral"]:
+        return R(None, mar.resumo(m))
+    det = [{"t": t[0].upper() + t[1:]} for t in m["motivos"]]
+    det += [{"t": f"{'Preamar' if x['tipo'] == 'alta' else 'Baixa-mar'} {x['t'].strftime('%d/%m %H:%M')} ({x['altura']:+.2f} m)"}
+            for x in m["proximas_mares"]]
+    if m["amplitude_hoje"] is not None:
+        det.append({"t": f"Amplitude da maré hoje: {m['amplitude_hoje']:.2f} m · {m['sizigia']['fase']}"})
+    return R(m["nivel"], mar.resumo(m), det, {"amplitude": m["amplitude_hoje"], "sizigia": m["sizigia"]["ativa"]})
+
+
+def col_avisos():
+    """Avisos meteorologicos oficiais para o ponto padrao (CASA_LAT/LON); o card no navegador usa o ponto do
+    usuario via /api/avisos. Provedor pelo pais: INMET, NWS ou WMO (app/avisos.py)."""
+    r = avisos.para_ponto(CASA_LAT, CASA_LON)
+    if r["erro"] and not r["ativos"]:
+        raise RuntimeError(r["erro"])
+    if not r["cobertura"]:
+        return R(None, "Nenhuma fonte de avisos cobre esta localização")
+    meus = [a for a in r["ativos"] if a["atinge"]]
+    det = [{"t": f"{a['evento']} · {a['severidade']}" + (f" · até {a['fim'][:16].replace('T', ' ')}" if a["fim"] else ""),
+            "u": a["link"]} for a in meus]
+    perto = [a for a in r["ativos"] if not a["atinge"]]
+    if perto:
+        det.append({"t": f"{len(perto)} aviso(s) a até {AVISOS_RAIO_CONTEXTO_KM} km, sem atingir este ponto"})
+    if r["proximos"]:
+        det.append({"t": f"{len(r['proximos'])} aviso(s) previsto(s) para começar depois"})
+    if r["longe_no_pais"]:
+        det.append({"t": f"{r['longe_no_pais']} aviso(s) em outras regiões do país"})
+    resumo = (f"{len(meus)} aviso(s) ativo(s) na sua localização" if meus
+              else "Nenhum aviso ativo na sua localização")
+    return R(r["nivel"], f"{resumo} · fonte {r['fonte']}", det[:10],
+             {"atinge": len(meus), "perto": len(perto), "proximos": len(r["proximos"]), "fonte": r["fonte"]})
 
 
 def col_voos(con):
@@ -216,41 +233,6 @@ def col_economia():
              {"bid": bid, "pct": pct})
 
 
-def col_desastres():
-    itens = ler_feed(http_get("https://www.gdacs.org/xml/rss.xml"))
-    nivel, det = VERDE, []
-    for it in itens:
-        cor = (it["extra"].get("alertlevel") or "").lower()
-        if cor not in ("orange", "red"):
-            continue
-        pais = it["extra"].get("country", "")
-        if "brazil" in norm(pais):
-            nivel = max(nivel, VERMELHO if cor == "red" else AMARELO)
-        det.append({"t": f"[{'VERMELHO' if cor == 'red' else 'LARANJA'}] {it['titulo']}",
-                    "u": link_seguro(it["link"])})
-    resumo = (f"{len(det)} desastre(s) de nível laranja/vermelho no mundo" if det
-              else "Nenhum desastre laranja/vermelho no GDACS")
-    return R(nivel, resumo, det[:8], {"n": len(det)})
-
-
-def col_saude():
-    u = ("https://www.who.int/api/news/diseaseoutbreaknews"
-         "?$orderby=PublicationDateAndTime%20desc&$top=6")
-    itens = get_json(u).get("value", [])
-    nivel, det = VERDE, []
-    for it in itens:
-        tit = it.get("Title") or it.get("OverrideTitle") or ""
-        dt = ler_data(it.get("PublicationDateAndTime") or it.get("PublicationDate") or "")
-        recente = dt and (datetime.now(timezone.utc) - dt) < timedelta(days=30)
-        if recente and any(t in norm(tit) for t in ("brazil", "brasil")):
-            nivel = AMARELO
-        caminho = it.get("ItemDefaultUrl") or ""
-        det.append({"t": f"{dt.date().isoformat() if dt else '?'} · {tit}",
-                    "u": link_seguro("https://www.who.int/emergencies/disease-outbreak-news/item" + caminho)
-                    if caminho else ""})
-    return R(nivel, f"OMS: {len(det)} boletins de surto mais recentes", det, {"n": len(det)})
-
-
 def col_noticias():
     def um(feed):
         nome, url, e_local = feed
@@ -293,15 +275,14 @@ def col_noticias():
              det, {"n": len(achados), "locais": locais})
 
 
-VETORES = [  # (chave, titulo, funcao, precisa_do_banco)
-    ("conectividade", "Conectividade (medida daqui)", col_conectividade, False),
-    ("inmet", "Avisos meteorológicos INMET", col_inmet, False),
-    ("clima", "Tempo em Fortaleza", col_clima, False),
-    ("ar", "Qualidade do ar", col_ar, False),
-    ("espaco", "Clima espacial (NOAA SWPC)", col_espaco, False),
-    ("voos", "Tráfego aéreo regional", col_voos, True),
-    ("economia", "Câmbio", col_economia, False),
-    ("saude", "Surtos (OMS)", col_saude, False),
-    ("desastres", "Desastres globais (GDACS)", col_desastres, False),
+VETORES = [  # (chave, titulo, funcao, precisa_do_banco) — por contexto (o mar some fora do litoral)
+    ("avisos", "Alertas oficiais", col_avisos, False),
+    ("clima", "Tempo", col_clima, False),
+    ("mar", "Mar e costa", col_mar, False),
+    ("riscos", "Riscos naturais", col_riscos, False),
+    ("saude", "Saúde", col_saude, False),
+    ("conectividade", "Conectividade e infraestrutura", col_conectividade, False),
+    ("voos", "Tráfego aéreo", col_voos, True),
+    ("economia", "Economia", col_economia, False),
     ("noticias", "Notícias", col_noticias, False),
 ]
