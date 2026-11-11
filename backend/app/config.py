@@ -127,7 +127,10 @@ AMB_SISMO_AMARELO = (4.5, 100, 24)    # magnitude, km, horas
 AMB_SISMO_VERMELHO = (6.0, 300, 24)
 FIRMS_MAP_KEY = os.environ.get("FIRMS_MAP_KEY") or ""  # focos de incendio (NASA FIRMS); vazio = bloco inativo
 AMB_FOGO_RAIO_KM = 25
-AMB_FOGO_AMARELO = 3                  # focos a ate AMB_FOGO_RAIO_KM nas ultimas 24 h
+# Nivel conta incendios (focos agrupados), nao pixels: 3 pixels vizinhos de 375 m sao o mesmo fogo.
+AMB_FOGO_AGRUPAR_KM = 1.5             # focos a ate isso um do outro (24 h) viram um incendio
+AMB_FOGO_PERTO_KM = 10                # um incendio a ate isso -> amarelo
+AMB_FOGO_INCENDIOS = 5                # ou tantos incendios a ate AMB_FOGO_RAIO_KM -> amarelo
 
 # Tempo no ponto do usuario (app/tempo.py): previsao Open-Meteo, nivel nas proximas 48 h
 TEMPO_CACHE_S = 600
@@ -142,4 +145,5 @@ MAR_RESSACA_M = (2.5, 4.0)            # ondas nas proximas 24 h: amarelo / verme
 MAR_AVANCO_ONDA_M = (2.0, 3.0)        # avanco do mar: na mesma hora, ondas >= isso...
 MAR_AVANCO_MARE_FRACAO = 0.85         # ...com nivel >= 85% da maior preamar prevista (relativo ao local)...
 MAR_SIZIGIA_DIAS = 2                  # ...em sizigia (ate 2 dias da lua nova ou cheia)
+RISCOS_MUNDO_LENTOS = ("DR",)         # eventos lentos (seca): no "mundo" so se forem no pais do usuario
 RISCOS_GDACS_KM = 500                 # desastre GDACS conta como "perto" se voce esta na area dele ou a ate isso do ponto

@@ -199,9 +199,11 @@ export interface BlocosAmbiente {
   } | null;
   rios: { serie: { dia: string; vazao: number; mediana: number | null }[]; hoje: string | null; pico_m3s: number; pico_dia: string;
     fator: number | null; relevante: boolean } | null;
-  sismos: { mag: number; lugar: string; km: number; quando: string; horas: number; link: string | null }[] | null;
+  sismos: { mag: number; lugar: string; km: number; lat?: number | null; lon?: number | null; quando: string; horas: number;
+    link: string | null }[] | null;
   fogo: { ativo: boolean; focos: number; mais_perto_km: number | null;
     lista: { km: number; data: string; hora: string; confianca: string }[];
+    incendios: Incendio[]; // focos agrupados (24 h), do mais perto ao mais longe
     satelites: string[]; ultima_deteccao: string | null; por_dia: { dia: string; focos: number }[] } | null;
   nivel: Nivel;
   motivos: string[];
@@ -354,17 +356,30 @@ export interface SaudeCard extends CardBlocos {
   surtos: { pais: string | null; lista: { titulo: string; data: string | null; recente: boolean; seu_pais: boolean; link: string | null }[] } | null;
 }
 
+export interface Incendio {
+  km: number; // do foco mais perto
+  lat: number;
+  lon: number;
+  focos: number;
+  frp: number | null; // potencia radiativa somada (MW)
+  confianca: "baixa" | "nominal" | "alta";
+}
+
 export interface Desastre {
   titulo: string;
+  codigo?: string; // EQ, TC, FL, VO, DR, WF, TS
   tipo: string;
   alerta: string; // VERMELHO / LARANJA / VERDE (GDACS)
   grau: number;
   km: number;
   na_area: boolean; // voce esta dentro da area afetada
   seu_pais: boolean;
-  pais: string;
+  pais: string; // ate 3 paises + "+N"
   link: string | null;
   data: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  caixa?: [number, number, number, number] | null; // [lon_min, lon_max, lat_min, lat_max]
 }
 
 // GET /api/riscos

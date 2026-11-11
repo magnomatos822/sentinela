@@ -332,6 +332,8 @@ class Sismo(BaseModel):
     mag: float
     lugar: str
     km: int
+    lat: Optional[float] = None
+    lon: Optional[float] = None
     quando: datetime
     horas: float
     link: Optional[str] = None
@@ -344,6 +346,16 @@ class FocoIncendio(BaseModel):
     confianca: str
 
 
+class Incendio(BaseModel):
+    """Focos agrupados (a ate AMB_FOGO_AGRUPAR_KM um do outro, 24 h)."""
+    km: float                       # do foco mais perto
+    lat: float
+    lon: float
+    focos: int
+    frp: Optional[float] = None     # potencia radiativa somada (MW)
+    confianca: str                  # baixa / nominal / alta (a maior do grupo)
+
+
 class DiaFogo(BaseModel):
     dia: str
     focos: int
@@ -354,6 +366,7 @@ class Fogo(BaseModel):
     focos: int
     mais_perto_km: Optional[float] = None
     lista: list[FocoIncendio]
+    incendios: list[Incendio] = []            # focos agrupados, do mais perto ao mais longe (24 h)
     satelites: list[str] = []                 # quais responderam (zero focos com nenhum satelite = sem dado)
     ultima_deteccao: Optional[datetime] = None  # deteccao mais recente na area consultada (UTC)
     por_dia: list[DiaFogo] = []               # focos no raio por dia (UTC), ultimos 7 dias
@@ -374,15 +387,19 @@ class Surtos(BaseModel):
 
 class Desastre(BaseModel):
     titulo: str
+    codigo: str = ""               # tipo do GDACS: EQ, TC, FL, VO, DR, WF, TS
     tipo: str
     alerta: str                    # VERMELHO / LARANJA / VERDE (GDACS)
     grau: int                      # 0 verde, 1 laranja, 2 vermelho
     km: int                        # distancia ate o ponto do evento
     na_area: bool                  # o usuario esta dentro da area afetada (retangulo do GDACS)
     seu_pais: bool
-    pais: str
+    pais: str                      # ate 3 paises + "+N"
     link: Optional[str] = None
     data: Optional[datetime] = None
+    lat: Optional[float] = None    # ponto do evento
+    lon: Optional[float] = None
+    caixa: Optional[list[float]] = None  # area afetada [lon_min, lon_max, lat_min, lat_max]
 
 
 class Desastres(BaseModel):

@@ -27,7 +27,10 @@ export function resumoSaude(a: SaudeCard): string {
 export function resumoRiscos(r: RiscosCard): string {
   const partes: string[] = [];
   if (r.sismos) partes.push(`${r.sismos.filter((s) => s.horas <= 24).length} sismo(s) em 24 h`);
-  if (r.fogo?.ativo) partes.push(`${r.fogo.focos} foco(s) a até 25 km`);
+  if (r.fogo?.ativo) {
+    const n = r.fogo.incendios?.length ?? 0;
+    partes.push(n ? `${n} incêndio(s) a até 25 km` : "nenhum incêndio a até 25 km");
+  }
   if (r.desastres) {
     const sev = r.desastres.perto.filter((e) => e.grau >= 1).length;
     partes.push(sev ? `${sev} alerta(s) GDACS perto de você` : "nenhum alerta GDACS perto de você");

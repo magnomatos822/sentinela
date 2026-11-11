@@ -2,42 +2,82 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { riscosCard } from "../teste/blocos";
+import type { Incendio } from "../tipos";
 import { contarPorDia } from "./BarrasDia";
-import { PainelRiscos } from "./PainelRiscos";
+import { balao, classeFogo, raioSismo } from "./MapaRiscos";
+import { PainelRiscos, semOcorrencia } from "./PainelRiscos";
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
 });
 
+const inc = (km: number, focos = 1, frp: number | null = 3.2): Incendio => ({ km, lat: -3.9, lon: -38.4, focos, frp, confianca: "nominal" });
+const fogoAtivo = (incendios: Incendio[]) => ({
+  ativo: true, focos: incendios.reduce((s, i) => s + i.focos, 0), mais_perto_km: incendios[0]?.km ?? null, lista: [], incendios,
+  satelites: ["VIIRS NOAA-21", "VIIRS NOAA-20"], ultima_deteccao: "2026-11-10T17:20:00+00:00",
+  por_dia: [{ dia: "2026-11-09", focos: 2 }, { dia: "2026-11-10", focos: incendios.length }],
+});
+
 describe("PainelRiscos", () => {
-  it("desastres perto e no mundo, sismos, focos e rios", () => {
+  it("desastres perto e no mundo, mapa, sismos e rios; incêndio inativo vai para a linha de sem ocorrência", () => {
     const { container } = render(<PainelRiscos dados={riscosCard()} erro={null} detalhes={[]} />);
     expect(container.querySelector(".diagnostico")?.className).toContain("n2");
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
-      ["Desastres perto de você (GDACS)", "Sismos", "Focos de incêndio", "Rios e cheias"]);
-    const perto = container.querySelector("li.risco-vermelho")!;
-    expect(perto.textContent).toBe("VERMELHO · Seca · você está na área · Brazil · GDACS");
-    expect(screen.getByText("No mundo: 1 alerta(s) laranja/vermelho")).toBeTruthy();
+      ["Desastres perto de você (GDACS)", "Sismos", "Rios e cheias"]);
+    expect(container.querySelector(".mapa-riscos")?.getAttribute("aria-label")).toBe("Mapa de riscos naturais: 2 ocorrência(s) perto de você");
+    expect(container.querySelector("li.risco-vermelho")?.textContent).toBe("VERMELHO · Seca · você está na área · Brazil · GDACS");
+    expect(screen.getByText(/^No mundo: 1 alerta\(s\) laranja\/vermelho de eventos repentinos/)).toBeTruthy();
     const links = [...container.querySelectorAll(".amb-lista a")].map((a) => a.getAttribute("href"));
     expect(links).not.toContain("javascript:alert(1)");                       // link perigoso vira texto
     expect(screen.getByText("1 nas últimas 24 h · 1 em 7 dias (≥ M2.5, até 300 km)")).toBeTruthy();
-    expect(screen.getByText(/Inativo: defina FIRMS_MAP_KEY/)).toBeTruthy();
     expect(screen.getByText(/Pico previsto 420\.0 m³\/s em 12\/11 · 3\.2× a mediana/)).toBeTruthy();
+    expect(container.querySelector(".amb-vazios")?.textContent).toBe("Sem ocorrência: incêndios (inativo: defina FIRMS_MAP_KEY no .env)");
+    expect(screen.getByText(/anéis: 300 km sismos · 500 km GDACS$/)).toBeTruthy();   // sem FIRMS, sem o anel de 25 km
   });
 
-  it("nada perto, rio fora do modelo, focos ativos e 7 dias", () => {
+  it("incêndios agrupados com potência; nada perto vira uma linha só", () => {
     const base = riscosCard();
     localStorage.setItem("sentinela.janela", "7d");
-    render(<ProvedorJanela><PainelRiscos dados={riscosCard({ rios: null, sismos: [],
-      desastres: { ...base.desastres!, perto: [], mundo: [], mundo_total: 0 },
-      fogo: { ativo: true, focos: 3, mais_perto_km: 4.2, lista: [], satelites: ["VIIRS NOAA-21", "VIIRS NOAA-20"],
-        ultima_deteccao: "2026-11-10T17:20:00+00:00", por_dia: [{ dia: "2026-11-09", focos: 2 }, { dia: "2026-11-10", focos: 3 }] },
-      motivos: [], nivel: 0 })} erro={null} detalhes={[]} /></ProvedorJanela>);
-    expect(screen.getByText("Nenhum evento do GDACS na sua área nem a até 500 km.")).toBeTruthy();
-    expect(screen.getByText("Fora da rede de rios do modelo.")).toBeTruthy();
-    expect(screen.getByText("3 foco(s) a até 25 km nas últimas 24 h · mais perto a 4.2 km")).toBeTruthy();
+    const { container } = render(<ProvedorJanela><PainelRiscos dados={riscosCard({ rios: { ...base.rios!, relevante: false }, sismos: [],
+      desastres: { ...base.desastres!, perto: [], mundo: [], mundo_total: 0 }, fogo: fogoAtivo([inc(8.4, 3, 12.5), inc(22.1)]),
+      motivos: ["incêndio a 8 km (3 foco(s), 24 h)"], nivel: 1 })} erro={null} detalhes={[]} /></ProvedorJanela>);
+    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(["Incêndios"]);
+    expect(screen.getByText("2 incêndio(s) a até 25 km nas últimas 24 h (4 foco(s) de satélite) · mais perto a 8.4 km")).toBeTruthy();
+    const itens = [...container.querySelectorAll(".amb-lista li")].map((l) => [l.className, l.textContent]);
+    expect(itens).toEqual([["recente", "8.4 km · 3 foco(s) · 12.5 MW · confiança nominal"], ["", "22.1 km · 1 foco(s) · 3.2 MW · confiança nominal"]]);
     expect(screen.getByText("Focos por dia (UTC) · 7 dias")).toBeTruthy();
+    expect(container.querySelector(".amb-vazios")?.textContent).toBe(
+      "Sem ocorrência: alertas GDACS a até 500 km · sismos ≥ M2.5 a até 300 km em 30 dias · rios (nenhum rio relevante perto)");
+    expect(container.querySelector(".mapa-riscos-caixa")?.textContent).toContain("25 km incêndios");
+  });
+
+  it("fonte com erro continua em bloco; reserva quando a API falha", () => {
+    const { container } = render(<PainelRiscos dados={riscosCard({ sismos: null, erros: { sismos: "indisponível (TimeoutError)" } })} erro={null} detalhes={[]} />);
+    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toContain("Sismos");
+    expect(screen.getByText("Fonte indisponível (TimeoutError)")).toBeTruthy();
+    cleanup();
+    render(<PainelRiscos dados={null} erro="HTTP 502" detalhes={[{ t: "1 sismo", u: null }]} />);
+    expect(screen.getByText("riscos naturais para sua localização indisponível (HTTP 502) · mostrando a última coleta")).toBeTruthy();
+  });
+
+  it("sem ocorrência: fora da rede de rios e incêndios zerados na semana", () => {
+    const r = riscosCard({ rios: null, fogo: { ...fogoAtivo([]), por_dia: [{ dia: "2026-11-10", focos: 0 }] } });
+    expect(semOcorrencia(r)).toEqual(["incêndios a até 25 km em 7 dias", "rios (fora da rede do modelo)"]);
+  });
+});
+
+describe("mapa de riscos", () => {
+  it("cor do incêndio pela potência e raio do sismo pela magnitude", () => {
+    expect([null, 3, 50, 250].map(classeFogo)).toEqual(["fogo-1", "fogo-1", "fogo-2", "fogo-3"]);
+    expect([2.5, 4.8, 7.1].map(raioSismo)).toEqual([4, 10, 16]);
+  });
+
+  it("balão com texto vindo da API não vira HTML", () => {
+    const b = balao("Sismo M4.8", "<img src=x onerror=alert(1)>", "");
+    expect(b.querySelector("img")).toBeNull();
+    expect(b.textContent).toBe("Sismo M4.8<img src=x onerror=alert(1)>");
+    expect(b.children).toHaveLength(2);                                   // linha vazia nao vira elemento
   });
 });
 

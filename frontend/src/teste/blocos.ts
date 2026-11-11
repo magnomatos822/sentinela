@@ -17,8 +17,8 @@ const blocos = (): BlocosAmbiente => ({
   },
   rios: { serie: [{ dia: "2026-11-10", vazao: 100, mediana: 110 }, { dia: "2026-11-11", vazao: 250, mediana: 120 },
     { dia: "2026-11-12", vazao: 420, mediana: 130 }], hoje: "2026-11-10", pico_m3s: 420, pico_dia: "2026-11-12", fator: 3.2, relevante: true },
-  sismos: [{ mag: 4.8, lugar: "50 km W of X", km: 40, quando: "2026-11-10T09:00:00Z", horas: 6, link: "https://earthquake.usgs.gov/e/1" }],
-  fogo: { ativo: false, focos: 0, mais_perto_km: null, lista: [], satelites: [], ultima_deteccao: null, por_dia: [] },
+  sismos: [{ mag: 4.8, lugar: "50 km W of X", km: 40, lat: -3.7, lon: -38.9, quando: "2026-11-10T09:00:00Z", horas: 6, link: "https://earthquake.usgs.gov/e/1" }],
+  fogo: { ativo: false, focos: 0, mais_perto_km: null, lista: [], incendios: [], satelites: [], ultima_deteccao: null, por_dia: [] },
   nivel: 1, motivos: ["rio com vazão prevista 3.2× a mediana (2026-11-12)"], erros: {}, atualizado: new Date(AGORA).toISOString(),
 });
 
@@ -41,7 +41,7 @@ export const riscosCard = (extra: Partial<RiscosCard> = {}): RiscosCard => ({
   motivos: ["alerta vermelho do GDACS: seca (você está na área do evento)", "rio com vazão prevista 3.2× a mediana (2026-11-12)"],
   desastres: {
     perto: [{ titulo: "Red drought", tipo: "Seca", alerta: "VERMELHO", grau: 2, km: 480, na_area: true, seu_pais: true, pais: "Brazil",
-      link: "https://gdacs/1", data: null }],
+      link: "https://gdacs/1", data: null, codigo: "DR", lat: -8, lon: -40, caixa: [-45, -35, -12, -2] }],
     mundo: [{ titulo: "Orange cyclone", tipo: "Ciclone tropical", alerta: "LARANJA", grau: 1, km: 18000, na_area: false, seu_pais: false,
       pais: "Philippines", link: "javascript:alert(1)", data: null }],
     mundo_total: 1, atualizado: new Date(AGORA).toISOString(),

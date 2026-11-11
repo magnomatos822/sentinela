@@ -114,7 +114,7 @@ def test_sismos_distancia_e_idade(monkeypatch):
 
 
 AGORA_FOGO = datetime(2026, 11, 10, 20, 0, tzinfo=timezone.utc)
-CAB = "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence\n"
+CAB = "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,frp\n"
 
 
 def firms_falso(monkeypatch, por_fonte):
@@ -150,6 +150,7 @@ def test_fogo_junta_noaa21_e_noaa20_sem_repetir(monkeypatch):
     assert f["focos"] == 2 and f["mais_perto_km"] == 8.1                  # o foco repetido conta uma vez
     assert f["satelites"] == ["VIIRS NOAA-21", "VIIRS NOAA-20"]
     assert f["ultima_deteccao"] == "2026-11-10T17:20:00+00:00"
+    assert [(i["km"], i["focos"]) for i in f["incendios"]] == [(8.1, 1), (15.7, 1)]          # dois fogos separados (~8 km)
 
 
 def test_fogo_reserva_modis_quando_viirs_vazio_ou_fora(monkeypatch):
@@ -178,6 +179,23 @@ def test_fogo_ultimas_24h_de_verdade_e_tendencia_de_7_dias(monkeypatch):
     assert {d["dia"]: d["focos"] for d in f["por_dia"]}["2026-11-09"] == 1   # o de 31 h atras entra na tendencia
 
 
+def test_agrupar_focos_vizinhos_viram_um_incendio():
+    f = lambda la, lo, km, c="n", frp=2.0: {"lat": la, "lon": lo, "km": km, "confianca": c, "frp": frp}
+    # 3 pixels vizinhos (~400 m) + um fogo a ~5 km dali + uma ponte: C liga A e B so por ligacao simples
+    focos = [f(-3.90, -38.40, 22.1), f(-3.9036, -38.40, 22.5, "h", 5.5), f(-3.9072, -38.40, 23.0, "l", None),
+             f(-3.95, -38.40, 27.0)]
+    inc = amb.agrupar_focos(focos)
+    assert [(i["km"], i["focos"], i["frp"], i["confianca"]) for i in inc] == [(22.1, 3, 7.5, "alta"), (27.0, 1, 2.0, "nominal")]
+    assert inc[0]["lat"] == -3.904 and inc[0]["lon"] == -38.4
+    ponte = amb.agrupar_focos([f(0, 0, 1), f(0, 0.025, 2), f(0, 0.0125, 3)])   # A e B a 2,8 km; C no meio liga os dois
+    assert len(ponte) == 1 and ponte[0]["focos"] == 3
+    assert amb.agrupar_focos([]) == []
+
+
+def test_confianca_viirs_e_modis():
+    assert [amb._confianca(c) for c in ("l", "n", "h", "H", "85", "40", "10", "", "x")] == [0, 1, 2, 2, 2, 1, 0, 1, 1]
+
+
 def test_fogo_todas_as_fontes_fora_vira_erro_do_bloco(monkeypatch):
     monkeypatch.setattr(config, "FIRMS_MAP_KEY", "CHAVE")
     firms_falso(monkeypatch, {f: TimeoutError() for f in ("VIIRS_NOAA21_NRT", "VIIRS_NOAA20_NRT", "MODIS_NRT")})
@@ -197,7 +215,12 @@ def test_regras_dos_blocos():
     assert amb.motivos_sismos([perto])[0][0] == AMARELO
     assert amb.motivos_sismos([{**perto, "mag": 6.2, "km": 250}])[0][0] == VERMELHO
     assert amb.motivos_sismos([{**perto, "horas": 48}]) == []                         # antigo
-    assert amb.motivos_fogo({"ativo": True, "focos": 3})[0][0] == AMARELO
+    inc = lambda km, n=1: {"km": km, "focos": n}
+    assert amb.motivos_fogo({"ativo": True, "incendios": [inc(22.1, 3)]}) == []            # um fogo na borda: contexto
+    assert amb.motivos_fogo({"ativo": True, "incendios": [inc(8.4, 2), inc(20)]}) == [(AMARELO, "incêndio a 8 km (2 foco(s), 24 h)")]
+    assert amb.motivos_fogo({"ativo": True, "incendios": [inc(12 + k) for k in range(5)]}) == \
+        [(AMARELO, "5 incêndios a até 25 km (24 h)")]
+    assert amb.motivos_fogo({"ativo": False, "incendios": [inc(1)]}) == []
     assert amb.consolidar([(AMARELO, "b"), (VERMELHO, "a")]) == (VERMELHO, ["a", "b"])
 
 

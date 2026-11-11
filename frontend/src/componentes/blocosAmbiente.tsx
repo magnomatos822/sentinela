@@ -148,11 +148,23 @@ export function BlocoSismos({ sismos, agora, janela }: { sismos: SismosBloco; ag
 
 export function BlocoFogo({ fogo, janela }: { fogo: FogoBloco | null; janela: Janela }) {
   if (!fogo || !fogo.ativo) return <div className="amb-na">Inativo: defina FIRMS_MAP_KEY no .env (chave gratuita da NASA FIRMS) para ativar.</div>;
+  const inc = fogo.incendios ?? [];
   return (
     <>
-      {fogo.focos ? (
-        <div className="amb-txt">{`${fogo.focos} foco(s) a até 25 km nas últimas 24 h · mais perto a ${fogo.mais_perto_km?.toFixed(1)} km`}</div>
-      ) : <div className="amb-na">Nenhum foco a até 25 km nas últimas 24 h.</div>}
+      {inc.length ? (
+        <>
+          <div className="amb-txt">{`${inc.length} incêndio(s) a até 25 km nas últimas 24 h (${fogo.focos} foco(s) de satélite) · mais perto a ${inc[0].km.toFixed(1)} km`}</div>
+          <ul className="amb-lista">
+            {inc.slice(0, 5).map((i, k) => (
+              <li key={k} className={i.km <= 10 ? "recente" : undefined}>
+                <b>{`${i.km.toFixed(1)} km`}</b>
+                {` · ${i.focos} foco(s)${i.frp !== null ? ` · ${i.frp.toFixed(1)} MW` : ""} · confiança ${i.confianca}`}
+              </li>
+            ))}
+          </ul>
+          <div className="fraco">Incêndio = focos a até 1,5 km um do outro. Amarelo só com incêndio a até 10 km ou 5 incêndios no raio.</div>
+        </>
+      ) : <div className="amb-na">Nenhum incêndio a até 25 km nas últimas 24 h.</div>}
       {janela === "7d" && fogo.por_dia.length > 0 && (
         <BarrasDia titulo="Focos por dia (UTC) · 7 dias" unidade="foco(s)" dias={fogo.por_dia.map((d) => ({ dia: d.dia, valor: d.focos }))} />
       )}

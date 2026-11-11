@@ -14,7 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import config
-from .config import (AMARELO, AMB_AQI, AMB_CACHE_S, AMB_FOGO_AMARELO, AR_MAX_FUTURO_H, JANELAS,
+from .config import (AMARELO, AMB_AQI, AMB_CACHE_S, AMB_FOGO_AGRUPAR_KM, AMB_FOGO_INCENDIOS, AMB_FOGO_PERTO_KM,
+                     AR_MAX_FUTURO_H, JANELAS,
                      AMB_FOGO_DIAS, AMB_FOGO_RAIO_KM, AMB_RIO_FATOR, AMB_RIO_FUTURO_D, AMB_RIO_PASSADO_D,
                      AMB_RIO_MIN_M3S, AMB_SISMO_AMARELO, AMB_SISMO_DIAS, AMB_SISMO_MAG_MIN, AMB_SISMO_RAIO_KM,
                      AMB_SISMO_VERMELHO, VERDE, VERMELHO)
@@ -156,6 +157,7 @@ def sismos(lat, lon, agora=None):
             continue
         quando = datetime.fromtimestamp((p.get("time") or 0) / 1000, timezone.utc)
         lista.append({"mag": round(p["mag"], 1), "lugar": p.get("place") or "", "km": round(dist_km(lat, lon, g[1], g[0])),
+                      "lat": round(g[1], 3), "lon": round(g[0], 3),
                       "quando": quando.isoformat(), "horas": round((agora - quando).total_seconds() / 3600, 1),
                       "link": link_seguro(p.get("url") or "") or None})
     return lista
@@ -181,12 +183,44 @@ def _deteccao(r):
         return None
 
 
+CONFIANCA = {"l": 0, "n": 1, "h": 2}  # VIIRS: low/nominal/high
+
+
+def _confianca(c):
+    """VIIRS manda l/n/h; MODIS manda 0-100. Devolve 0 (baixa), 1 (nominal) ou 2 (alta)."""
+    c = (c or "").strip().lower()
+    if c in CONFIANCA:
+        return CONFIANCA[c]
+    try:
+        v = float(c)
+    except ValueError:
+        return 1
+    return 2 if v >= 80 else 1 if v >= 30 else 0
+
+
+def agrupar_focos(focos, raio_km=AMB_FOGO_AGRUPAR_KM):
+    """Incendios: focos a ate raio_km de algum foco do grupo (ligacao simples). Distancia = a do foco mais perto
+    (conservador para o nivel); FRP somada; confianca = a maior do grupo."""
+    grupos = []
+    for f in focos:
+        juntos = [g for g in grupos if any(dist_km(f["lat"], f["lon"], x["lat"], x["lon"]) <= raio_km for x in g)]
+        grupos = [g for g in grupos if not any(g is j for j in juntos)] + [[f] + [x for g in juntos for x in g]]
+    incendios = []
+    for g in grupos:
+        frp = [x["frp"] for x in g if x["frp"] is not None]
+        incendios.append({"km": min(x["km"] for x in g), "lat": round(sum(x["lat"] for x in g) / len(g), 3),
+                          "lon": round(sum(x["lon"] for x in g) / len(g), 3), "focos": len(g),
+                          "frp": round(sum(frp), 1) if frp else None,
+                          "confianca": ["baixa", "nominal", "alta"][max(_confianca(x["confianca"]) for x in g)]})
+    return sorted(incendios, key=lambda i: i["km"])
+
+
 def fogo(lat, lon, agora=None):
     """Focos a ate AMB_FOGO_RAIO_KM nas ultimas 24 h. Junta VIIRS NOAA-21 e NOAA-20 (sem repetir o mesmo foco);
     se os dois falharem ou vierem vazios, tenta o MODIS. Informa quais satelites responderam, porque "zero
     focos" e "fonte parada" so se distinguem por ai."""
-    vazio = {"ativo": False, "focos": 0, "mais_perto_km": None, "lista": [], "satelites": [], "ultima_deteccao": None,
-             "por_dia": []}
+    vazio = {"ativo": False, "focos": 0, "mais_perto_km": None, "lista": [], "incendios": [], "satelites": [],
+             "ultima_deteccao": None, "por_dia": []}
     if not config.FIRMS_MAP_KEY:
         return vazio
     m = AMB_FOGO_RAIO_KM / 111 * 1.5
@@ -230,11 +264,16 @@ def fogo(lat, lon, agora=None):
             por_dia[quando.date().isoformat()] += 1
         if agora - quando > timedelta(hours=24):
             continue  # entra na tendencia, nao no nivel
+        try:
+            frp = float(r.get("frp") or "")
+        except ValueError:
+            frp = None
         focos.append({"km": round(km, 1), "data": r.get("acq_date", ""), "hora": r.get("acq_time", ""),
-                      "confianca": r.get("confidence", "")})
+                      "confianca": r.get("confidence", ""), "lat": la, "lon": lo, "frp": frp})
     focos.sort(key=lambda f: f["km"])
+    incendios = agrupar_focos(focos)
     return {**vazio, "ativo": True, "focos": len(focos), "mais_perto_km": focos[0]["km"] if focos else None,
-            "lista": focos[:10], "satelites": satelites, "ultima_deteccao": ultima.isoformat() if ultima else None,
+            "lista": [{k: f[k] for k in ("km", "data", "hora", "confianca")} for f in focos[:10]], "incendios": incendios[:30], "satelites": satelites, "ultima_deteccao": ultima.isoformat() if ultima else None,
             "por_dia": [{"dia": d, "focos": n} for d, n in por_dia.items()]}
 
 
@@ -267,8 +306,16 @@ def motivos_sismos(lista):
 
 
 def motivos_fogo(f):
-    if f and f.get("ativo") and f["focos"] >= AMB_FOGO_AMARELO:
-        return [(AMARELO, f"{f['focos']} focos de incêndio a até {AMB_FOGO_RAIO_KM} km (24 h)")]
+    """Amarelo: um incendio a ate AMB_FOGO_PERTO_KM, ou AMB_FOGO_INCENDIOS incendios no raio. Mais longe e contexto."""
+    if not f or not f.get("ativo"):
+        return []
+    inc = f.get("incendios") or []
+    perto = [i for i in inc if i["km"] <= AMB_FOGO_PERTO_KM]
+    if perto:
+        i = perto[0]
+        return [(AMARELO, f"incêndio a {i['km']:.0f} km ({i['focos']} foco(s), 24 h)")]
+    if len(inc) >= AMB_FOGO_INCENDIOS:
+        return [(AMARELO, f"{len(inc)} incêndios a até {AMB_FOGO_RAIO_KM} km (24 h)")]
     return []
 
 

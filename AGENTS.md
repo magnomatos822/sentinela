@@ -54,7 +54,10 @@ Regras:
   posição substituem o card do backend e o nível geral via `frontend/src/nivelLocal.ts` — use esse mecanismo
   para os próximos; `oculto: true` tira o card de quem ele não se aplica (ex.: mar no interior).
 - Cards por contexto (`VETORES` em `coletores.py`, nesta ordem): Alertas oficiais · Tempo · Mar e costa ·
-  Riscos naturais (sismos USGS, focos FIRMS, rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km)
+  Riscos naturais (sismos USGS, incêndios FIRMS — focos a ≤1,5 km agrupados em incêndio; amarelo só com incêndio a
+  ≤10 km ou 5 no raio de 25 km —, rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só
+  eventos repentinos laranja/vermelhos, seca só no país do usuário; mapa em `componentes/MapaRiscos.tsx`; fonte sem
+  ocorrência vira a linha "Sem ocorrência")
   · Saúde (ar CAMS, surtos OMS com o país do usuário em destaque e pólen; o UV fica em Tempo) · Conectividade e
   infraestrutura (inclui clima espacial NOAA) · Tráfego aéreo · Economia · Notícias. Um dado novo entra no
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,

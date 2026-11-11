@@ -19,6 +19,9 @@ GDACS = b"""<rss xmlns:gdacs="http://www.gdacs.org" xmlns:georss="http://www.geo
   <gdacs:iso3>PHL</gdacs:iso3><gdacs:country>Philippines</gdacs:country></item>
  <item><title>Green earthquake far</title><link>https://gdacs/4</link><gdacs:alertlevel>Green</gdacs:alertlevel>
   <gdacs:eventtype>EQ</gdacs:eventtype><georss:point>35 139</georss:point><gdacs:bbox>137 141 33 37</gdacs:bbox></item>
+ <item><title>Orange drought in Europe</title><link>https://gdacs/5</link><gdacs:alertlevel>Orange</gdacs:alertlevel>
+  <gdacs:eventtype>DR</gdacs:eventtype><georss:point>48 10</georss:point><gdacs:bbox>-5 30 36 60</gdacs:bbox>
+  <gdacs:iso3>DEU</gdacs:iso3><gdacs:country>Germany, France, Italy, Spain, Poland</gdacs:country></item>
 </channel></rss>"""
 
 OMS = {"value": [
@@ -40,7 +43,12 @@ def test_desastres_perto_por_area_e_distancia(monkeypatch):
     d = riscos.desastres(-3.72, -38.54)   # Fortaleza: dentro da area da seca, longe (~630 km) da cheia de Recife
     assert [(e["tipo"], e["alerta"], e["na_area"], e["seu_pais"]) for e in d["perto"]] == [("Seca", "VERMELHO", True, True)]
     assert [e["tipo"] for e in d["mundo"]] == ["Inundação", "Ciclone tropical"]  # no seu pais primeiro; verde longe fica fora
-    assert d["mundo"][0]["seu_pais"] is True and d["mundo_total"] == 2
+    assert d["mundo"][0]["seu_pais"] is True and d["mundo_total"] == 2   # seca laranja na Europa: lenta e longe, fica fora
+    assert d["perto"][0]["caixa"] == [-45.0, -35.0, -12.0, -2.0] and (d["perto"][0]["lat"], d["perto"][0]["lon"]) == (-8.0, -40.0)
+    assert d["perto"][0]["codigo"] == "DR"
+    de = riscos.desastres(52.52, 13.40)   # Berlim: a seca da Europa e da sua area
+    assert [e["pais"] for e in de["perto"]] == ["Germany, France, Italy +2"]
+    assert riscos.paises_curto("A, B, C") == "A, B, C" and riscos.paises_curto("") == ""
     n, mot = riscos.avaliar({"desastres": d})
     assert n == VERMELHO and mot == ["alerta vermelho do GDACS: seca (você está na área do evento)"]
     r = riscos.desastres(-8.2, -35.0)     # Recife: a cheia esta a ~20 km e tambem dentro da seca

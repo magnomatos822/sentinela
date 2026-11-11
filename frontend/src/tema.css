@@ -319,3 +319,23 @@ border:1px solid var(--linha);font-family:var(--mono)}
 .tempo-dia:first-child{border-color:var(--cy)}
 .tempo-max{font:700 15px var(--mono);color:var(--tx)}
 .tempo-dia .fraco{font-size:11px}
+/* Riscos naturais: mapa e linha de "sem ocorrencia" */
+.mapa-riscos{height:clamp(300px,50vh,480px)}
+.anel-risco{fill:none;stroke-width:1;stroke-dasharray:4 6}
+.anel-fogo{stroke:var(--v1);stroke-opacity:.6}.anel-sismo{stroke:var(--cy);stroke-opacity:.45}.anel-gdacs{stroke:var(--mu);stroke-opacity:.5}
+.sismo{fill:var(--cy);fill-opacity:.25;stroke:var(--cy);stroke-width:1.2}
+.sismo.recente{fill-opacity:.6;stroke-width:2;filter:drop-shadow(0 0 4px var(--cy))}
+.incendio{stroke:#04070b;stroke-width:1;fill-opacity:.85}
+.fogo-1{fill:#ffc23d}.fogo-2{fill:#ff8a3d}.fogo-3{fill:var(--v2)}
+.gdacs-area{fill-opacity:.06;stroke-width:1;stroke-dasharray:3 5}
+.gdacs-ponto{fill-opacity:.7;stroke:#04070b;stroke-width:1}
+.gdacs-area.g2,.gdacs-ponto.g2{fill:var(--v2);stroke:var(--v2)}.gdacs-area.g1,.gdacs-ponto.g1{fill:#ff8a3d;stroke:#ff8a3d}
+.gdacs-area.g0,.gdacs-ponto.g0{fill:var(--v0);stroke:var(--v0)}
+.gdacs-ponto.g2,.gdacs-ponto.g1,.gdacs-ponto.g0{stroke:#04070b}
+.mapa-riscos-caixa .legenda{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}
+.mapa-riscos-caixa .legenda i.l-sismo,.mapa-riscos-caixa .legenda i.l-incendio,.mapa-riscos-caixa .legenda i.l-gdacs{display:inline-block;
+width:10px;height:10px;border:0;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.mapa-riscos-caixa .legenda i.l-sismo{background:var(--cy)}.mapa-riscos-caixa .legenda i.l-incendio{background:#ff8a3d}
+.mapa-riscos-caixa .legenda i.l-gdacs{background:var(--v2)}
+.amb-vazios{font:12px/1.5 var(--mono);color:var(--mu);padding:8px 12px;border:1px dashed var(--linha)}
+.amb-vazios b{color:var(--tx);font-weight:600;margin-right:4px}

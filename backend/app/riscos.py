@@ -4,7 +4,7 @@ se o usuario esta dentro da area (secas, cheias extensas) ou a ate RISCOS_GDACS_
 from datetime import datetime, timezone
 
 from . import ambiente, local
-from .config import AMARELO, RISCOS_GDACS_KM, VERMELHO
+from .config import AMARELO, RISCOS_GDACS_KM, RISCOS_MUNDO_LENTOS, VERMELHO
 from .util import dist_km, http_get, ler_feed, link_seguro
 
 GDACS = "https://www.gdacs.org/xml/rss.xml"
@@ -30,6 +30,20 @@ def _na_caixa(lat, lon, texto):
         return False
 
 
+def _caixa(texto):
+    try:
+        o, l, s, n = map(float, (texto or "").split()[:4])
+        return [o, l, s, n]
+    except ValueError:
+        return None
+
+
+def paises_curto(texto, maximo=3):
+    """"A, B, C, D, E" -> "A, B, C +2" (secas do GDACS chegam a citar dezenas de paises)."""
+    nomes = [p.strip() for p in (texto or "").split(",") if p.strip()]
+    return ", ".join(nomes[:maximo]) + (f" +{len(nomes) - maximo}" if len(nomes) > maximo else "")
+
+
 def desastres(lat, lon, janela="24h"):
     pais = local.pais(lat, lon) or {}
     perto, mundo = [], []
@@ -41,15 +55,17 @@ def desastres(lat, lon, janela="24h"):
             continue
         km = round(dist_km(lat, lon, *p))
         na_area = _na_caixa(lat, lon, x.get("bbox"))
-        e = {"titulo": it["titulo"], "tipo": TIPOS.get(x.get("eventtype", ""), x.get("eventtype", "")), "alerta": CORES.get(cor, cor),
+        codigo = x.get("eventtype", "")
+        e = {"titulo": it["titulo"], "codigo": codigo, "tipo": TIPOS.get(codigo, codigo), "alerta": CORES.get(cor, cor),
              "grau": {"green": 0, "orange": 1, "red": 2}.get(cor, 0), "km": km, "na_area": na_area,
              "seu_pais": bool(pais.get("codigo3")) and (x.get("iso3") or "").upper() == pais["codigo3"],
-             "pais": x.get("country") or "", "link": link_seguro(it["link"]) or None,
+             "pais": paises_curto(x.get("country")), "link": link_seguro(it["link"]) or None,
+             "lat": p[0], "lon": p[1], "caixa": _caixa(x.get("bbox")),
              "data": it["data"].isoformat() if it["data"] else None}
         if na_area or km <= RISCOS_GDACS_KM:
             perto.append(e)
-        elif cor in ("orange", "red"):
-            mundo.append(e)
+        elif cor in ("orange", "red") and (codigo not in RISCOS_MUNDO_LENTOS or e["seu_pais"]):
+            mundo.append(e)  # seca longe nao e contexto util; no seu pais, sim
     perto.sort(key=lambda e: (-e["grau"], e["km"]))
     mundo.sort(key=lambda e: (-e["grau"], not e["seu_pais"], e["km"]))
     return {"perto": perto, "mundo": mundo[:8], "mundo_total": len(mundo), "atualizado": datetime.now(timezone.utc).isoformat()}
@@ -87,7 +103,8 @@ def resumo(r):
         partes.append(f"{recentes} sismo(s) em 24 h")
     f = r.get("fogo")
     if f and f.get("ativo"):
-        partes.append(f"{f['focos']} foco(s) a até 25 km")
+        n = len(f.get("incendios") or [])
+        partes.append(f"{n} incêndio(s) a até 25 km" if n else "nenhum incêndio a até 25 km")
     d = r.get("desastres")
     if d is not None:
         sev = [e for e in d["perto"] if e["grau"] >= 1]
