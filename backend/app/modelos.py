@@ -419,10 +419,98 @@ class CardBlocos(BaseModel):
     atualizado: datetime
 
 
+class UvResumo(BaseModel):
+    max: float
+    hora_max: str
+    categoria: str
+    cor: str
+
+
+class CalorSaude(BaseModel):
+    """Risco de calor/frio para a saude nas proximas 48 h, da previsao do card Tempo."""
+    risco: int                              # 0 sem risco, 1 moderado, 2 alto, 3 extremo
+    categoria: str
+    sensacao_max: Optional[float] = None
+    dia_sensacao: Optional[str] = None
+    noite_min: Optional[float] = None       # a noite mais quente (minima) das proximas duas
+    dia_noite: Optional[str] = None
+    sensacao_min: Optional[float] = None
+    uv: Optional[UvResumo] = None           # UV maximo de hoje (detalhes no card Tempo)
+
+
+class SemanaCasos(BaseModel):
+    t: str                                  # inicio da semana epidemiologica (AAAA-MM-DD)
+    casos: Optional[float] = None           # casos estimados (InfoDengue: corrige o atraso de notificacao)
+
+
+class DoencaMosquito(BaseModel):
+    chave: str                              # dengue, chikungunya, zika
+    nome: str
+    nivel: int                              # InfoDengue: 1 baixo, 2 atencao, 3 transmissao sustentada, 4 epidemia
+    nivel_nome: str
+    casos_est: Optional[float] = None
+    casos: Optional[int] = None
+    incidencia: Optional[float] = None      # casos por 100 mil habitantes na semana
+    rt: Optional[float] = None
+    semana: str                             # SE/ano
+    inicio_semana: str
+    municipio: str = ""
+    serie: list[SemanaCasos] = []
+
+
+class Municipio(BaseModel):
+    codigo: str                             # IBGE (7 digitos)
+    nome: str = ""
+
+
+class Mosquitos(BaseModel):
+    cobertura: bool                         # False: fora do Brasil (o InfoDengue nao cobre)
+    municipio: Optional[Municipio] = None
+    doencas: list[DoencaMosquito] = []
+    sem_dados: list[str] = []               # doencas sem serie no InfoDengue para o municipio (ou fonte fora)
+
+
+class SemanaGripe(BaseModel):
+    t: str
+    semana: str
+    amostras: int
+    influenza: int
+    positividade: Optional[float] = None    # % das amostras com influenza
+    vsr: Optional[int] = None
+    completa: bool                          # False: semana ainda chegando (poucas amostras)
+
+
+class Respiratorios(BaseModel):
+    cobertura: bool
+    pais: Optional[str] = None
+    semanas: list[SemanaGripe] = []
+    tendencia: Optional[str] = None         # subindo / estável / caindo (positividade, semanas completas)
+    ultima: Optional[SemanaGripe] = None    # ultima semana completa
+
+
+class Fumaca(BaseModel):
+    provavel: bool
+    incendio_km: Optional[float] = None
+    pm25: Optional[float] = None
+
+
+class Recomendacao(BaseModel):
+    grupo: str                              # todos / sensiveis
+    texto: str
+    fonte: str
+    card: str                               # chave do card de origem (saude, clima, riscos)
+    nivel: int
+
+
 class SaudeCard(CardBlocos):
-    """Saude no ponto: ar e polen (CAMS) e surtos da OMS. Bloco None = fonte fora."""
+    """Saude no ponto, integrada a Tempo (calor, UV) e Riscos (incendios -> fumaca). Bloco None = fonte fora."""
     ar: Optional[Ar] = None
+    calor: Optional[CalorSaude] = None
+    mosquitos: Optional[Mosquitos] = None
+    respiratorios: Optional[Respiratorios] = None
     surtos: Optional[Surtos] = None
+    fumaca: Optional[Fumaca] = None
+    recomendacoes: list[Recomendacao] = []
 
 
 class RiscosCard(CardBlocos):

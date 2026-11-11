@@ -58,7 +58,11 @@ Regras:
   ≤10 km ou 5 no raio de 25 km —, rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só
   eventos repentinos laranja/vermelhos, seca só no país do usuário; mapa em `componentes/MapaRiscos.tsx`; fonte sem
   ocorrência vira a linha "Sem ocorrência")
-  · Saúde (ar CAMS, surtos OMS com o país do usuário em destaque e pólen; o UV fica em Tempo) · Conectividade e
+  · Saúde (integrada: "Hoje para sua saúde" = recomendações por regra fixa para todos/grupos sensíveis, cada uma com
+  fonte e link ao card de origem; ar CAMS; calor/frio e UV vindos do cache de Tempo; fumaça = incêndio ≤25 km do
+  cache de Riscos + PM2.5 ≥ 35; dengue/chikungunya/zika pelo InfoDengue por município — `local.municipio(lat, lon)`,
+  malha IBGE em `app/dados/municipios.json`, só Brasil, fora diz "não cobre sua região"; influenza/VSR pela FluNet
+  da OMS por país; surtos OMS; pólen só Europa; o UV detalhado fica em Tempo) · Conectividade e
   infraestrutura (inclui clima espacial NOAA) · Tráfego aéreo · Economia · Notícias. Um dado novo entra no
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.

@@ -44,6 +44,10 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
   }
 
   const setor = estado.setores.find((s) => idAba(s.codigo) === aba);
+  const ancora = (chave: string) => {
+    const s = estado.setores.find((x) => x.chave === chave);
+    return s ? `#${idAba(s.codigo)}` : null;
+  };
   return (
     <div className="app">
       <Lateral estado={estado} aba={aba} />
@@ -56,7 +60,7 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
         )}
         <SeletorJanela />
         <FaixaAmeaca nivel={estado.geral} />
-        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} padrao={!loc.ponto} /> : <VisaoGeral setores={estado.setores} />}
+        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral setores={estado.setores} />}
         <footer>
           Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não
           previsões. Amarelo significa "olhe com atenção e confirme em fonte oficial"; vermelho significa "condição

@@ -6,6 +6,9 @@ fora de qualquer pais, vale o mais proximo ate MARGEM_KM.
 
 Estados/provincias (1o nivel): Natural Earth 1:10m admin-1 em app/dados/regioes.json, com o codigo ISO 3166-2
 (ex.: BR-CE) e o `diss_me` do Natural Earth (a IODA usa o mesmo numero como ne_region_id).
+
+Municipios do Brasil: malha do IBGE (qualidade intermediaria, simplificada a ~400 m) em app/dados/municipios.json,
+com o codigo IBGE de 7 digitos (fontes brasileiras como o InfoDengue usam esse codigo).
 """
 import json
 import math
@@ -16,11 +19,13 @@ from .util import dist_km
 
 ARQUIVO = Path(__file__).parent / "dados" / "paises.json"
 ARQUIVO_REGIOES = Path(__file__).parent / "dados" / "regioes.json"
+ARQUIVO_MUNICIPIOS = Path(__file__).parent / "dados" / "municipios.json"
 MARGEM_KM = 30
 
 _trava = threading.Lock()
 _paises = None  # [(codigo, info, [(bbox, aneis), ...])]; info = o que pais() devolve
 _regioes = None  # mesmo formato; info = o que regiao() devolve
+_municipios = None
 
 
 def _poligonos(p):
@@ -54,6 +59,15 @@ def _carregar_regioes():
     return _regioes
 
 
+def _carregar_municipios():
+    global _municipios
+    with _trava:
+        if _municipios is None:
+            dados = json.loads(ARQUIVO_MUNICIPIOS.read_text(encoding="utf-8"))
+            _municipios = [(p["i"], {"codigo": p["i"]}, _poligonos(p)) for p in dados]
+    return _municipios
+
+
 def _localizar(itens, lat, lon):
     """Item cujo poligono contem o ponto; senao o de vertice mais proximo ate MARGEM_KM (litoral simplificado)."""
     for cod, info, polys in itens:
@@ -70,6 +84,15 @@ def _localizar(itens, lat, lon):
                     if d < melhor[0]:
                         melhor = (d, dict(info))
     return melhor[1]
+
+
+def municipio(lat, lon):
+    """{"codigo": "2304400"} (IBGE) se o ponto esta num municipio do Brasil; senao None."""
+    p = pais(lat, lon)
+    no_retangulo = -34.0 <= lat <= 5.5 and -74.0 <= lon <= -28.5
+    if (p or {}).get("codigo") != "BR" and not (p is None and no_retangulo):
+        return None  # fora do Brasil nao carrega a malha; sem pais no retangulo (ilhas, ex.: Noronha) tenta o IBGE
+    return _localizar(_carregar_municipios(), lat, lon)
 
 
 def regiao(lat, lon):

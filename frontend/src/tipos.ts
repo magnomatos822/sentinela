@@ -351,9 +351,49 @@ interface CardBlocos {
 }
 
 // GET /api/saude-local
+export interface DoencaMosquito {
+  chave: string; // dengue, chikungunya, zika
+  nome: string;
+  nivel: number; // InfoDengue: 1 baixo, 2 atencao, 3 transmissao sustentada, 4 epidemia
+  nivel_nome: string;
+  casos_est: number | null;
+  casos: number | null;
+  incidencia: number | null; // por 100 mil habitantes na semana
+  rt: number | null;
+  semana: string; // SE/ano
+  inicio_semana: string;
+  municipio: string;
+  serie: { t: string; casos: number | null }[];
+}
+
+export interface SemanaGripe {
+  t: string;
+  semana: string;
+  amostras: number;
+  influenza: number;
+  positividade: number | null;
+  vsr: number | null;
+  completa: boolean;
+}
+
+export interface Recomendacao {
+  grupo: "todos" | "sensiveis";
+  texto: string;
+  fonte: string;
+  card: string; // chave do card de origem (saude, clima, riscos)
+  nivel: number;
+}
+
 export interface SaudeCard extends CardBlocos {
   ar: ArBloco | null;
+  calor: { risco: number; categoria: string; sensacao_max: number | null; dia_sensacao: string | null; noite_min: number | null;
+    dia_noite: string | null; sensacao_min: number | null;
+    uv: { max: number; hora_max: string; categoria: string; cor: string } | null } | null;
+  mosquitos: { cobertura: boolean; municipio: { codigo: string; nome: string } | null; doencas: DoencaMosquito[]; sem_dados: string[] } | null;
+  respiratorios: { cobertura: boolean; pais: string | null; semanas: SemanaGripe[]; tendencia: string | null; ultima: SemanaGripe | null } | null;
   surtos: { pais: string | null; lista: { titulo: string; data: string | null; recente: boolean; seu_pais: boolean; link: string | null }[] } | null;
+  fumaca: { provavel: boolean; incendio_km: number | null; pm25: number | null } | null;
+  recomendacoes: Recomendacao[];
 }
 
 export interface Incendio {

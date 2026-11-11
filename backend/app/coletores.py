@@ -106,11 +106,12 @@ def col_riscos():
 
 
 def col_saude():
-    """Saude no ponto padrao: qualidade do ar, polen e surtos da OMS (os do pais em destaque)."""
+    """Saude no ponto padrao (.env): ar, calor, fumaca, mosquitos, virus respiratorios e surtos (app/saude.py)."""
     r = saude.para_ponto(CASA_LAT, CASA_LON)
     if r["tudo_falhou"]:
         raise RuntimeError("todas as fontes de saúde indisponíveis")
     det = [{"t": t[0].upper() + t[1:]} for t in r["motivos"]]
+    det += [{"t": x["texto"]} for x in r["recomendacoes"][:5]]
     a = r["ar"]
     if a and a.get("poluentes"):
         det.append({"t": " · ".join(f"{p['nome']} {p['valor']}" for p in a["poluentes"]) + " µg/m³"})

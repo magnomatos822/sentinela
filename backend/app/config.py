@@ -138,6 +138,17 @@ TEMPO_DIAS = 7                        # faixa de proximos dias (hoje incluso)
 TEMPO_AVALIA_H = 48
 TEMPO_GRANIZO = (96, 99)              # codigos WMO de trovoada com granizo -> amarelo
 
+# Saude no ponto do usuario (app/saude.py). Todo limiar e heuristica de saude publica, nao conselho medico.
+SAUDE_CALOR = {"moderado": (32, 24), "alto": (39, 26)}  # (sensacao maxima C, noite minima C) -> categoria
+SAUDE_CALOR_EXTREMO_C = 46            # sensacao -> extremo (vermelho)
+SAUDE_FRIO_C = (0, -15)               # sensacao minima: recomendacao / amarelo
+SAUDE_FUMACA_KM = 25                  # incendio a ate isso (card Riscos)...
+SAUDE_FUMACA_PM25 = 35                # ...com PM2.5 agora acima disso (ug/m3) -> fumaca provavel (amarelo)
+SAUDE_UV_RECOMENDA = 8                # UV maximo de hoje a partir do qual entra recomendacao (card Tempo)
+SAUDE_INFODENGUE = (3, 4)             # nivel InfoDengue: 3 transmissao sustentada -> amarelo; 4 epidemia -> vermelho
+SAUDE_SEMANAS = 12                    # series semanais (InfoDengue, FluNet)
+SAUDE_GRIPE_ALTA_PCT = 10             # positividade de influenza (%) a partir da qual a temporada esta ativa
+
 # Mar e costa (app/mar.py): so para pontos que o modelo marinho cobre (~12-15 km da costa em Fortaleza)
 MAR_CACHE_S = 1800
 MAR_LITORAL_KM = 20                   # litoral = modelo tem mare para o ponto E ate 20 km da costa

@@ -27,8 +27,10 @@ describe("nivel pela posicao do usuario", () => {
     expect(fora.setores.find((s) => s.chave === "avisos")).toMatchObject({ nivel: null, rotulo: "SEM DADOS" });
   });
   it("resumos de saúde e riscos com e sem blocos", () => {
-    expect(resumoSaude(saudeCard())).toBe("Ar moderado (AQI 53) · 1 surto(s) recente(s) no seu país");
-    expect(resumoSaude(saudeCard({ ar: null, surtos: null }))).toBe("Sem dados de saúde para este ponto");
+    expect(resumoSaude(saudeCard())).toBe("Ar moderado (AQI 53) · calor moderado · dengue baixo · 1 surto(s) recente(s) no seu país");
+    expect(resumoSaude(saudeCard({ fumaca: { provavel: true, incendio_km: 5, pm25: 50 }, calor: null, mosquitos: null, surtos: null })))
+      .toBe("Ar moderado (AQI 53) · fumaça provável");
+    expect(resumoSaude(saudeCard({ ar: null, surtos: null, calor: null, mosquitos: null }))).toBe("Sem dados de saúde para este ponto");
     expect(resumoRiscos(riscosCard({ sismos: null, desastres: null }))).toBe("Sem dados de riscos naturais para este ponto");
   });
 

@@ -339,3 +339,19 @@ width:10px;height:10px;border:0;border-radius:50%;margin-right:6px;vertical-alig
 .mapa-riscos-caixa .legenda i.l-gdacs{background:var(--v2)}
 .amb-vazios{font:12px/1.5 var(--mono);color:var(--mu);padding:8px 12px;border:1px dashed var(--linha)}
 .amb-vazios b{color:var(--tx);font-weight:600;margin-right:4px}
+/* Saude: recomendacoes do dia e niveis */
+.saude-hoje{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:10px;background:rgba(62,230,255,.04);
+border:1px solid var(--linha);border-left:3px solid var(--cy)}
+.saude-grupos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.saude-grupos .rot{font:600 10.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mu);margin-bottom:6px}
+ul.saude-recs{border:0;padding:0;display:flex;flex-direction:column;gap:6px}
+ul.saude-recs li.rec{display:block;padding-left:16px;color:var(--tx);font-size:13px;line-height:1.45}
+ul.saude-recs li.rec::before{content:none}
+ul.saude-recs li.rec .led{position:absolute;left:0;top:6px}
+.saude-nivel{display:inline-block;font:700 10.5px var(--mono);letter-spacing:.12em;padding:2px 7px;border:1px solid var(--c);color:var(--c);
+text-transform:uppercase}
+.saude-nivel.id-1{--c:var(--v0)}.saude-nivel.id-2{--c:var(--v1)}.saude-nivel.id-3{--c:#ff8a3d}.saude-nivel.id-4{--c:var(--v2)}
+.tab-saude{display:flex;flex-direction:column;gap:6px}
+.tab-lin{display:grid;grid-template-columns:110px auto 1fr auto auto;gap:6px 12px;align-items:center;font-size:12.5px;font-family:var(--mono)}
+.tab-nome{font-weight:600;color:var(--tx)}
+@media (max-width:620px){.tab-lin{grid-template-columns:1fr auto;}}

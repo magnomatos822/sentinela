@@ -27,8 +27,27 @@ const base = () => {
   return { lat: b.lat, lon: b.lon, janela: "24h", erros: {}, atualizado: b.atualizado };
 };
 
+const semanas = (n: number, f: (i: number) => number) =>
+  Array.from({ length: n }, (_, i) => ({ t: new Date(AGORA - (n - i) * 7 * 86_400_000).toISOString().slice(0, 10), v: f(i) }));
+
 export const saudeCard = (extra: Partial<SaudeCard> = {}): SaudeCard => ({
   ...base(), ar: blocos().ar, nivel: 1, motivos: ["surto recente no seu país (OMS): Dengue - Brazil"],
+  calor: { risco: 1, categoria: "moderado", sensacao_max: 35.2, dia_sensacao: "2026-11-10", noite_min: 25.1, dia_noite: "2026-11-11",
+    sensacao_min: 26, uv: { max: 11.2, hora_max: "11:00", categoria: "Extremo", cor: "#b567a4" } },
+  mosquitos: { cobertura: true, municipio: { codigo: "2304400", nome: "Fortaleza" }, sem_dados: ["Zika"], doencas: [
+    { chave: "dengue", nome: "Dengue", nivel: 1, nivel_nome: "baixo", casos_est: 91, casos: 5, incidencia: 3.5, rt: 0.89, semana: "44/2026",
+      inicio_semana: "2026-11-01", municipio: "Fortaleza", serie: semanas(12, (i) => 80 + i).map((s) => ({ t: s.t, casos: s.v })) },
+    { chave: "chikungunya", nome: "Chikungunya", nivel: 2, nivel_nome: "atenção", casos_est: 7, casos: 1, incidencia: 0.3, rt: 1.1,
+      semana: "44/2026", inicio_semana: "2026-11-01", municipio: "Fortaleza", serie: [] }] },
+  respiratorios: { cobertura: true, pais: "Brasil", tendencia: "estável",
+    semanas: semanas(12, (i) => 2 + (i % 3)).map((s, i) => ({ t: s.t, semana: `${33 + i}/2026`, amostras: i === 11 ? 50 : 9000, influenza: 200,
+      positividade: s.v, vsr: 100, completa: i !== 11 })),
+    ultima: { t: "2026-10-26", semana: "43/2026", amostras: 9418, influenza: 214, positividade: 2.3, vsr: 107, completa: true } },
+  fumaca: { provavel: false, incendio_km: null, pm25: 10 },
+  recomendacoes: [
+    { grupo: "todos", texto: "Surto recente no seu país: Dengue - Brazil. Veja o boletim da OMS.", fonte: "OMS", card: "saude", nivel: 1 },
+    { grupo: "todos", texto: "Calor moderado: beba água ao longo do dia e evite sol e esforço das 10h às 16h.", fonte: "Open-Meteo", card: "clima", nivel: 0 },
+    { grupo: "sensiveis", texto: "Idosos, crianças e gestantes sofrem mais com o calor: mantenha ambientes ventilados.", fonte: "Open-Meteo", card: "clima", nivel: 0 }],
   surtos: { pais: "Brasil", lista: [
     { titulo: "Dengue - Brazil", data: "2026-11-01T00:00:00Z", recente: true, seu_pais: true, link: "https://www.who.int/d/1" },
     { titulo: "Ebola - Democratic Republic of the Congo", data: "2026-11-06T00:00:00Z", recente: true, seu_pais: false, link: null },

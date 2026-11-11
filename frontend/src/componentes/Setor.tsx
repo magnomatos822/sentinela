@@ -11,9 +11,10 @@ import { Tag } from "./Tag";
 
 const PROPRIOS = ["conectividade", "avisos", "clima", "saude", "riscos", "mar"]; // cards com painel proprio: a lista de texto vira reserva dentro dele
 
-export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade, padrao = false }: {
+export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade, padrao = false, ancora }: {
   setor: SetorT; avisos?: Periodico<Avisos>; tempo?: Periodico<TempoCard>; saude?: Periodico<SaudeCard>; riscos?: Periodico<RiscosCard>;
-  mar?: Periodico<MarCosta>; conectividade?: Periodico<Conectividade>; padrao?: boolean; // padrao = sem posicao do navegador (reserva do .env)
+  mar?: Periodico<MarCosta>; conectividade?: Periodico<Conectividade>; padrao?: boolean;
+  ancora?: (chave: string) => string | null; // link para outro card (ex.: recomendacao de saude que vem de Tempo) // padrao = sem posicao do navegador (reserva do .env)
 }) {
   return (
     <section className={`card ${cls(setor.nivel)}`} aria-labelledby={`tit-${setor.chave}`}>
@@ -31,7 +32,7 @@ export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade,
         <PainelAvisos dados={avisos?.dados ?? null} erro={avisos?.erro ?? null} detalhes={setor.detalhes} />
       )}
       {setor.chave === "clima" && <PainelTempo dados={tempo?.dados ?? null} erro={tempo?.erro ?? null} detalhes={setor.detalhes} padrao={padrao} />}
-      {setor.chave === "saude" && <PainelSaude dados={saude?.dados ?? null} erro={saude?.erro ?? null} detalhes={setor.detalhes} />}
+      {setor.chave === "saude" && <PainelSaude dados={saude?.dados ?? null} erro={saude?.erro ?? null} detalhes={setor.detalhes} ancora={ancora} />}
       {setor.chave === "riscos" && <PainelRiscos dados={riscos?.dados ?? null} erro={riscos?.erro ?? null} detalhes={setor.detalhes} />}
       {setor.chave === "mar" && <PainelMar dados={mar?.dados ?? null} erro={mar?.erro ?? null} detalhes={setor.detalhes} />}
       {!PROPRIOS.includes(setor.chave) && setor.detalhes.length > 0 && (
