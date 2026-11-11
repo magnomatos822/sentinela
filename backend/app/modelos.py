@@ -488,6 +488,35 @@ class Respiratorios(BaseModel):
     ultima: Optional[SemanaGripe] = None    # ultima semana completa
 
 
+class ProgramaEstoque(BaseModel):
+    sigla: str
+    nome: str
+    produtos: int                           # produtos distintos (CATMAT) em estoque
+    lotes: int
+    vencendo_30d: int                       # lotes que vencem em ate 30 dias
+    produtos_antes: Optional[int] = None    # na posicao de comparacao (>= 3 semanas antes)
+    variacao_pct: Optional[float] = None
+
+
+class Medicamentos(BaseModel):
+    """Estoque da rede municipal (BNAFAR/Horus). A base so lista o que tem: o sinal e a queda de produtos."""
+    cobertura: bool                         # False: fora do Brasil
+    municipio: Optional[Municipio] = None
+    reporta: bool                           # False: sem dados ou posicao mais velha que SAUDE_ESTOQUE_PARADO_DIAS
+    posicao: Optional[str] = None           # data da posicao de estoque mais recente
+    dias_desde_posicao: Optional[int] = None
+    unidades: int = 0                       # unidades com posicao vigente
+    unidades_paradas: int = 0               # unidades cuja ultima posicao e antiga
+    programas: list[ProgramaEstoque] = []
+    produtos: int = 0
+    lotes: int = 0
+    vencendo_30d: int = 0
+    posicao_anterior: Optional[str] = None
+    produtos_antes: Optional[int] = None
+    variacao_pct: Optional[float] = None
+    historico: list[dict] = []              # [{t: posicao, produtos}] snapshots guardados
+
+
 class Fumaca(BaseModel):
     provavel: bool
     incendio_km: Optional[float] = None
@@ -508,6 +537,7 @@ class SaudeCard(CardBlocos):
     calor: Optional[CalorSaude] = None
     mosquitos: Optional[Mosquitos] = None
     respiratorios: Optional[Respiratorios] = None
+    medicamentos: Optional[Medicamentos] = None
     surtos: Optional[Surtos] = None
     fumaca: Optional[Fumaca] = None
     recomendacoes: list[Recomendacao] = []

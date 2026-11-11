@@ -148,6 +148,15 @@ SAUDE_UV_RECOMENDA = 8                # UV maximo de hoje a partir do qual entra
 SAUDE_INFODENGUE = (3, 4)             # nivel InfoDengue: 3 transmissao sustentada -> amarelo; 4 epidemia -> vermelho
 SAUDE_SEMANAS = 12                    # series semanais (InfoDengue, FluNet)
 SAUDE_GRIPE_ALTA_PCT = 10             # positividade de influenza (%) a partir da qual a temporada esta ativa
+# Medicamentos na rede municipal (BNAFAR/Horus, API DATASUS): a base so lista o que TEM em estoque, entao o sinal de
+# desabastecimento e a queda no numero de produtos distintos em relacao a uma posicao de >= 3 semanas atras (guardada
+# no SQLite a cada consulta nova).
+SAUDE_ESTOQUE_QUEDA_PCT = 20          # queda de produtos na farmacia basica (AF) ou no total -> amarelo
+SAUDE_ESTOQUE_COMPARA_DIAS = 21       # compara com a posicao guardada mais recente com pelo menos esta idade
+SAUDE_ESTOQUE_PARADO_DIAS = 21        # posicao mais velha que isso = municipio parou de reportar (informativo)
+SAUDE_ESTOQUE_VENCE_DIAS = 30         # lotes vencendo em ate isso
+SAUDE_ESTOQUE_VIGENTE_DIAS = 45       # linhas com posicao mais velha que isso sao residuo antigo (unidade parada)
+SAUDE_ESTOQUE_RETENCAO_DIAS = 400     # snapshots guardados
 
 # Mar e costa (app/mar.py): so para pontos que o modelo marinho cobre (~12-15 km da costa em Fortaleza)
 MAR_CACHE_S = 1800

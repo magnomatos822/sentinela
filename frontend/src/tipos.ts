@@ -376,6 +376,34 @@ export interface SemanaGripe {
   completa: boolean;
 }
 
+export interface ProgramaEstoque {
+  sigla: string;
+  nome: string;
+  produtos: number; // produtos distintos em estoque
+  lotes: number;
+  vencendo_30d: number;
+  produtos_antes: number | null;
+  variacao_pct: number | null;
+}
+
+export interface Medicamentos {
+  cobertura: boolean;
+  municipio: { codigo: string; nome: string } | null;
+  reporta: boolean;
+  posicao: string | null;
+  dias_desde_posicao: number | null;
+  unidades: number;
+  unidades_paradas: number;
+  programas: ProgramaEstoque[];
+  produtos: number;
+  lotes: number;
+  vencendo_30d: number;
+  posicao_anterior: string | null;
+  produtos_antes: number | null;
+  variacao_pct: number | null;
+  historico: { t: string; produtos: number }[];
+}
+
 export interface Recomendacao {
   grupo: "todos" | "sensiveis";
   texto: string;
@@ -391,6 +419,7 @@ export interface SaudeCard extends CardBlocos {
     uv: { max: number; hora_max: string; categoria: string; cor: string } | null } | null;
   mosquitos: { cobertura: boolean; municipio: { codigo: string; nome: string } | null; doencas: DoencaMosquito[]; sem_dados: string[] } | null;
   respiratorios: { cobertura: boolean; pais: string | null; semanas: SemanaGripe[]; tendencia: string | null; ultima: SemanaGripe | null } | null;
+  medicamentos: Medicamentos | null;
   surtos: { pais: string | null; lista: { titulo: string; data: string | null; recente: boolean; seu_pais: boolean; link: string | null }[] } | null;
   fumaca: { provavel: boolean; incendio_km: number | null; pm25: number | null } | null;
   recomendacoes: Recomendacao[];

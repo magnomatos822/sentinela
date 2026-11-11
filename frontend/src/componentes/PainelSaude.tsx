@@ -9,6 +9,9 @@ const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt
 const diaCurto = (dia: string | null) => (dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : "");
 const semanaT = (t: string) => Date.parse(`${t}T12:00:00`);
 const CLASSE_NIVEL = ["n0", "n1", "n2"];
+const PROGRAMAS_VISIVEIS = 8;
+/** "FORTALEZA" -> "Fortaleza" (o BNAFAR manda em caixa alta). */
+export const nomeProprio = (s: string) => s.toLowerCase().replace(/(^|[\s-])(\S)/g, (m) => m.toUpperCase()).replace(/\b(D[aeo]s?)\b/g, (m) => m.toLowerCase());
 const NOME_CARD: Record<string, string> = { clima: "Tempo", riscos: "Riscos naturais" };
 
 function ItemRec({ r, ancora }: { r: Recomendacao; ancora?: (chave: string) => string | null }) {
@@ -51,7 +54,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
   if (!dados) return <Reserva erro={erro} detalhes={detalhes} oque="saúde" />;
   const e = dados.erros;
   const agora = Date.parse(dados.atualizado);
-  const { calor: c, mosquitos: m, respiratorios: g, surtos, fumaca: f } = dados;
+  const { calor: c, mosquitos: m, respiratorios: g, surtos, fumaca: f, medicamentos: med } = dados;
   const linkTempo = ancora?.("clima");
   const dengue = m?.doencas.find((d) => d.chave === "dengue") ?? m?.doencas[0];
   const semanasOk = g?.semanas.filter((s) => s.completa) ?? [];
@@ -133,6 +136,54 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
           ))}
         </Bloco>
 
+        <Bloco titulo="Medicamentos na rede municipal (SUS)" erro={e.medicamentos} classe={med?.reporta ? "largo" : ""}>
+          {med && (!med.cobertura ? <div className="amb-na">Fonte (BNAFAR/Hórus) não cobre sua região: só municípios do Brasil.</div>
+            : !med.municipio ? <div className="amb-na">Município não identificado para este ponto.</div>
+            : !med.reporta ? (
+              <div className="amb-na">
+                {med.posicao ? `${med.municipio.nome || med.municipio.codigo}: última posição de estoque enviada há ${med.dias_desde_posicao} dias (${diaCurto(med.posicao)}); o município não está reportando ao BNAFAR.`
+                  : `${med.municipio.nome || med.municipio.codigo} não envia estoque ao BNAFAR/Hórus.`}
+              </div>
+            ) : (
+              <>
+                <div className="amb-txt">
+                  {`${nomeProprio(med.municipio.nome) || med.municipio.codigo} · posição de ${diaCurto(med.posicao)} (há ${med.dias_desde_posicao} dia(s)) · ${med.unidades} unidade(s) reportando`}
+                  {med.unidades_paradas > 0 && ` · ${med.unidades_paradas} parada(s)`}
+                  {` · ${med.produtos} produtos em estoque`}
+                  {med.variacao_pct !== null && med.posicao_anterior && (
+                    <span className={med.variacao_pct <= -20 ? "var-queda" : med.variacao_pct < 0 ? "var-baixa" : "var-alta"}>
+                      {` (${med.variacao_pct > 0 ? "+" : ""}${med.variacao_pct.toFixed(0)}% desde ${diaCurto(med.posicao_anterior)})`}
+                    </span>
+                  )}
+                </div>
+                <div className="tab-saude" role="table" aria-label="Estoque por programa">
+                  {med.programas.slice(0, PROGRAMAS_VISIVEIS).map((p) => (
+                    <div key={p.sigla} className="tab-lin tab-estoque" role="row" title={p.sigla}>
+                      <span role="cell" className="tab-nome">{p.nome}</span>
+                      <span role="cell">{`${p.produtos} produto(s)`}</span>
+                      <span role="cell" className={p.variacao_pct === null ? "fraco" : p.variacao_pct <= -20 ? "var-queda" : p.variacao_pct < 0 ? "var-baixa" : "var-alta"}>
+                        {p.variacao_pct === null ? (p.produtos_antes === null ? "sem comparação ainda" : "—") : `${p.variacao_pct > 0 ? "+" : ""}${p.variacao_pct.toFixed(0)}%`}
+                      </span>
+                      <span role="cell" className="fraco">{p.vencendo_30d ? `${p.vencendo_30d} lote(s) vencendo em 30 d` : ""}</span>
+                    </div>
+                  ))}
+                </div>
+                {med.programas.length > PROGRAMAS_VISIVEIS && (
+                  <details className="amb-mais">
+                    <summary className="fraco">{`+${med.programas.length - PROGRAMAS_VISIVEIS} programas menores (${med.programas.slice(PROGRAMAS_VISIVEIS).reduce((s, p) => s + p.produtos, 0)} produtos)`}</summary>
+                    <div className="fraco">{med.programas.slice(PROGRAMAS_VISIVEIS).map((p) => `${p.nome} ${p.produtos}${p.variacao_pct !== null ? ` (${p.variacao_pct > 0 ? "+" : ""}${p.variacao_pct.toFixed(0)}%)` : ""}`).join(" · ")}</div>
+                  </details>
+                )}
+                {janela !== "agora" && med.historico.length > 1 && (
+                  <SerieTempo titulo="Produtos em estoque na rede municipal · posições guardadas" agora={agora} unidade="produtos"
+                    formato={(v) => v.toFixed(0)} altura={120}
+                    series={[{ nome: "Produtos", classe: "s-principal", pontos: med.historico.map((h) => ({ t: semanaT(h.t), v: h.produtos })) }]} />
+                )}
+                <div className="fraco">A base só lista o que há em estoque: desabastecimento aparece como queda no número de produtos. A comparação usa a posição guardada há 3 semanas ou mais (o painel guarda uma por semana).</div>
+              </>
+            ))}
+        </Bloco>
+
         <Bloco titulo="Surtos de doenças (OMS)" erro={e.surtos} classe="largo">
           {surtos && (
             <>
@@ -158,7 +209,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
       </div>
       <div className="sub">
         {"Ar pelo CAMS (~40 km); calor e UV da previsão do card Tempo; fumaça cruza incêndios do card Riscos com o PM2.5; "
-          + "arboviroses pelo InfoDengue (Fiocruz/FGV, municípios do Brasil); vírus respiratórios pela FluNet (OMS); surtos pela OMS"
+          + "arboviroses pelo InfoDengue (Fiocruz/FGV, municípios do Brasil); vírus respiratórios pela FluNet (OMS); estoque de medicamentos pelo BNAFAR/Hórus (DATASUS, municípios do Brasil); surtos pela OMS"
           + (dados.ar && dados.ar.polen.length === 0 ? "; pólen: o modelo só cobre a Europa" : "")
           + ". Orientação geral de saúde pública; não substitui avaliação médica."}
       </div>

@@ -69,7 +69,7 @@ def test_surtos_do_seu_pais_e_recentes(monkeypatch):
 
 def test_cards_coletores_e_rotas(monkeypatch):
     monkeypatch.setattr(riscos, "http_get", lambda u: GDACS)
-    monkeypatch.setattr(saude, "get_json", lambda u: [] if "info.dengue" in u else {"value": []} if "FLUMART" in u else OMS)
+    monkeypatch.setattr(saude, "get_json", lambda u: [] if "info.dengue" in u else {"value": []} if "FLUMART" in u else {"estoque": []} if "bnafar" in u else OMS)
     monkeypatch.setattr(tempo, "get_json", lambda u: {"utc_offset_seconds": 0, "current": {}, "hourly": {"time": []}, "daily": {"time": []}})
     monkeypatch.setattr(ambiente, "get_json", lambda u: {"features": []} if "earthquake" in u else
                         {"daily": {}} if "flood" in u else {"current": {"us_aqi": 40, "pm2_5": 8.0}, "hourly": {}, "utc_offset_seconds": 0})

@@ -62,7 +62,10 @@ Regras:
   fonte e link ao card de origem; ar CAMS; calor/frio e UV vindos do cache de Tempo; fumaça = incêndio ≤25 km do
   cache de Riscos + PM2.5 ≥ 35; dengue/chikungunya/zika pelo InfoDengue por município — `local.municipio(lat, lon)`,
   malha IBGE em `app/dados/municipios.json`, só Brasil, fora diz "não cobre sua região"; influenza/VSR pela FluNet
-  da OMS por país; surtos OMS; pólen só Europa; o UV detalhado fica em Tempo) · Conectividade e
+  da OMS por país; medicamentos da rede municipal pelo BNAFAR/Hórus (API DATASUS, só Brasil; a base só lista o
+  que há em estoque, então cada consulta grava um snapshot em `saude_estoque` no SQLite e o sinal é a queda de
+  produtos distintos frente à posição guardada ≥ 3 semanas antes); surtos OMS; pólen só Europa; o UV detalhado
+  fica em Tempo) · Conectividade e
   infraestrutura (inclui clima espacial NOAA) · Tráfego aéreo · Economia · Notícias. Um dado novo entra no
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
@@ -82,6 +85,23 @@ Regras:
 - Backend: `GET /api/local?lat&lon` devolve o país (`app/local.py`, fronteiras Natural Earth 1:50m em
   `app/dados/paises.json`, sem serviço externo). Ilhas muito pequenas (ex.: Fernando de Noronha) ficam
   fora do contorno e voltam sem país.
+
+## Backlog registrado pelo usuário (prioridade alta)
+
+- **Rede de saúde (SUS) sob pressão, com antecedência.** O usuário quer ver no card Saúde sinais de colapso da
+  rede (leitos, SRAG, filas, epidemias como a covid) a tempo de se preparar. Feito (11/2026): estoque de
+  medicamentos da rede municipal (BNAFAR/Hórus). Levantamento das demais fontes (11/11/2026): InfoGripe/Fiocruz
+  (nível de alerta semanal de SRAG — a melhor fonte) não respondia do ambiente do usuário (timeout em todos os hosts
+  da Fiocruz; o InfoDengue, em outro provedor, responde); SRAG/SIVEP pela API DATASUS devolve 502 em qualquer
+  filtro de mês recente; `cnes-leitos` vem incompleto nas competências recentes (1 linha por hospital) e o
+  registro de ocupação covid parou em 2021–22 — não usar sem reavaliar. Não existe ocupação de leitos pública
+  nacional em tempo real. Pendente: SRAG quando InfoGripe ou SIVEP estiverem acessíveis. Regra: dizer o atraso de
+  cada fonte e "fonte não cobre sua região" fora do Brasil.
+- **Card "Infraestrutura" (novo, por localidade).** Serviços da cidade em situação de crise: transporte público
+  (interrupções), distribuição de remédios (farmácias/estoques, programas públicos), abastecimento (supermercados,
+  água, energia, combustível), serviços essenciais. Mesma regra de localização do resto do painel: por posição do
+  usuário, fontes regionais só dentro da cobertura, cada bloco com fonte e atraso explícitos. Ainda sem fontes
+  mapeadas; começar pelo levantamento de APIs públicas por cidade/estado.
 
 ## Testes
 

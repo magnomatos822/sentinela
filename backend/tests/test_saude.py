@@ -154,6 +154,8 @@ def test_card_integrado_isola_falhas_e_rota(monkeypatch):
             return [semana(202644, 1)]
         if "FLUMART" in u:
             raise TimeoutError("FluNet fora")
+        if "bnafar" in u:
+            return {"estoque": []}
         return {"value": []}                                                          # OMS
     monkeypatch.setattr(saude, "get_json", get_json)
     monkeypatch.setattr(ambiente, "get_json", lambda u: {"current": {"us_aqi": 40, "pm2_5": 41.0}, "hourly": {}, "utc_offset_seconds": 0})
@@ -172,3 +174,78 @@ def test_card_integrado_isola_falhas_e_rota(monkeypatch):
     j = c.get("/api/saude-local?lat=-3.7319&lon=-38.5267").json()
     assert j["mosquitos"]["municipio"]["codigo"] == "2304400" and j["calor"]["categoria"] == "moderado"
     assert j["recomendacoes"][0]["card"] in ("saude", "clima") and "incendios" not in j       # dado do Riscos nao vaza na resposta
+
+
+# --- medicamentos na rede municipal (BNAFAR/Horus) ------------------------------------------------
+def linha(catmat, programa="AF", posicao="2026-11-08", validade="2027-06-30", cnes=5186366, municipio="FORTALEZA"):
+    return {"codigo_cnes": cnes, "data_posicao_estoque": posicao, "codigo_catmat": catmat, "quantidade_estoque": 3.0,
+            "data_validade": f"{validade} 00:00:00-03", "sigla_programa_saude": programa, "municipio": municipio}
+
+
+def bnafar(linhas):
+    def get_json(u):
+        assert "codigo_municipio=230440" in u and "lat" not in u
+        off = int(u.split("offset=")[1])
+        return {"parametros": {}, "estoque": linhas[off:off + saude.BNAFAR_PAGINA]}
+    return get_json
+
+
+@pytest.fixture
+def banco_tmp(monkeypatch, tmp_path):
+    from app import config
+    monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "t.db"))
+
+
+def test_resumir_estoque_por_programa_posicao_vigente_e_vencimentos():
+    hoje = datetime(2026, 11, 11, tzinfo=timezone.utc).date()
+    linhas = [linha("A"), linha("A", validade="2026-11-20"), linha("B"), linha("C", "ODONTO"),            # AF: 2 produtos, 3 lotes, 1 vencendo
+              linha("Z", "AF", posicao="2024-11-22", cnes=99)]                                            # residuo antigo de outra unidade
+    r = saude.resumir_estoque(linhas, hoje)
+    assert (r["posicao"], r["dias_desde_posicao"], r["unidades"], r["unidades_paradas"]) == ("2026-11-08", 3, 1, 1)
+    assert [(p["sigla"], p["nome"], p["produtos"], p["lotes"], p["vencendo_30d"]) for p in r["programas"]] == \
+        [("AF", "Farmácia básica", 2, 3, 1), ("ODONTO", "Odontologia", 1, 1, 0)]
+    assert (r["produtos"], r["lotes"], r["vencendo_30d"], r["municipio_nome"]) == (3, 4, 1, "FORTALEZA")
+    assert saude.resumir_estoque([], hoje) is None
+
+
+def test_medicamentos_guarda_snapshot_compara_e_avisa_queda(monkeypatch, banco_tmp):
+    agora1 = datetime(2026, 10, 20, 12, tzinfo=timezone.utc)
+    antes = [linha(f"P{i}", "AF", posicao="2026-10-18") for i in range(10)] + [linha(f"O{i}", "ODONTO", posicao="2026-10-18") for i in range(4)]
+    monkeypatch.setattr(saude, "get_json", bnafar(antes))
+    m1 = saude.medicamentos(*FORTALEZA, agora=agora1)
+    assert m1["reporta"] and m1["produtos"] == 14 and m1["variacao_pct"] is None and m1["posicao_anterior"] is None
+    assert m1["municipio"] == {"codigo": "2304400", "nome": "FORTALEZA"} and [h["produtos"] for h in m1["historico"]] == [14]
+    assert saude.motivos_medicamentos(m1) == []
+    # 3 semanas depois: farmacia basica caiu de 10 para 7 produtos (-30%); odontologia subiu
+    agora2 = datetime(2026, 11, 11, 12, tzinfo=timezone.utc)
+    depois = [linha(f"P{i}", "AF") for i in range(7)] + [linha(f"O{i}", "ODONTO") for i in range(6)]
+    monkeypatch.setattr(saude, "get_json", bnafar(depois))
+    m2 = saude.medicamentos(*FORTALEZA, agora=agora2)
+    af = next(p for p in m2["programas"] if p["sigla"] == "AF")
+    assert (af["produtos"], af["produtos_antes"], af["variacao_pct"]) == (7, 10, -30.0)
+    assert (m2["produtos"], m2["produtos_antes"], m2["variacao_pct"], m2["posicao_anterior"]) == (13, 14, -7.1, "2026-10-18")
+    assert [h["produtos"] for h in m2["historico"]] == [14, 13]
+    assert saude.motivos_medicamentos(m2) == [(AMARELO, "farmácia básica com 30% menos produtos em estoque que em 18/10 (7 produtos, posição de 08/11)")]
+    m3 = saude.medicamentos(*FORTALEZA, agora=agora2)                     # mesma posicao de novo: nao duplica o snapshot
+    assert [h["produtos"] for h in m3["historico"]] == [14, 13]
+    rec = saude.recomendacoes({"medicamentos": m2})
+    assert rec[0]["texto"].startswith("A rede municipal tem menos remédios em estoque do que há 3 semanas (posição de 08/11)")
+    assert saude.resumo({"medicamentos": m2}) == "farmácia municipal com 7% menos produtos"
+
+
+def test_medicamentos_fora_do_brasil_sem_envio_e_parado(monkeypatch, banco_tmp):
+    assert saude.medicamentos(*LISBOA) == {"cobertura": False, "municipio": None, "reporta": False}
+    monkeypatch.setattr(saude, "get_json", bnafar([]))
+    assert saude.medicamentos(*FORTALEZA)["reporta"] is False
+    monkeypatch.setattr(saude, "get_json", bnafar([linha("A", posicao="2026-09-01")]))
+    m = saude.medicamentos(*FORTALEZA, agora=datetime(2026, 11, 11, tzinfo=timezone.utc))
+    assert m["reporta"] is False and m["dias_desde_posicao"] == 71 and saude.motivos_medicamentos(m) == []
+
+
+def test_medicamentos_pagina_a_consulta(monkeypatch, banco_tmp):
+    muitas = [linha(f"P{i}") for i in range(saude.BNAFAR_PAGINA + 5)]
+    urls = []
+    real = bnafar(muitas)
+    monkeypatch.setattr(saude, "get_json", lambda u: urls.append(u) or real(u))
+    m = saude.medicamentos(*FORTALEZA, agora=datetime(2026, 11, 11, tzinfo=timezone.utc))
+    assert m["produtos"] == saude.BNAFAR_PAGINA + 5 and len(urls) == 2 and "offset=10000" in urls[1]

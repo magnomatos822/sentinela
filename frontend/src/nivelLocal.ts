@@ -22,6 +22,8 @@ export function resumoSaude(a: SaudeCard): string {
   const doencas = a.mosquitos?.doencas ?? [];
   const d = doencas.find((x) => x.chave === "dengue") ?? doencas[0];
   if (d) partes.push(`${d.nome.toLowerCase()} ${d.nivel_nome}`);
+  const med = a.medicamentos;
+  if (med?.reporta && med.variacao_pct !== null && med.variacao_pct <= -20) partes.push(`farmácia municipal com ${Math.abs(med.variacao_pct).toFixed(0)}% menos produtos`);
   const meus = a.surtos?.lista.filter((s) => s.seu_pais && s.recente).length ?? 0;
   if (meus) partes.push(`${meus} surto(s) recente(s) no seu país`);
   return partes.join(" · ") || "Sem dados de saúde para este ponto";

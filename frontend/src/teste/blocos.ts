@@ -43,6 +43,13 @@ export const saudeCard = (extra: Partial<SaudeCard> = {}): SaudeCard => ({
     semanas: semanas(12, (i) => 2 + (i % 3)).map((s, i) => ({ t: s.t, semana: `${33 + i}/2026`, amostras: i === 11 ? 50 : 9000, influenza: 200,
       positividade: s.v, vsr: 100, completa: i !== 11 })),
     ultima: { t: "2026-10-26", semana: "43/2026", amostras: 9418, influenza: 214, positividade: 2.3, vsr: 107, completa: true } },
+  medicamentos: { cobertura: true, municipio: { codigo: "2304400", nome: "Fortaleza" }, reporta: true, posicao: "2026-11-08", dias_desde_posicao: 3,
+    unidades: 7, unidades_paradas: 1, produtos: 420, lotes: 1299, vencendo_30d: 12, posicao_anterior: "2026-10-18", produtos_antes: 500, variacao_pct: -16,
+    programas: [
+      { sigla: "AF", nome: "Farmácia básica", produtos: 120, lotes: 332, vencendo_30d: 5, produtos_antes: 160, variacao_pct: -25 },
+      { sigla: "ODONTO", nome: "Odontologia", produtos: 200, lotes: 380, vencendo_30d: 0, produtos_antes: 190, variacao_pct: 5.3 },
+      { sigla: "JUD", nome: "Demandas judiciais", produtos: 100, lotes: 312, vencendo_30d: 7, produtos_antes: null, variacao_pct: null }],
+    historico: [{ t: "2026-10-18", produtos: 500 }, { t: "2026-11-01", produtos: 450 }, { t: "2026-11-08", produtos: 420 }] },
   fumaca: { provavel: false, incendio_km: null, pm25: 10 },
   recomendacoes: [
     { grupo: "todos", texto: "Surto recente no seu país: Dengue - Brazil. Veja o boletim da OMS.", fonte: "OMS", card: "saude", nivel: 1 },

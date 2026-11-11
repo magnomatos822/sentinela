@@ -355,3 +355,7 @@ text-transform:uppercase}
 .tab-lin{display:grid;grid-template-columns:110px auto 1fr auto auto;gap:6px 12px;align-items:center;font-size:12.5px;font-family:var(--mono)}
 .tab-nome{font-weight:600;color:var(--tx)}
 @media (max-width:620px){.tab-lin{grid-template-columns:1fr auto;}}
+.tab-estoque{grid-template-columns:minmax(120px,1.4fr) auto auto 1fr}
+.var-queda{color:var(--v2);font-weight:600}.var-baixa{color:var(--v1)}.var-alta{color:var(--v0)}
+@media (max-width:620px){.tab-estoque{grid-template-columns:1fr auto}}
+.amb-mais summary{cursor:pointer;list-style:none}.amb-mais summary::before{content:'› ';color:var(--cy)}.amb-mais[open] summary::before{content:'⌄ '}

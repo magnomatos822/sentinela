@@ -6,17 +6,23 @@ Blocos (consultados em paralelo; uma fonte fora so desliga o proprio bloco):
 - incendios perto: do card Riscos (mesmo cache) -> cruzados com o PM2.5 viram "fumaca provavel";
 - doencas por mosquito (dengue, chikungunya, zika): InfoDengue por municipio, so no Brasil (malha do IBGE);
 - virus respiratorios: FluNet da OMS (influenza e VSR) pelo pais;
+- medicamentos na rede municipal: BNAFAR/Horus via API DATASUS, so no Brasil; a base so expoe a posicao atual e so o
+  que tem em estoque, por isso cada consulta nova grava um snapshot no SQLite e o sinal e a queda de produtos
+  distintos frente a uma posicao de >= 3 semanas atras (tabela saude_estoque);
 - surtos da OMS, com os do pais do usuario em destaque (a OMS cita o pais so no titulo, em ingles).
 Por cima, `recomendacoes` traduz tudo em acoes curtas para todos e para grupos sensiveis. Orientacao geral de saude
 publica, nao conselho medico.
 """
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from statistics import median
 
-from . import ambiente, local
-from .config import (AMARELO, SAUDE_CALOR, SAUDE_CALOR_EXTREMO_C, SAUDE_FRIO_C, SAUDE_FUMACA_KM, SAUDE_FUMACA_PM25,
-                     SAUDE_GRIPE_ALTA_PCT, SAUDE_INFODENGUE, SAUDE_SEMANAS, SAUDE_UV_RECOMENDA, VERDE, VERMELHO)
+from . import ambiente, banco, local
+from .config import (AMARELO, SAUDE_CALOR, SAUDE_CALOR_EXTREMO_C, SAUDE_ESTOQUE_COMPARA_DIAS, SAUDE_ESTOQUE_PARADO_DIAS,
+                     SAUDE_ESTOQUE_QUEDA_PCT, SAUDE_ESTOQUE_RETENCAO_DIAS, SAUDE_ESTOQUE_VENCE_DIAS,
+                     SAUDE_ESTOQUE_VIGENTE_DIAS, SAUDE_FRIO_C, SAUDE_FUMACA_KM, SAUDE_FUMACA_PM25, SAUDE_GRIPE_ALTA_PCT,
+                     SAUDE_INFODENGUE, SAUDE_SEMANAS, SAUDE_UV_RECOMENDA, VERDE, VERMELHO)
 from .util import get_json, ler_data, link_seguro
 
 OMS = "https://www.who.int/api/news/diseaseoutbreaknews?$orderby=PublicationDateAndTime%20desc&$top=10"
@@ -25,6 +31,11 @@ INFODENGUE = "https://info.dengue.mat.br/api/alertcity"
 DOENCAS = [("dengue", "Dengue"), ("chikungunya", "Chikungunya"), ("zika", "Zika")]
 NIVEIS_INFODENGUE = {1: "baixo", 2: "atenção", 3: "transmissão sustentada", 4: "epidemia"}
 FLUNET = "https://xmart-api-public.who.int/FLUMART/VIW_FNT"
+BNAFAR = "https://apidadosabertos.saude.gov.br/daf/estoque-medicamentos-bnafar-horus"
+BNAFAR_PAGINA, BNAFAR_MAX_PAGINAS = 10000, 5
+PROGRAMAS = {"AF": "Farmácia básica", "DST": "IST/HIV e hepatites", "JUD": "Demandas judiciais", "ODONTO": "Odontologia",
+             "PRODSAUDE": "Produtos para a saúde", "SAUDMULHER": "Saúde da mulher", "DIAB": "Diabetes", "HIPERT": "Hipertensão",
+             "ESTRAT": "Estratégico", "ESPEC": "Especializado", "TB": "Tuberculose", "HANS": "Hanseníase"}
 CALOR = ["sem risco", "moderado", "alto", "extremo"]
 
 
@@ -164,6 +175,109 @@ def respiratorios(lat, lon, janela="24h", agora=None):
             "ultima": ok[-1] if ok else None}
 
 
+# --- medicamentos na rede municipal (BNAFAR/Horus) -----------------------------------------------
+def preparar_estoque(con):
+    con.execute("CREATE TABLE IF NOT EXISTS saude_estoque(ts TEXT, municipio TEXT, posicao TEXT, programa TEXT, "
+                "produtos INTEGER, lotes INTEGER, vencendo INTEGER)")
+    con.execute("CREATE INDEX IF NOT EXISTS i_estoque ON saude_estoque(municipio, posicao)")
+
+
+def _linhas_bnafar(codigo6):
+    linhas = []
+    for pagina in range(BNAFAR_MAX_PAGINAS):
+        d = get_json(f"{BNAFAR}?codigo_municipio={codigo6}&limit={BNAFAR_PAGINA}&offset={pagina * BNAFAR_PAGINA}")
+        lote = next((v for v in d.values() if isinstance(v, list)), []) if isinstance(d, dict) else d  # a lista, seja qual for a chave
+        linhas += lote or []
+        if len(lote or []) < BNAFAR_PAGINA:
+            break
+    return linhas
+
+
+def resumir_estoque(linhas, hoje):
+    """Agrega a posicao vigente (linhas ate SAUDE_ESTOQUE_VIGENTE_DIAS da posicao mais nova) por programa."""
+    datas = sorted({x.get("data_posicao_estoque") for x in linhas if x.get("data_posicao_estoque")})
+    if not datas:
+        return None
+    posicao = date.fromisoformat(datas[-1][:10])
+    vigentes = [x for x in linhas if (posicao - date.fromisoformat(x["data_posicao_estoque"][:10])).days <= SAUDE_ESTOQUE_VIGENTE_DIAS]
+    por = defaultdict(lambda: {"produtos": set(), "lotes": 0, "vencendo": 0})
+    unidades, unidades_paradas = set(), set()
+    for x in linhas:
+        (unidades if x in vigentes else unidades_paradas).add(x.get("codigo_cnes"))
+    limite_venc = posicao + timedelta(days=SAUDE_ESTOQUE_VENCE_DIAS)
+    for x in vigentes:
+        p = por[(x.get("sigla_programa_saude") or "OUTROS").upper()]
+        p["produtos"].add(x.get("codigo_catmat"))
+        p["lotes"] += 1
+        v = (x.get("data_validade") or "")[:10]
+        try:
+            if v and date.fromisoformat(v) <= limite_venc:
+                p["vencendo"] += 1
+        except ValueError:
+            pass
+    programas = [{"sigla": s, "nome": PROGRAMAS.get(s, s), "produtos": len(p["produtos"]), "lotes": p["lotes"], "vencendo_30d": p["vencendo"]}
+                 for s, p in sorted(por.items(), key=lambda kv: -len(kv[1]["produtos"]))]
+    return {"posicao": posicao.isoformat(), "dias_desde_posicao": (hoje - posicao).days, "unidades": len(unidades),
+            "unidades_paradas": len(unidades_paradas - unidades), "programas": programas,
+            "produtos": sum(p["produtos"] for p in programas), "lotes": len(vigentes),
+            "vencendo_30d": sum(p["vencendo_30d"] for p in programas),
+            "municipio_nome": next((x.get("municipio") for x in vigentes if x.get("municipio")), "")}
+
+
+def _guardar_e_comparar(codigo, r, agora):
+    """Grava o snapshot desta posicao (uma vez) e busca a posicao mais recente com >= SAUDE_ESTOQUE_COMPARA_DIAS."""
+    con = banco.db()
+    try:
+        preparar_estoque(con)
+        if not con.execute("SELECT 1 FROM saude_estoque WHERE municipio=? AND posicao=? LIMIT 1", (codigo, r["posicao"])).fetchone():
+            con.executemany("INSERT INTO saude_estoque VALUES(?,?,?,?,?,?,?)",
+                            [(agora.isoformat(), codigo, r["posicao"], p["sigla"], p["produtos"], p["lotes"], p["vencendo_30d"])
+                             for p in r["programas"]])
+            con.execute("DELETE FROM saude_estoque WHERE posicao < ?", ((agora - timedelta(days=SAUDE_ESTOQUE_RETENCAO_DIAS)).date().isoformat(),))
+            con.commit()
+        corte = (date.fromisoformat(r["posicao"]) - timedelta(days=SAUDE_ESTOQUE_COMPARA_DIAS)).isoformat()
+        ref = con.execute("SELECT MAX(posicao) FROM saude_estoque WHERE municipio=? AND posicao<=?", (codigo, corte)).fetchone()[0]
+        antes = {}
+        if ref:
+            antes = {p: n for p, n in con.execute("SELECT programa, produtos FROM saude_estoque WHERE municipio=? AND posicao=?", (codigo, ref))}
+        historico = [{"t": p, "produtos": n} for p, n in con.execute(
+            "SELECT posicao, SUM(produtos) FROM saude_estoque WHERE municipio=? GROUP BY posicao ORDER BY posicao", (codigo,))]
+    finally:
+        con.close()
+    return ref, antes, historico
+
+
+def medicamentos(lat, lon, janela="24h", agora=None):
+    """Estoque da rede municipal (BNAFAR/Horus) com comparacao a uma posicao anterior guardada. So no Brasil."""
+    m = local.municipio(lat, lon)
+    if not m:
+        return {"cobertura": (local.pais(lat, lon) or {}).get("codigo") == "BR", "municipio": None, "reporta": False}
+    agora = agora or datetime.now(timezone.utc)
+    r = resumir_estoque(_linhas_bnafar(m["codigo"][:6]), agora.date())
+    if not r:
+        return {"cobertura": True, "municipio": {"codigo": m["codigo"], "nome": ""}, "reporta": False}
+    ref, antes, historico = _guardar_e_comparar(m["codigo"], r, agora)
+    var = lambda atual, ant: round(100 * (atual - ant) / ant, 1) if ant else None
+    for p in r["programas"]:
+        p["produtos_antes"] = antes.get(p["sigla"])
+        p["variacao_pct"] = var(p["produtos"], p["produtos_antes"])
+    total_antes = sum(antes.values()) if antes else None
+    return {"cobertura": True, "municipio": {"codigo": m["codigo"], "nome": r.pop("municipio_nome")},
+            "reporta": r["dias_desde_posicao"] <= SAUDE_ESTOQUE_PARADO_DIAS, **r, "posicao_anterior": ref,
+            "produtos_antes": total_antes, "variacao_pct": var(r["produtos"], total_antes), "historico": historico}
+
+
+def motivos_medicamentos(e):
+    if not e or not e.get("reporta"):
+        return []
+    af = next((p for p in e["programas"] if p["sigla"] == "AF"), None)
+    for nome, atual, var in ((("farmácia básica"), af and af["produtos"], af and af["variacao_pct"]), ("rede municipal", e["produtos"], e["variacao_pct"])):
+        if var is not None and var <= -SAUDE_ESTOQUE_QUEDA_PCT:
+            return [(AMARELO, f"{nome} com {abs(var):.0f}% menos produtos em estoque que em {e['posicao_anterior'][8:10]}/{e['posicao_anterior'][5:7]} "
+                              f"({atual} produtos, posição de {e['posicao'][8:10]}/{e['posicao'][5:7]})")]
+    return []
+
+
 # --- cruzamentos e nivel -------------------------------------------------------------------------
 def fumaca(r):
     """Incendio perto (Riscos) + PM2.5 alto agora (ar) -> fumaca provavel."""
@@ -214,7 +328,8 @@ def avaliar(r):
     f = fumaca(r)
     m_fumaca = [(AMARELO, f"fumaça provável: incêndio a {f['incendio_km']:.0f} km e PM2.5 {f['pm25']:.0f} µg/m³")] if f["provavel"] else []
     return ambiente.consolidar(ambiente.motivos_ar(r.get("ar")) + m_fumaca + motivos_calor(r.get("calor"))
-                               + motivos_mosquitos(r.get("mosquitos")) + motivos_surtos(r.get("surtos")))
+                               + motivos_mosquitos(r.get("mosquitos")) + motivos_medicamentos(r.get("medicamentos"))
+                               + motivos_surtos(r.get("surtos")))
 
 
 def _rec(grupo, texto, fonte, card="saude", nivel=AMARELO):
@@ -263,6 +378,11 @@ def recomendacoes(r):
     if u and u["positividade"] is not None and (u["positividade"] >= SAUDE_GRIPE_ALTA_PCT or g.get("tendencia") == "subindo"):
         saida.append(_rec("sensiveis", f"Gripe {'em alta' if g.get('tendencia') == 'subindo' else 'circulando'} no país ({u['positividade']:.0f}% dos testes): mantenha a vacina em dia e use máscara se tiver sintomas.",
                           "OMS FluNet", nivel=VERDE))
+    if motivos_medicamentos(r.get("medicamentos")):
+        e = r["medicamentos"]
+        saida.append(_rec("todos", f"A rede municipal tem menos remédios em estoque do que há 3 semanas (posição de {e['posicao'][8:10]}/{e['posicao'][5:7]}): "
+                          "confira seu medicamento de uso contínuo na farmácia da UBS antes de acabar e, se faltar, peça a prescrição com antecedência.",
+                          "BNAFAR/Hórus (DATASUS)"))
     meus = [x for x in (r.get("surtos") or {}).get("lista", []) if x["seu_pais"] and x["recente"]]
     if meus:
         saida.append(_rec("todos", f"Surto recente no seu país: {meus[0]['titulo']}. Veja o boletim da OMS.", "OMS", nivel=AMARELO))
@@ -274,7 +394,7 @@ def recomendacoes(r):
 
 BLOCOS = {"ar": lambda la, lo, j: ambiente.ar(la, lo, janela=j), "calor": calor, "incendios": incendios,
           "mosquitos": lambda la, lo, j: mosquitos(la, lo, j), "respiratorios": lambda la, lo, j: respiratorios(la, lo, j),
-          "surtos": surtos}
+          "medicamentos": lambda la, lo, j: medicamentos(la, lo, j), "surtos": surtos}
 
 
 def para_ponto(lat, lon, janela="24h"):
@@ -296,6 +416,8 @@ def resumo(r):
     if m and m.get("doencas"):
         d = next(x for x in m["doencas"] if x["chave"] == "dengue") if any(x["chave"] == "dengue" for x in m["doencas"]) else m["doencas"][0]
         partes.append(f"{d['nome'].lower()} {d['nivel_nome']}")
+    if motivos_medicamentos(r.get("medicamentos")):
+        partes.append(f"farmácia municipal com {abs(r['medicamentos']['variacao_pct'] or 0):.0f}% menos produtos")
     s = r.get("surtos")
     if s:
         meus = sum(1 for x in s["lista"] if x["seu_pais"] and x["recente"])
