@@ -532,9 +532,82 @@ export interface Agua {
   copia_de?: string | null;
 }
 
+export interface PrecoCombustivel {
+  nome: string;
+  unidade: string;
+  preco: number;
+  postos: number;
+  alerta: boolean;
+  preco_antes: number | null;
+  variacao_pct: number | null;
+  semanas: number | null;
+  serie: { semana: string; preco: number; postos: number }[];
+}
+
+/** Precos medios da ANP no municipio (ou estado). So Brasil. */
+export interface Combustivel {
+  cobertura: boolean;
+  escala?: string | null;
+  lugar?: string | null;
+  semana?: string | null;
+  produtos?: PrecoCombustivel[];
+}
+
+/** IPCA "alimentacao no domicilio" (IBGE). So Brasil. */
+export interface Alimentos {
+  cobertura: boolean;
+  area?: string | null;
+  propria?: boolean;
+  meses?: { mes: string; nome: string; variacao: number }[];
+  ultimo?: { mes: string; nome: string; variacao: number } | null;
+  acumulado_12m?: number | null;
+}
+
+export interface OcorrenciaVia {
+  tipo: string;
+  categoria: number | null; // iconCategory do TomTom: 8 via interditada, 11 alagamento, 1 acidente, 6 congestionamento
+  descricao: string | null;
+  de: string | null;
+  para: string | null;
+  vias: string[];
+  atraso_s: number | null;
+  gravidade: number | null;
+  inicio: string | null;
+  horas: number | null;
+  nova: boolean;
+  dois_sentidos: boolean;
+  km: number;
+  linha: [number, number][];
+}
+
+/** Ocorrencias de transito (TomTom) perto do usuario; inativo sem TOMTOM_KEY. */
+export interface Vias {
+  ativo: boolean;
+  raio_km?: number;
+  total?: number;
+  por_tipo?: Record<string, number>;
+  interdicoes_novas?: number;
+  alagamentos?: number;
+  lista?: OcorrenciaVia[];
+}
+
 export interface InfraCard extends CardBlocos {
   energia: Energia | null;
   agua: Agua | null;
+  combustivel?: Combustivel | null;
+  alimentos?: Alimentos | null;
+  vias?: Vias | null;
+}
+
+export interface LugarServico { nome: string | null; km: number; lat: number; lon: number; horario: string | null }
+
+/** Supermercados, farmacias, postos e hospitais perto (OpenStreetMap): onde ficam, nao se estao abertos. */
+export interface ServicosPerto {
+  raio_km: number;
+  contagem: Record<string, number>;
+  proximos: Record<string, LugarServico[]>;
+  erro: string | null;
+  pendente?: boolean; // o backend ainda consulta o OpenStreetMap
 }
 
 export interface EspacoClima {
@@ -574,4 +647,32 @@ export interface Embarcacoes {
   total?: number;
   por_categoria?: Record<string, number>;
   navios: Embarcacao[];
+}
+
+export interface Noticia {
+  titulo: string;
+  fonte: string;
+  fontes: string[]; // a mesma historia em varios veiculos
+  link: string | null;
+  data: string | null;
+  idioma: string;
+  categorias: string[];
+}
+
+/** Noticias no ponto: sua cidade, seu pais e sinais de crise no mundo. Informativo. */
+export interface NoticiasCard extends CardBlocos {
+  cidade: { cobertura: boolean; lugar: string | null; escala?: string | null; itens: Noticia[] } | null;
+  pais: { cobertura: boolean; pais: string | null; itens: Noticia[] } | null;
+  mundo: { itens: Noticia[]; falhas: string[] } | null;
+  linha: { t: string; crise: number }[];
+  por_categoria: Record<string, number>;
+}
+
+/** Nivel de cada card por bloco de horas (coleta de 15 min no ponto padrao do .env). */
+export interface HistoricoNiveis {
+  inicio: string;
+  bloco_h: number;
+  blocos: number;
+  ponto: Ponto;
+  niveis: Record<string, (0 | 1 | 2 | null)[]>;
 }

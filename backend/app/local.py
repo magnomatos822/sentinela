@@ -106,6 +106,21 @@ def uf(lat, lon):
     return UF_IBGE.get(str(m["codigo"])[:2]) if m else None
 
 
+IBGE_MUNICIPIO = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios/{codigo}"
+_nomes = {}  # codigo IBGE -> {"nome", "uf", "uf_nome"} (nao muda: guardado para sempre)
+
+
+def nome_municipio(codigo):
+    """Nome oficial e UF do municipio pela API de localidades do IBGE (so o codigo sai do servidor)."""
+    codigo = str(codigo)
+    if codigo not in _nomes:
+        from .util import get_json
+        d = get_json(IBGE_MUNICIPIO.format(codigo=codigo))
+        uf = (((d.get("microrregiao") or {}).get("mesorregiao") or {}).get("UF") or {})
+        _nomes[codigo] = {"nome": d["nome"], "uf": uf.get("sigla"), "uf_nome": uf.get("nome")}
+    return _nomes[codigo]
+
+
 def regiao(lat, lon):
     """{"codigo": "BR-CE", "pais": "BR", "nome": "Ceará", "ne": 621} ou None (oceano, ilha muito pequena)."""
     return _localizar(_carregar_regioes(), lat, lon)

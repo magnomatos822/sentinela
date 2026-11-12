@@ -15,19 +15,19 @@ const ok = { estado: estadoTeste(), erro: null, ultimaResposta: new Date("2026-1
 describe("Painel", () => {
   it("abre na visao geral com os 9 setores e a barra lateral", () => {
     const { container } = render(<Painel leitura={ok} />);
-    expect(container.querySelectorAll(".mini")).toHaveLength(9);
+    expect(container.querySelectorAll(".vg-dom")).toHaveLength(9);
     expect(container.querySelectorAll(".lateral .item")).toHaveLength(10);
     expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-00");
     expect(container.querySelector(".geral")?.className).toContain("n1");
     expect(screen.getByText("REDE ONLINE")).toBeTruthy();
-    expect(container.querySelector(".mini.nx")).toBeTruthy(); // nivel null -> cinza
+    expect(container.querySelector(".vg-dom.nx")).toBeTruthy(); // nivel null -> cinza
   });
 
   it("abre a aba da ancora e mostra o mapa com a foto da coleta enquanto o ao vivo nao chega", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); // ao vivo pendente
     window.location.hash = "#sec-07";
     const { container } = render(<Painel leitura={ok} />);
-    expect(container.querySelector(".mini")).toBeNull();
+    expect(container.querySelector(".vg-dom")).toBeNull();
     expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-07");
     expect(container.querySelector(".mapa")?.getAttribute("aria-label")).toBe("Mapa: 4 aeronave(s) a até 50 km");
     expect(container.querySelectorAll(".alvos li")).toHaveLength(4);
@@ -48,7 +48,7 @@ describe("Painel", () => {
   it("falha da API mostra aviso e mantem o ultimo estado", () => {
     const { container } = render(<Painel leitura={{ ...ok, erro: "HTTP 502" }} />);
     expect(screen.getByRole("alert").textContent).toMatch(/Dados desatualizados · última resposta 10\/11\/2026 13:16 · HTTP 502/);
-    expect(container.querySelectorAll(".mini")).toHaveLength(9);
+    expect(container.querySelectorAll(".vg-dom")).toHaveLength(9);
   });
 
   it("barra lateral mostra o pais da localizacao e o botao explica quando nao da para localizar", async () => {

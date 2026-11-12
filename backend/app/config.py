@@ -45,30 +45,18 @@ LIMIAR = {
     "voos_min_amostras": 10,
 }
 
-FEEDS = [  # (nome, url, e_local)
-    ("G1 Ceará", "https://g1.globo.com/rss/g1/ce/ceara/", True),
-    ("G1", "https://g1.globo.com/rss/g1/", False),
-    ("Folha Mundo", "https://feeds.folha.uol.com.br/mundo/rss091.xml", False),
-    ("Agência Brasil", "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml", False),
-    ("BBC World", "https://feeds.bbci.co.uk/news/world/rss.xml", False),
-    ("The Guardian", "https://www.theguardian.com/world/rss", False),
-    ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml", False),
-    ("NYT World", "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", False),
-    ("DW", "https://rss.dw.com/rdf/rss-en-all", False),
-    ("France 24", "https://www.france24.com/en/rss", False),
+# Noticias (app/noticias.py): cidade e pais vem do Google News pela posicao; estes sao os feeds do "mundo"
+FEEDS = [  # (nome, url, idioma)
+    ("Folha Mundo", "https://feeds.folha.uol.com.br/mundo/rss091.xml", "pt"),
+    ("BBC World", "https://feeds.bbci.co.uk/news/world/rss.xml", "en"),
+    ("The Guardian", "https://www.theguardian.com/world/rss", "en"),
+    ("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml", "en"),
+    ("NYT World", "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "en"),
+    ("DW", "https://rss.dw.com/rdf/rss-en-all", "en"),
+    ("France 24", "https://www.france24.com/en/rss", "en"),
 ]
-
-TERMOS_CRISE = [
-    "apagao", "blackout", "power outage", "cabo submarino", "submarine cable", "undersea cable",
-    "pandemia", "pandemic", "surto", "outbreak", "h5n1", "gripe aviaria", "bird flu",
-    "tempestade solar", "solar storm", "geomagnetic", "geomagnetica",
-    "nuclear", "ciberataque", "ataque hacker", "cyberattack", "cyber attack",
-    "desabastecimento", "racionamento", "falta de agua", "falta de combustivel", "shortage",
-    "toque de recolher", "curfew", "calamidade", "estado de emergencia", "state of emergency",
-    "ataques criminosos", "faccao", "faccoes", "onda de ataques", "greve geral",
-    "enchente", "alagamento", "ressaca", "tsunami",
-]
-TERMOS_LOCAIS = ["fortaleza", "ceara", "caucaia", "pecem", "maracanau", "nordeste"]
+NOTICIAS_CACHE_S = 900                # cada feed/busca reaproveitado por este tempo
+NOTICIAS_HORAS = 48                   # manchetes mais velhas que isso saem (RSS guarda pouco mais que isso)
 
 HOSTS_TESTE = [  # conectividade medida daqui, do seu ponto de rede
     ("Cloudflare DNS", "1.1.1.1", 443),
@@ -190,5 +178,17 @@ ANA_RAIO_KM = 100                     # reservatorios monitorados pela ANA a ate
 ANA_VOLUME_BAIXO_PCT = 20             # volume agregado (ponderado pela capacidade) abaixo disso -> amarelo
 ANA_MEDICAO_VELHA_DIAS = 15           # medicao mais velha que isso nao entra no agregado
 ANA_CACHE_S = 3600                    # camadas do SAR reaproveitadas por este tempo (a ultima copia boa fica em disco)
+ANP_PAGINA = ("https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/"
+              "levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas")
+ANP_SEMANAS = 5                       # resumos semanais lidos (a variacao compara a ultima com 4 semanas antes)
+ANP_ALTA_PCT = 10                     # gasolina, diesel ou GLP subindo isso em 4 semanas -> amarelo (pressao no abastecimento)
+IPCA_MESES = 6                        # meses de variacao do IPCA de alimentos mostrados
+OSM_RAIO_M = 3000                     # estabelecimentos essenciais (OpenStreetMap) a ate isso do usuario
+OSM_CACHE_S = 86400
+TOMTOM_KEY = os.environ.get("TOMTOM_KEY") or ""   # vias (TomTom Traffic Incidents, chave gratuita); vazio = bloco inativo
+VIAS_RAIO_KM = 10                     # ocorrencias de transito a ate isso do usuario
+VIAS_NOVAS_H = 6                      # interdicao que comecou ha ate isso conta como nova...
+VIAS_NOVAS_MIN = 3                    # ...e tantas novas -> amarelo (as antigas, ex.: obras, sao contexto); alagamento -> amarelo
+VIAS_CACHE_S = 300
 RISCOS_MUNDO_LENTOS = ("DR",)        # eventos lentos (seca): no "mundo" so se forem no pais do usuario
 RISCOS_GDACS_KM = 500                 # desastre GDACS conta como "perto" se voce esta na area dele ou a ate isso do ponto

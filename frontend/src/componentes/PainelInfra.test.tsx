@@ -1,19 +1,73 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { infraCard, saudeCard } from "../teste/blocos";
 import { PainelConectividade } from "./PainelConectividade";
-import { PainelInfra } from "./PainelInfra";
+import { BlocoAlimentos, BlocoCombustivel, BlocoServicos, BlocoVias, PainelInfra } from "./PainelInfra";
+import { servicosEmCrise } from "../servicos";
+import type { Combustivel, OcorrenciaVia } from "../tipos";
+import { waitFor } from "@testing-library/react";
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const comb = (extra: Partial<Combustivel> = {}): Combustivel => ({ cobertura: true, escala: "municipio", lugar: "Fortaleza (CE)", semana: "2026-11-07",
+  produtos: [
+    { nome: "Gasolina comum", unidade: "R$/l", preco: 6.98, postos: 44, alerta: true, preco_antes: 6.98, variacao_pct: 0, semanas: 3, serie: [] },
+    { nome: "Botijão de gás (13 kg)", unidade: "R$/13 kg", preco: 115.8, postos: 21, alerta: true, preco_antes: 104.5, variacao_pct: 10.8, semanas: 3, serie: [] },
+    { nome: "Etanol", unidade: "R$/l", preco: 4.93, postos: 47, alerta: false, preco_antes: null, variacao_pct: null, semanas: null, serie: [] }], ...extra });
+const alim = { cobertura: true, area: "Fortaleza (CE)", propria: true, acumulado_12m: 5.51,
+  meses: [{ mes: "202609", nome: "setembro 2026", variacao: 0.4 }, { mes: "202610", nome: "outubro 2026", variacao: 0.95 }],
+  ultimo: { mes: "202610", nome: "outubro 2026", variacao: 0.95 } };
+
+describe("Combustível, alimentos e abastecimento", () => {
+  it("combustível com alta marcada, estado quando o município não é pesquisado e fora do Brasil", () => {
+    const { container } = render(<BlocoCombustivel c={comb()} />);
+    const linhas = [...container.querySelectorAll(".tab-comb")].map((l) => l.textContent);
+    expect(linhas).toEqual(["produtopreço3 sem.postos", "Gasolina comumR$ 6,980,0%44 p.", "Botijão de gás (13 kg)R$ 115,80+10,8%21 p.", "EtanolR$ 4,93—47 p."]);
+    expect(container.querySelectorAll(".tab-comb")[2].querySelector(".var-queda")).toBeTruthy();
+    cleanup();
+    render(<BlocoCombustivel c={comb({ escala: "estado", lugar: "Pará" })} />);
+    expect(screen.getByText(/^Pará \(seu município não é pesquisado: média do estado\)/)).toBeTruthy();
+    cleanup();
+    render(<BlocoCombustivel c={{ cobertura: false }} />);
+    expect(screen.getByText("Fonte não cobre sua região: a ANP pesquisa só o Brasil.")).toBeTruthy();
+  });
+
+  it("alimentos com barras e quadro de serviços com as linhas novas", () => {
+    const { container } = render(<BlocoAlimentos a={alim} />);
+    expect(screen.getByText("+0,9%")).toBeTruthy();
+    expect(container.querySelectorAll(".ipca-barras span").length).toBe(2);
+    const l = servicosEmCrise(infraCard({ combustivel: comb(), alimentos: alim }), null, null);
+    expect(l.find((x) => x.servico === "Combustível")).toMatchObject({ estado: "n1", texto: "botijão de gás (13 kg) +11% em 3 semanas: pressão no abastecimento" });
+    expect(l.find((x) => x.servico === "Preço dos alimentos")?.texto).toBe("+0,95% em outubro 2026 · 5,5% em 12 meses (Fortaleza (CE))");
+  });
+
+  it("abastecimento perto: contagem, mais próximos e erro do OpenStreetMap", async () => {
+    const resp = { raio_km: 3, erro: null, contagem: { supermercado: 46, farmacia: 78, posto: 57, hospital: 4 },
+      proximos: { supermercado: [{ nome: "Mercado A", km: 0.6, lat: 0, lon: 0, horario: "Mo-Su 07:00-22:00" }], farmacia: [{ nome: null, km: 0.3, lat: 0, lon: 0, horario: null }] } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(resp), { status: 200 })));
+    const { container } = render(<BlocoServicos centro={{ lat: -3.72, lon: -38.54 }} />);
+    await waitFor(() => expect(container.querySelectorAll(".serv-cont .mar-val").length).toBe(4));
+    expect([...container.querySelectorAll(".serv-cont .mar-val")].map((x) => x.textContent)).toEqual(["46", "78", "57", "4"]);
+    expect([...container.querySelectorAll(".tab-estoque")].map((x) => x.textContent)).toEqual(
+      ["Mercado AsupermercadoMo-Su 07:00-22:000,6 km", "Farmácia sem nomefarmáciahorário não cadastrado0,3 km"]);
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...resp, contagem: {}, proximos: {}, erro: "OpenStreetMap indisponível (TimeoutError)" }), { status: 200 })));
+    render(<BlocoServicos centro={{ lat: -3.72, lon: -38.54 }} />);
+    await waitFor(() => expect(screen.getByText(/^OpenStreetMap indisponível \(TimeoutError\)\. O servidor público/)).toBeTruthy());
+  });
 });
 
 describe("PainelInfra", () => {
   it("energia com gráfico e energia armazenada; água com agregado e medição antiga marcada", () => {
     const { container } = render(<ProvedorJanela><PainelInfra dados={infraCard()} erro={null} /></ProvedorJanela>);
-    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(["Energia elétrica (ONS)", "Água: reservatórios (ANA)"]);
+    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
+      ["Energia elétrica (ONS)", "Água: reservatórios (ANA)", "Combustível (ANP)", "Preço dos alimentos (IBGE)", "Vias e trânsito (TomTom)",
+        "Abastecimento perto de você"]);
     expect(screen.getByText("97%")).toBeTruthy();
     expect(screen.getByText(/^Ceará: 3\.823 MW verificados · 3\.931 MW programados/)).toBeTruthy();
     expect(screen.getByText(/^Carga \(MW\) · 24 h atrás/)).toBeTruthy();
@@ -55,5 +109,29 @@ describe("PainelInfra", () => {
     expect(itens[3].querySelector("a")?.getAttribute("href")).toBe("#sec-05");
     expect(itens[2].className).toContain("nx");                      // sem medida de conectividade ainda
     expect(screen.getByText("Internet")).toBeTruthy();
+  });
+});
+
+const oc = (extra: Partial<OcorrenciaVia>): OcorrenciaVia => ({ tipo: "via interditada", categoria: 8, descricao: "Encerrado/a", de: "Rua A", para: "Rua B",
+  vias: [], atraso_s: null, gravidade: 4, inicio: null, horas: 1, nova: true, dois_sentidos: true, km: 0.7, linha: [[-3.72, -38.53], [-3.721, -38.531]], ...extra });
+
+describe("Vias e trânsito", () => {
+  it("interdições novas, alagamento em destaque, congestionamento só no mapa e sem chave", () => {
+    const v = { ativo: true, raio_km: 10, total: 4, interdicoes_novas: 1, alagamentos: 1,
+      por_tipo: { "via interditada": 2, alagamento: 1, congestionamento: 1 },
+      lista: [oc({ tipo: "alagamento", categoria: 11, de: "Av Beira Mar", para: "Rua Z", nova: false, dois_sentidos: false, km: 2 }),
+        oc({}), oc({ de: "Obra G", para: "Obra H", nova: false, horas: 480, dois_sentidos: false, km: 3 }),
+        oc({ tipo: "congestionamento", categoria: 6, de: "Av X", para: "Av Y", nova: false, km: 0.3 })] };
+    const { container } = render(<BlocoVias v={v} centro={{ lat: -3.72, lon: -38.54 }} />);
+    expect(container.querySelector(".aqi-num")?.className).toContain("var-baixa");                 // alagamento pesa
+    const linhas = [...container.querySelectorAll(".tab-emb")].map((l) => l.textContent);
+    expect(linhas).toEqual(["alagamentoAv Beira Mar → Rua Zhá 1 h2,0 km", "via interditada · novaRua A → Rua Bdois sentidos · há 1 h0,7 km",
+      "via interditadaObra G → Obra Hhá 20 dias3,0 km"]);                                           // congestionamento fica so no mapa
+    expect(container.querySelector(".mapa-emb")?.getAttribute("aria-label")).toBe("Mapa de trânsito: 4 ocorrência(s) a até 10 km");
+    const l = servicosEmCrise(infraCard({ vias: v }), null, null).find((x) => x.servico === "Vias e trânsito");
+    expect(l).toMatchObject({ estado: "n1", texto: "1 alagamento(s) · 1 interdição(ões) nova(s) em 6 h · 2 interditada(s) no total a até 10 km" });
+    cleanup();
+    render(<BlocoVias v={{ ativo: false }} centro={{ lat: 0, lon: 0 }} />);
+    expect(screen.getByText(/^Inativo: defina TOMTOM_KEY/)).toBeTruthy();
   });
 });

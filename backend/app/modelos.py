@@ -631,10 +631,95 @@ class Agua(BaseModel):
     copia_de: Optional[str] = None          # alguma camada veio da ultima copia guardada (ANA vazia agora)
 
 
+class PrecoCombustivel(BaseModel):
+    nome: str
+    unidade: str
+    preco: float
+    postos: int
+    alerta: bool                            # entra no sinal de alta (gasolina, diesel, GLP)
+    preco_antes: Optional[float] = None
+    variacao_pct: Optional[float] = None
+    semanas: Optional[int] = None           # semanas entre o preco antigo e o atual
+    serie: list[dict] = []                  # [{semana (data final), preco, postos}] do mais antigo ao atual
+
+
+class Combustivel(BaseModel):
+    """Precos medios do levantamento semanal da ANP no municipio (ou no estado, se nao for pesquisado)."""
+    cobertura: bool
+    escala: Optional[str] = None            # municipio | estado
+    lugar: Optional[str] = None
+    semana: Optional[str] = None            # data final da semana mais recente
+    produtos: list[PrecoCombustivel] = []
+
+
+class MesIpca(BaseModel):
+    mes: str
+    nome: str
+    variacao: float
+
+
+class Alimentos(BaseModel):
+    """IPCA "alimentacao no domicilio" (IBGE) da area medida do estado, ou do Brasil."""
+    cobertura: bool
+    area: Optional[str] = None
+    propria: bool = False                   # False: o estado nao tem area medida (mostra o Brasil)
+    meses: list[MesIpca] = []
+    ultimo: Optional[MesIpca] = None
+    acumulado_12m: Optional[float] = None
+
+
+class OcorrenciaVia(BaseModel):
+    tipo: str
+    categoria: Optional[int] = None         # iconCategory do TomTom (8 interditada, 11 alagamento, 1 acidente...)
+    descricao: Optional[str] = None
+    de: Optional[str] = None
+    para: Optional[str] = None
+    vias: list[str] = []
+    atraso_s: Optional[int] = None
+    gravidade: Optional[int] = None         # 0 desconhecida a 4 (via interditada)
+    inicio: Optional[datetime] = None
+    horas: Optional[float] = None           # ha quanto tempo comecou
+    nova: bool = False                      # interdicao que comecou ha ate VIAS_NOVAS_H
+    dois_sentidos: bool = False             # a fonte manda uma ocorrencia por sentido: juntadas
+    km: float
+    linha: list[list[float]] = []           # [[lat, lon]] simplificada
+
+
+class Vias(BaseModel):
+    """Ocorrencias de transito (TomTom) a ate raio_km. Sem TOMTOM_KEY o bloco fica inativo."""
+    ativo: bool
+    raio_km: int = 0
+    total: int = 0
+    por_tipo: dict[str, int] = {}
+    interdicoes_novas: int = 0
+    alagamentos: int = 0
+    lista: list[OcorrenciaVia] = []
+
+
 class InfraCard(CardBlocos):
-    """Infraestrutura no ponto: energia (ONS) e agua (ANA). So Brasil."""
+    """Infraestrutura no ponto: energia (ONS), agua (ANA), combustivel (ANP) e alimentos (IBGE). So Brasil."""
     energia: Optional[Energia] = None
     agua: Optional[Agua] = None
+    combustivel: Optional[Combustivel] = None
+    alimentos: Optional[Alimentos] = None
+    vias: Optional[Vias] = None
+
+
+class LugarServico(BaseModel):
+    nome: Optional[str] = None
+    km: float
+    lat: float
+    lon: float
+    horario: Optional[str] = None           # opening_hours do OSM, como cadastrado
+
+
+class ServicosPerto(BaseModel):
+    """Supermercados, farmacias, postos e hospitais a ate raio_km (OpenStreetMap). Onde ficam, nao se estao abertos."""
+    raio_km: float
+    contagem: dict[str, int] = {}
+    proximos: dict[str, list[LugarServico]] = {}
+    erro: Optional[str] = None
+    pendente: bool = False                  # consulta ao OpenStreetMap em andamento: pergunte de novo em segundos
 
 
 class HoraMar(BaseModel):
@@ -785,3 +870,54 @@ class Embarcacoes(BaseModel):
     total: int = 0
     por_categoria: dict[str, int] = {}
     navios: list[Embarcacao] = []
+
+
+class Noticia(BaseModel):
+    titulo: str
+    fonte: str
+    fontes: list[str]                       # a mesma historia em varios veiculos
+    link: Optional[str] = None
+    data: Optional[datetime] = None
+    idioma: str
+    categorias: list[str]                   # conflito, saude, clima, infraestrutura, abastecimento, ciber, social
+
+
+class NoticiasCidade(BaseModel):
+    cobertura: bool
+    lugar: Optional[str] = None             # "Fortaleza (CE)" ou o estado/provincia fora do Brasil
+    escala: Optional[str] = None            # municipio | estado
+    itens: list[Noticia] = []
+
+
+class NoticiasPais(BaseModel):
+    cobertura: bool
+    pais: Optional[str] = None
+    itens: list[Noticia] = []
+
+
+class NoticiasMundo(BaseModel):
+    itens: list[Noticia] = []
+    falhas: list[str] = []
+
+
+class BlocoLinha(BaseModel):
+    t: datetime
+    crise: int
+
+
+class NoticiasCard(CardBlocos):
+    """Noticias no ponto: sua cidade, seu pais e sinais de crise no mundo. Informativo (sempre VERDE)."""
+    cidade: Optional[NoticiasCidade] = None
+    pais: Optional[NoticiasPais] = None
+    mundo: Optional[NoticiasMundo] = None
+    linha: list[BlocoLinha] = []
+    por_categoria: dict[str, int] = {}
+
+
+class HistoricoNiveis(BaseModel):
+    """Nivel de cada card por bloco de horas (ponto padrao do .env, o unico gravado pela coleta de 15 min)."""
+    inicio: datetime
+    bloco_h: int
+    blocos: int
+    ponto: Ponto
+    niveis: dict[str, list[Optional[int]]]

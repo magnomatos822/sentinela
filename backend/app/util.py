@@ -1,5 +1,8 @@
 """Utilitarios compartilhados pelos coletores."""
+import gzip
+import io
 import json
+import zipfile
 import math
 import unicodedata
 import urllib.request
@@ -14,14 +17,16 @@ def agora():
     return datetime.now(FUSO)
 
 
-def http_get(url):
+def http_get(url, timeout=TIMEOUT):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-        return r.read()
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        dados = r.read()
+    # alguns servidores (ex.: IBGE) mandam gzip mesmo sem Accept-Encoding
+    return gzip.decompress(dados) if dados[:2] == b"\x1f\x8b" else dados
 
 
-def get_json(url):
-    return json.loads(http_get(url).decode("utf-8", "replace"))
+def get_json(url, timeout=TIMEOUT):
+    return json.loads(http_get(url, timeout).decode("utf-8", "replace"))
 
 
 def norm(txt):
@@ -89,3 +94,33 @@ def link_seguro(u):
 
 def R(nivel, resumo, detalhes=None, dados=None):
     return {"nivel": nivel, "resumo": resumo, "detalhes": detalhes or [], "dados": dados or {}}
+
+
+_NS_XLSX = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+            "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+
+
+def ler_xlsx(dados):
+    """XLSX -> {nome da aba: [[valores da linha]]} so com a biblioteca padrao (texto ou numero como texto)."""
+    z = zipfile.ZipFile(io.BytesIO(dados))
+    ss = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        ss = ["".join(t.itertext()) for t in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", _NS_XLSX)]
+    rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+    abas = {}
+    for sh in ET.fromstring(z.read("xl/workbook.xml")).find("m:sheets", _NS_XLSX):
+        alvo = rels[sh.get(f"{{{_NS_XLSX['r']}}}id")].lstrip("/")
+        alvo = alvo if alvo.startswith("xl/") else f"xl/{alvo}"
+        linhas = []
+        for r in ET.fromstring(z.read(alvo)).find("m:sheetData", _NS_XLSX):
+            vals = []
+            for c in r:
+                v = c.find("m:v", _NS_XLSX)
+                if v is None:
+                    t = c.find("m:is", _NS_XLSX)
+                    vals.append("".join(t.itertext()) if t is not None else "")
+                else:
+                    vals.append(ss[int(v.text)] if c.get("t") == "s" else v.text)
+            linhas.append(vals)
+        abas[sh.get("name")] = linhas
+    return abas

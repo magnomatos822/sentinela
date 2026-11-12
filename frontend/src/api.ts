@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, InfraCard, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -179,4 +179,30 @@ export const urlEmbarcacoes = (p: Ponto | null) =>
 export function useEmbarcacoes(p: Ponto | null, intervalo = INTERVALO_EMBARCACOES_MS) {
   const url = urlEmbarcacoes(p);
   return usePeriodico(url, (s) => getJson<Embarcacoes>(url, s), intervalo);
+}
+
+export const INTERVALO_NOTICIAS_MS = 900_000;
+export const urlNoticias = (p: Ponto | null) => urlPorPonto("/api/noticias", p);
+
+/** Noticias da cidade e do pais do usuario e sinais de crise no mundo, a cada 15 min. */
+export function useNoticias(p: Ponto | null) {
+  const url = urlNoticias(p);
+  return usePeriodico(url, (s) => getJson<NoticiasCard>(url, s), INTERVALO_NOTICIAS_MS);
+}
+
+/** Historico de niveis (7 dias, blocos de 3 h) do ponto de coleta, a cada 15 min. */
+export function useHistorico(intervalo = 900_000) {
+  return usePeriodico("/api/historico", (s) => getJson<HistoricoNiveis>("/api/historico", s), intervalo);
+}
+
+export const urlServicosPerto = (p: Ponto | null) => urlPorPonto("/api/servicos-perto", p);
+
+/** Estabelecimentos essenciais perto (OSM): muda devagar, consulta a cada hora (o backend guarda 1 dia). Enquanto o
+ * backend ainda consulta o Overpass (pendente), pergunta de novo em 20 s. */
+export function useServicosPerto(p: Ponto | null, intervalo = 3_600_000) {
+  const url = urlServicosPerto(p);
+  const [pendente, setPendente] = useState(false);
+  const r = usePeriodico(url, (s) => getJson<ServicosPerto>(url, s), pendente ? 20_000 : intervalo);
+  useEffect(() => setPendente(!!r.dados?.pendente), [r.dados]);
+  return r;
 }

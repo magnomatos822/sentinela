@@ -39,6 +39,26 @@ export function servicosEmCrise(infra: InfraCard | null, conect: Conectividade |
     texto: a.total ? "reservatórios perto de você sem medição recente" : `nenhum reservatório monitorado a até ${a.raio_km} km` });
   else linhas.push({ servico: "Água (reservatórios)", estado: a.agregado_pct < 20 ? "n1" : "n0", fonte: "ANA",
     texto: `${a.agregado_pct.toFixed(0)}% do volume a até ${a.raio_km} km${a.agregado_pct < 20 ? ": risco de racionamento" : ""}` });
+  const c = infra?.combustivel;
+  if (c?.cobertura && c.produtos?.length) {
+    const altas = c.produtos.filter((x) => x.alerta && (x.variacao_pct ?? 0) >= 10);
+    const gas = c.produtos.find((x) => x.nome === "Gasolina comum") ?? c.produtos[0];
+    linhas.push({ servico: "Combustível", fonte: "ANP", estado: altas.length ? "n1" : "n0",
+      texto: altas.length ? `${altas.map((x) => `${x.nome.toLowerCase()} +${x.variacao_pct!.toFixed(0)}%`).join(", ")} em ${altas[0].semanas} semanas: pressão no abastecimento`
+        : `${gas.nome.toLowerCase()} R$ ${gas.preco.toFixed(2).replace(".", ",")}${gas.variacao_pct != null ? ` (${gas.variacao_pct > 0 ? "+" : ""}${gas.variacao_pct.toFixed(1).replace(".", ",")}% em ${gas.semanas} sem.)` : ""} em ${c.lugar}` });
+  }
+  const al = infra?.alimentos;
+  if (al?.cobertura && al.ultimo) {
+    linhas.push({ servico: "Preço dos alimentos", fonte: "IBGE", estado: "n0",
+      texto: `${al.ultimo.variacao > 0 ? "+" : ""}${al.ultimo.variacao.toFixed(2).replace(".", ",")}% em ${al.ultimo.nome}${al.acumulado_12m != null ? ` · ${al.acumulado_12m.toFixed(1).replace(".", ",")}% em 12 meses` : ""} (${al.propria ? al.area : "Brasil"})` });
+  }
+  const v = infra?.vias;
+  if (v?.ativo) {
+    const alerta = (v.alagamentos ?? 0) > 0 || (v.interdicoes_novas ?? 0) >= 3;
+    linhas.push({ servico: "Vias e trânsito", fonte: "TomTom", estado: alerta ? "n1" : "n0",
+      texto: (v.alagamentos ? `${v.alagamentos} alagamento(s) · ` : "") + `${v.interdicoes_novas ?? 0} interdição(ões) nova(s) em 6 h`
+        + ` · ${v.por_tipo?.["via interditada"] ?? 0} interditada(s) no total a até ${v.raio_km} km` });
+  }
   const reg = conect?.regional?.find((r) => r.estado) ?? null;
   if (!reg) linhas.push({ servico: "Internet na sua região", estado: "nx", texto: "visão regional indisponível", fonte: "IODA" });
   else linhas.push({ servico: "Internet na sua região", fonte: "IODA",

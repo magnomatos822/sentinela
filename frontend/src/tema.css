@@ -378,3 +378,72 @@ background:var(--c);border:0}
 .tab-emb{grid-template-columns:minmax(120px,1.2fr) minmax(90px,auto) 1fr auto}
 .emb-socorro,.emb-socorro .tab-nome{color:var(--v2);font-weight:700}
 @media (max-width:620px){.tab-emb{grid-template-columns:1fr auto}}
+/* Noticias: chips de categoria (texto + cor), filtros, lista */
+.cat-n-conflito{--c:#ff8a3d}.cat-n-saude{--c:#b48cff}.cat-n-clima{--c:#3ee6ff}.cat-n-infraestrutura{--c:#e6d36a}
+.cat-n-abastecimento{--c:#7bd88f}.cat-n-ciber{--c:#ff7ab6}.cat-n-social{--c:#8aa0ab}
+.not-chip{display:inline-block;font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:1px 6px;margin-right:6px;
+border:1px solid var(--c);color:var(--c);vertical-align:1px;white-space:nowrap}
+.not-filtros{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.not-filtros button{font:600 11px var(--mono);letter-spacing:.06em;padding:4px 9px;background:transparent;color:var(--c,var(--tx));
+border:1px solid var(--c,var(--linha));cursor:pointer}
+.not-filtros button.ativo{background:var(--c,var(--cy));color:#04070b}
+.not-filtros button:first-child{--c:var(--cy)}
+ul.not-lista{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:9px}
+ul.not-lista li.not-item{padding-left:0;line-height:1.4}
+ul.not-lista li.not-item::before{content:none}
+.not-tit{font-size:13.5px;color:var(--tx)}
+.not-tit a{color:var(--tx);text-decoration:none}.not-tit a:hover{color:var(--cy);text-decoration:underline}
+.not-item:not(.crise) .not-tit{color:#b9d6dd}
+.not-meta{font:11px var(--mono);color:var(--mu);margin-top:2px}
+/* Visao geral estrategica */
+.vg-brief{padding:12px 14px;margin-bottom:10px;background:var(--painel);border:1px solid var(--linha);border-left:3px solid var(--c)}
+.vg-brief .amb-tit{color:var(--c)}
+.vg-fazer{margin-top:10px}.vg-fazer .rot{font:600 10.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mu)}
+.vg-fazer ol{margin:4px 0 0;padding-left:20px;font-size:13px;color:var(--tx);line-height:1.45}
+.vg-mudou{margin-top:10px;font:12px var(--mono);color:var(--mu)}.vg-mudou b{color:var(--c)}
+.vg-48{padding:12px 14px;margin-bottom:10px;background:var(--painel);border:1px solid var(--linha)}
+.vg-trilha{position:relative;margin:10px 8px 26px;border-bottom:1px solid var(--linha)}
+.vg-marca{position:absolute;bottom:-1px;top:0;border-left:1px dashed var(--linha)}
+.vg-marca small{position:absolute;bottom:-18px;left:-14px;font:10px var(--mono);color:var(--mu);white-space:nowrap}
+.vg-marca:first-child{border-left:1px solid var(--cy)}.vg-marca:first-child small{color:var(--cy)}
+.vg-ev{position:absolute;display:flex;align-items:center;gap:6px;height:22px;white-space:nowrap;color:var(--tx);text-decoration:none;
+font:600 11px var(--mono);max-width:60%}
+.vg-ev:hover{color:var(--c);text-decoration:none}
+.vg-ev .vg-ponto{width:9px;height:9px;transform:rotate(45deg);background:var(--c);box-shadow:0 0 6px var(--c);flex:none}
+.vg-ev.faixa{flex-direction:column;align-items:flex-start;gap:1px;width:100%}
+.vg-ev .vg-barra{display:block;height:5px;background:var(--c);opacity:.8}
+.vg-ev.n0,.vg-ev.nx{--c:var(--cy)}
+.vg-lista-ev{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.vg-trilha + .vg-lista-ev{margin-top:20px}
+.vg-matriz{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.vg-cab-matriz{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:4px}
+.vg-dom{display:grid;grid-template-columns:12px minmax(130px,1fr) minmax(90px,auto) 2.2fr 64px 170px;gap:10px;align-items:center;
+padding:8px 12px;background:var(--painel);border:1px solid var(--linha);border-left:3px solid var(--c);color:var(--tx);text-decoration:none}
+.vg-dom:hover{text-decoration:none;color:var(--tx);box-shadow:0 0 18px -6px var(--c)}
+.vg-nome{font:600 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.vg-valor{font:700 20px var(--mono);color:var(--c);white-space:nowrap}
+.vg-dom.n0 .vg-valor,.vg-dom.nx .vg-valor{color:var(--tx)}
+.vg-tend{font-size:11px;margin-left:6px;color:var(--mu)}.vg-tend.sobe{color:var(--v1)}.vg-tend.desce{color:var(--cy)}
+.vg-det{font-size:12.5px;color:#b9d6dd;min-width:0}.vg-fora{color:var(--v1);font-weight:600}
+.vg-quando{font:11px var(--mono);text-align:right}
+.vg-tira{display:flex;gap:1px;height:14px;align-items:stretch}
+.vg-tira i{flex:1;min-width:1px;background:var(--c);opacity:.85}.vg-tira i.nx{opacity:.15}.vg-tira i.n0{opacity:.45}
+.vg-fontes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:12px var(--mono);color:var(--mu);padding:8px 12px;border:1px dashed var(--linha)}
+@media (max-width:820px){.vg-dom{grid-template-columns:12px 1fr auto;grid-template-areas:"l n v" "d d d" "h h q"}
+.vg-dom .led{grid-area:l}.vg-nome{grid-area:n}.vg-valor{grid-area:v}.vg-det{grid-area:d}.vg-quando{grid-area:q;text-align:right;white-space:nowrap}.vg-hist{grid-area:h}
+.vg-ev{max-width:75%}}
+/* Alimentos (IPCA mensal) e abastecimento perto */
+.ipca-barras{display:flex;align-items:flex-end;gap:6px;height:64px;margin:8px 0 4px}
+.ipca-barras span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px}
+.ipca-barras i{display:block;width:100%;background:var(--v1);opacity:.8}.ipca-barras i.neg{background:var(--cy)}
+.ipca-barras small{font:10px var(--mono);color:var(--mu)}
+.serv-cont{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+@media (max-width:620px){.serv-cont{grid-template-columns:repeat(2,1fr)}}
+.tab-comb{display:grid;grid-template-columns:minmax(90px,1fr) repeat(3,auto);gap:4px 12px;align-items:center;font:12.5px var(--mono);white-space:nowrap}
+.tab-comb span:not(:first-child){text-align:right}.tab-comb .tab-nome{white-space:normal}
+/* Vias (TomTom): alagamento e interdicao nova em destaque; antiga e congestionamento discretos */
+.via-alag{--c:var(--cy)}.via-nova{--c:var(--v2)}.via-antiga{--c:#8aa0ab}.via-acid{--c:#ff8a3d}.via-cong{--c:var(--v1)}.via-outra{--c:#5b7480}
+path.via{stroke:var(--c);fill:var(--c);stroke-linecap:round;opacity:.9}
+path.via.via-cong{opacity:.55}path.via.via-antiga{opacity:.6;stroke-dasharray:6 5}
+.emb-legenda i.l-via{display:inline-block;width:14px;height:4px;margin-right:6px;vertical-align:middle;background:var(--c);border:0}
+.tab-emb.via-nova .tab-nome,.tab-emb.via-alag .tab-nome{color:var(--c)}

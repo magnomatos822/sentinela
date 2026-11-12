@@ -4,9 +4,9 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import avisos, conectividade, infraestrutura, mar, riscos, saude, tempo
-from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, FEEDS, LAT, LIMIAR, LON, RADAR_KM,
-                     RAIO_NM, TERMOS_CRISE, TERMOS_LOCAIS, VERDE)
+from . import avisos, conectividade, infraestrutura, mar, noticias, riscos, saude, tempo
+from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, LAT, LIMIAR, LON, RADAR_KM,
+                     RAIO_NM, VERDE)
 from .util import R, agora, dist_km, get_json, http_get, ler_feed, link_seguro, nivel_por, norm
 
 
@@ -238,45 +238,17 @@ def col_economia():
 
 
 def col_noticias():
-    def um(feed):
-        nome, url, e_local = feed
-        try:
-            return nome, e_local, ler_feed(http_get(url)), None
-        except Exception as e:
-            return nome, e_local, [], f"{type(e).__name__}"
-    with ThreadPoolExecutor(8) as ex:
-        res = list(ex.map(um, FEEDS))
-    limite = datetime.now(timezone.utc) - timedelta(hours=48)
-    vistos, achados, falhas = set(), [], []
-    for nome, e_local, itens, erro in res:
-        if erro:
-            falhas.append(nome)
-        for it in itens[:40]:
-            if it["data"] and it["data"] < limite:
-                continue
-            chave = norm(it["titulo"])
-            if chave in vistos:
-                continue
-            vistos.add(chave)
-            # titulo + resumo; "nacional" (Brasil) so vale no titulo, para nao inflar
-            alvo = chave + " " + norm(it["texto"])[:300]
-            crise = [t for t in TERMOS_CRISE if t in alvo]
-            if not crise:
-                continue
-            perto = e_local or any(t in alvo for t in TERMOS_LOCAIS)
-            achados.append({"perto": perto, "pts": len(crise) + (3 if perto else 0),
-                            "t": f"{'[LOCAL] ' if perto else ''}{nome}: {it['titulo']}",
-                            "u": link_seguro(it["link"]), "data": it["data"]})
-    if len(falhas) == len(FEEDS):
-        raise RuntimeError("nenhum feed de notícias respondeu")
-    achados.sort(key=lambda a: (a["pts"], a["data"] or limite), reverse=True)
-    locais = sum(1 for a in achados if a["perto"])
-    nivel = AMARELO if locais else VERDE          # noticia sozinha nunca vira vermelho
-    det = [{"t": a["t"], "u": a["u"]} for a in achados[:14]]
-    if falhas:
-        det.append({"t": "Feeds sem resposta: " + ", ".join(falhas)})
-    return R(nivel, f"{len(achados)} manchete(s) com termos de crise em 48 h, {locais} local(is)",
-             det, {"n": len(achados), "locais": locais})
+    """Noticias no ponto padrao (.env): sua cidade, seu pais e sinais de crise no mundo (app/noticias.py).
+    Informativo: sempre VERDE; no navegador o card e recalculado para a posicao do usuario (/api/noticias)."""
+    r = noticias.para_ponto(CASA_LAT, CASA_LON)
+    if r["tudo_falhou"]:
+        raise RuntimeError("nenhuma fonte de notícias respondeu")
+    det = []
+    for sec in ("cidade", "pais", "mundo"):
+        for it in [i for i in (r.get(sec) or {}).get("itens") or [] if i["categorias"]][:5]:
+            det.append({"t": f"{', '.join(it['categorias'])} · {it['fontes'][0]}: {it['titulo']}", "u": it["link"]})
+    det += [{"t": f"{nome}: {erro}"} for nome, erro in r["erros"].items()]
+    return R(r["nivel"], noticias.resumo(r), det, {"por_categoria": r["por_categoria"]})
 
 
 VETORES = [  # (chave, titulo, funcao, precisa_do_banco) — por contexto (o mar some fora do litoral)

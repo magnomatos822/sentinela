@@ -16,6 +16,9 @@ def limpo(monkeypatch):
     ambiente._cache.clear()
     inf._cache.clear()
     monkeypatch.setattr(inf, "_agora", lambda: AGORA)
+    monkeypatch.setattr(inf.config, "TOMTOM_KEY", "")                 # vias inativas, salvo no teste delas
+    monkeypatch.setattr(inf.local, "nome_municipio", lambda c: {"2304400": {"nome": "Fortaleza", "uf": "CE", "uf_nome": "Ceará"}}.get(
+        str(c), {"nome": "Outra", "uf": "PA", "uf_nome": "Pará"}))
 
 
 def carga(verif=lambda t: 3800.0, prog=lambda t: 3900.0, ate=AGORA):
@@ -188,3 +191,160 @@ def test_coletor_de_conectividade_soma_a_infraestrutura(monkeypatch):
         raise RuntimeError()
     monkeypatch.setattr(inf, "para_ponto", quebra)
     assert coletores.col_conectividade()["nivel"] == VERDE                  # infraestrutura fora nao derruba o card
+
+
+# --- combustivel, alimentos e servicos perto --------------------------------------------------------
+import io
+import zipfile
+
+
+def xlsx(abas):
+    """XLSX minimo (celulas inlineStr) com as abas {nome: [[valores]]}."""
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        nomes = list(abas)
+        z.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                   'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                   + "".join(f'<sheet name="{n}" sheetId="{i + 1}" r:id="rId{i + 1}"/>' for i, n in enumerate(nomes)) + "</sheets></workbook>")
+        z.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   + "".join(f'<Relationship Id="rId{i + 1}" Target="worksheets/sheet{i + 1}.xml"/>' for i in range(len(nomes))) + "</Relationships>")
+        for i, n in enumerate(nomes):
+            linhas = "".join("<row>" + "".join(f'<c t="inlineStr"><is><t>{v}</t></is></c>' for v in l) + "</row>" for l in abas[n])
+            z.writestr(f"xl/worksheets/sheet{i + 1}.xml", '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                       f"<sheetData>{linhas}</sheetData></worksheet>")
+    return b.getvalue()
+
+
+CAB = ["DATA INICIAL", "DATA FINAL", "ESTADO", "MUNICÍPIO", "PRODUTO", "NÚMERO DE POSTOS PESQUISADOS", "UNIDADE DE MEDIDA",
+       "PREÇO MÉDIO REVENDA"]
+CAB_UF = ["DATA INICIAL", "DATA FINAL", "REGIAO", "ESTADOS", "PRODUTO", "NÚMERO DE POSTOS PESQUISADOS", "UNIDADE DE MEDIDA",
+          "PREÇO MÉDIO REVENDA"]
+
+
+def semana_anp(fim_serial, gas, glp):
+    return xlsx({"MUNICIPIOS": [["ANP"], CAB, ["1", fim_serial, "CEARA", "FORTALEZA", "GASOLINA COMUM", "44", "R$/l", str(gas)],
+                                ["1", fim_serial, "CEARA", "FORTALEZA", "GLP", "21", "R$/13kg", str(glp)]],
+                 "ESTADOS": [["ANP"], CAB_UF, ["1", fim_serial, "NORDESTE", "PARA", "GASOLINA COMUM", "90", "R$/l", "6.5"]]})
+
+
+PAGINA = "".join(f'<a href="https://anp/arquivos-lpc/2026/resumo_semanal_lpc_2026_{a}-2026_{b}.xlsx">x</a>'
+                 for a, b in [("11_01", "11_07"), ("10_25", "10_31"), ("10_18", "10_24"), ("10_11", "10_17")])
+SEMANAS = {"11_07": semana_anp("46333", 7.70, 110), "10_31": semana_anp("46326", 7.2, 108),
+           "10_24": semana_anp("46319", 7.0, 105), "10_17": semana_anp("46312", 6.98, 104.5)}
+SIDRA_RESP = [{"V": "Valor"}] + [{"D1N": "Fortaleza (CE)", "D2C": "63", "D3C": f"2026{m:02d}", "D3N": f"mes {m}", "V": str(v)}
+                                 for m, v in [(9, 0.4), (10, 0.95)]] + [{"D1N": "Fortaleza (CE)", "D2C": "2265", "D3C": "202610", "V": "5.51"}]
+
+
+def servir_novos(monkeypatch, urls=None):
+    def http_get(u, timeout=None):
+        if urls is not None:
+            urls.append(u)
+        if "levantamento-de-precos" in u:
+            return PAGINA.encode()
+        return SEMANAS[u.split("-2026_")[1][:5]]
+    monkeypatch.setattr(inf, "http_get", http_get)
+
+
+def test_combustivel_municipio_estado_e_alta(monkeypatch):
+    servir_novos(monkeypatch)
+    c = inf.combustivel(*FORTALEZA)
+    assert (c["escala"], c["lugar"], c["semana"]) == ("municipio", "Fortaleza (CE)", "2026-11-07")
+    g = c["produtos"][0]
+    assert (g["nome"], g["preco"], g["postos"], g["preco_antes"], g["variacao_pct"], g["semanas"]) == ("Gasolina comum", 7.7, 44, 6.98, 10.3, 3)
+    assert [x["semana"] for x in g["serie"]] == ["2026-10-17", "2026-10-24", "2026-10-31", "2026-11-07"]
+    assert inf.motivos_combustivel(c) == [(AMARELO, "gasolina comum +10% em 3 semanas em Fortaleza (CE) (pressão no abastecimento, ANP)")]
+    assert c["produtos"][1]["nome"] == "Botijão de gás (13 kg)" and inf.motivos_combustivel(c)[1:] == []
+    b = inf.combustivel(-1.45, -48.49)                                # Belem nao esta na aba de municipios: estado
+    assert (b["escala"], b["lugar"], b["produtos"][0]["preco"]) == ("estado", "Pará", 6.5)
+    assert inf.combustivel(*LISBOA) == {"cobertura": False}
+
+
+def test_alimentos_area_do_estado_e_brasil(monkeypatch):
+    urls = []
+    monkeypatch.setattr(inf, "get_json", lambda u: urls.append(u) or SIDRA_RESP)
+    a = inf.alimentos(*FORTALEZA)
+    assert (a["area"], a["propria"], a["ultimo"]["variacao"], a["acumulado_12m"]) == ("Fortaleza (CE)", True, 0.95, 5.51)
+    assert "/n7/2301/" in urls[0] and [m["mes"] for m in a["meses"]] == ["202609", "202610"]
+    inf._cache.clear()
+    assert inf.alimentos(-9.65, -35.73)["propria"] is False and "/n1/all/" in urls[-1]   # Maceio (AL): sem area, Brasil
+    assert inf.alimentos(*LISBOA) == {"cobertura": False}
+
+
+def test_servicos_perto_cache_reserva_e_erro(monkeypatch):
+    urls = []
+    resp = {"elements": [
+        {"type": "node", "lat": -3.721, "lon": -38.54, "tags": {"shop": "supermarket", "name": "Mercado A", "opening_hours": "Mo-Su 07:00-22:00"}},
+        {"type": "way", "center": {"lat": -3.70, "lon": -38.54}, "tags": {"amenity": "pharmacy", "brand": "Farmácia B"}},
+        {"type": "node", "lat": -3.725, "lon": -38.54, "tags": {"amenity": "fuel"}},
+        {"type": "node", "lat": -3.73, "lon": -38.55, "tags": {"amenity": "bank"}}]}
+
+    def get_json(u, timeout=None):
+        urls.append(u)
+        if "overpass-api.de" in u:
+            raise TimeoutError()
+        return resp
+    monkeypatch.setattr(inf, "get_json", get_json)
+    r = inf.servicos(-3.7171, -38.5359)
+    assert r["contagem"] == {"supermercado": 1, "farmacia": 1, "posto": 1, "hospital": 0}
+    assert r["proximos"]["supermercado"][0] == {"nome": "Mercado A", "km": 0.6, "lat": -3.721, "lon": -38.54, "horario": "Mo-Su 07:00-22:00"}
+    assert r["proximos"]["farmacia"][0]["nome"] == "Farmácia B"
+    assert "kumi" in urls[1] and "around%3A3000%2C-3.72%2C-38.54" in urls[0]          # reserva; area arredondada
+
+    threads = []
+    monkeypatch.setattr(inf.threading, "Thread", lambda target, **kw: threads.append(target) or type("T", (), {"start": lambda self: None})())
+    p = inf.servicos_ponto(-3.7171, -38.5359)
+    assert p["pendente"] is True and p["contagem"] == {} and len(threads) == 1
+    assert inf.servicos_ponto(-3.7171, -38.5359)["pendente"] is True and len(threads) == 1   # nao dispara de novo
+    threads[0]()                                                                     # a thread termina
+    p = inf.servicos_ponto(-3.7171, -38.5359)
+    assert p["pendente"] is False and p["erro"] is None and p["contagem"]["farmacia"] == 1
+    inf._cache.clear()
+    monkeypatch.setattr(inf, "get_json", lambda u, timeout=None: (_ for _ in ()).throw(TimeoutError()))
+    inf.servicos_ponto(-3.7171, -38.5359)
+    threads[-1]()
+    p = inf.servicos_ponto(-3.7171, -38.5359)
+    assert p["erro"] == "OpenStreetMap indisponível (TimeoutError)" and p["pendente"] is False
+    assert inf.servicos_ponto(0.0, -30.0) == {"raio_km": 3.0, "contagem": {}, "proximos": {}, "erro": None, "pendente": False}  # alto-mar
+    c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
+    assert c.get("/api/servicos-perto?lat=-3.7171&lon=-38.5359").json()["erro"].startswith("OpenStreetMap")
+
+
+def incidente(cat, de, para, horas, pts, atraso=None):
+    inicio = (AGORA - timedelta(hours=horas)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[x, y] for y, x in pts]},
+            "properties": {"iconCategory": cat, "magnitudeOfDelay": 4 if cat == 8 else 2, "events": [{"description": "Encerrado/a"}],
+                           "startTime": inicio, "from": de, "to": para, "delay": atraso, "roadNumbers": []}}
+
+
+def test_vias_novas_sentidos_alagamento_e_chave(monkeypatch):
+    urls = []
+    resp = {"incidents": [
+        incidente(8, "Rua A", "Rua B", 1, [(-3.72, -38.53), (-3.721, -38.531)]),
+        incidente(8, "Rua B", "Rua A", 1.5, [(-3.721, -38.531), (-3.72, -38.53)]),       # mesmo trecho no outro sentido
+        incidente(8, "Rua C", "Rua D", 2, [(-3.75, -38.55)]),
+        incidente(8, "Rua E", "Rua F", 3, [(-3.70, -38.50)]),
+        incidente(8, "Obra G", "Obra H", 24 * 20, [(-3.73, -38.54)]),                    # obra antiga: contexto
+        incidente(6, "Av X", "Av Y", 0.2, [(-3.716, -38.535)], atraso=305),
+        incidente(8, "Longe", "Longe 2", 1, [(-4.2, -38.5)])]}                           # ~50 km: fora do raio
+    monkeypatch.setattr(inf, "get_json", lambda u: urls.append(u) or resp)
+    assert inf.vias(*FORTALEZA) == {"ativo": False}                                    # sem chave: inativo, sem consulta
+    assert urls == []
+    monkeypatch.setattr(inf.config, "TOMTOM_KEY", "SEGREDO")
+    v = inf.vias(-3.7171, -38.5359)
+    assert "bbox=-38.630%2C-3.810%2C-38.450%2C-3.630" in urls[0] and "language=pt-PT" in urls[0]   # caixa no ponto arredondado
+    assert (v["total"], v["interdicoes_novas"], v["alagamentos"], v["por_tipo"]) == (5, 3, 0, {"via interditada": 4, "congestionamento": 1})
+    a = v["lista"][0]
+    assert (a["de"], a["dois_sentidos"], a["nova"], a["km"]) == ("Rua A", True, True, 0.7)
+    assert next(x for x in v["lista"] if x["de"] == "Obra G")["nova"] is False
+    assert inf.motivos_vias(v) == [(AMARELO, "3 vias interditadas nas últimas 6 h a até 10 km (TomTom)")]
+    inf._cache.clear()
+    resp["incidents"] = [incidente(11, "Av Beira Mar", "Rua Z", 0.5, [(-3.73, -38.52)])]
+    v = inf.vias(-3.7171, -38.5359)
+    assert v["alagamentos"] == 1 and v["lista"][0]["tipo"] == "alagamento"
+    assert inf.motivos_vias(v) == [(AMARELO, "alagamento reportado a 2 km (Av Beira Mar; TomTom)")]
+    c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
+    monkeypatch.setattr(inf, "get_json", lambda u: (_ for _ in ()).throw(OSError("SEGREDO")))
+    ambiente._cache.clear()
+    inf._cache.clear()
+    j = c.get("/api/infraestrutura?lat=38.72&lon=-9.14").json()                        # Lisboa: vias e global
+    assert j["erros"]["vias"] == "indisponível (OSError)" and "SEGREDO" not in str(j)

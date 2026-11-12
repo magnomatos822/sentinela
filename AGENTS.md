@@ -36,9 +36,7 @@ Regras:
 
 ### Dívida atual (código ainda preso a Fortaleza) — migrar ao tocar em cada parte
 
-- `backend/app/config.py`: `LAT`/`LON`, `FUSO` (UTC−3 fixo), `AEROPORTO` (SBFZ), `TERMOS_LOCAIS`,
-  `FEEDS` marcados como locais (G1 Ceará).
-- `backend/app/coletores.py`: notícias com termos locais fixos.
+- `backend/app/config.py`: `LAT`/`LON`, `FUSO` (UTC−3 fixo), `AEROPORTO` (SBFZ).
 - Já segue o princípio: barra lateral (país e posição do usuário, fuso do navegador), mapa de aeronaves
   (`/api/aeronaves?lat&lon`) e avisos meteorológicos (`/api/avisos?lat&lon`, `app/avisos.py`: INMET no
   Brasil, NWS nos EUA, agregador CAP da WMO nos demais; "atinge você" por polígono; o nível do card e o
@@ -73,9 +71,10 @@ Regras:
   só Brasil: energia = carga verificada × programada do ONS da UF — UFs sem série usam o subsistema — com alerta só
   para queda repentina frente à programada (apagão regional) e energia armazenada do subsistema; água = reservatórios
   do SAR/ANA a ≤ 100 km, camadas inteiras baixadas e filtradas no servidor, última cópia boa em `ana_sar.json` ao lado
-  do banco porque o serviço às vezes volta vazio; no navegador o nível do card soma rede + infraestrutura) · Tráfego aéreo · Economia · Notícias. Um dado novo entra no
+  do banco porque o serviço às vezes volta vazio; combustível = resumo semanal da ANP — XLSX lido com a biblioteca padrão, links lidos da página porque o nome muda toda semana, município casado pelo nome oficial do IBGE + UF, senão o estado —, amarelo com alta ≥ 10 % de gasolina/diesel S10/GLP no período publicado; alimentos = IPCA "alimentação no domicílio" do IBGE/SIDRA da área medida do estado, senão Brasil, informativo; abastecimento perto = OpenStreetMap/Overpass em rota própria `/api/servicos-perto`, consulta numa thread porque o servidor público leva ~36 s e o nginx corta em 60 s, a rota responde `pendente` e o painel pergunta de novo em 20 s; vias = TomTom Traffic Incidents com `TOMTOM_KEY`, global, caixa de 10 km no ponto arredondado, a mesma ocorrência nos dois sentidos vira uma, amarelo só com alagamento ou 3+ interdições começadas nas últimas 6 h — as antigas, como obras, são contexto, porque em Fortaleza há ~25 permanentes; no navegador o nível do card soma rede + infraestrutura) · Tráfego aéreo · Economia · Notícias (`/api/noticias?lat&lon`, `app/noticias.py`: sua cidade = busca do Google News pelo nome oficial do município — código IBGE → API de localidades — + UF, fora do Brasil o estado/província; seu país = manchetes da edição do Google News pelo código do país; mundo = feeds internacionais só com categoria de crise; categorias por palavra inteira com exclusões, mesma história em várias fontes agrupada; gráfico de 6 h só com a cidade, porque RSS guarda poucas horas; informativo, sempre VERDE — texto nunca decide risco). Um dado novo entra no
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
+- Visão geral (`componentes/VisaoGeral.tsx`, lógica pura em `frontend/src/visao.ts`): monta-se no navegador a partir dos cards já calculados para a posição — briefing "por que este nível" com o que fazer, próximas 48 h (chuva forte, rajadas, calor, pico do ar, ressaca, maior preamar, avisos), matriz de domínios ordenada pela atenção, saúde das fontes e "desde sua última visita" (localStorage). Histórico de 7 dias em `/api/historico` (blocos de 3 h, leituras da coleta de 15 min): só existe para o ponto do `.env` e some com o usuário a > 25 km dele. Card novo que tenha motivos, eventos futuros ou fontes deve entrar em `visao.ts`.
 - Gráficos de tempo usam `frontend/src/componentes/SerieTempo.tsx`: passado apagado, linha "agora", previsão
   viva, fuso do navegador. Janelas por tipo de dado: previsão = "agora + o que vem" (com contexto do passado);
   eventos = "o que aconteceu" (recente em destaque). Cards novos seguem o mesmo componente.
@@ -106,12 +105,11 @@ Regras:
   cada fonte e "fonte não cobre sua região" fora do Brasil.
 - **Infraestrutura da cidade em crise (dentro de Conectividade e infraestrutura).** Transporte público, remédios,
   abastecimento (supermercados, água, energia, combustível), serviços essenciais; por posição, fonte e atraso
-  explícitos. Feito (11/2026): energia (ONS), água (ANA/SAR), quadro de serviços essenciais e chuva (Cemaden, em
-  Riscos). Levantamento de 11/11/2026 do que ainda não tem fonte utilizável: **estoques de alimentos** (CONAB publica
+  explícitos. Feito (11/2026): energia (ONS), água (ANA/SAR), quadro de serviços essenciais, chuva (Cemaden, em
+  Riscos), combustível (ANP), preço dos alimentos (IBGE) e supermercados/farmácias/postos/hospitais perto (OSM — onde ficam, não se estão abertos). Levantamento de 11/11/2026 do que ainda não tem fonte utilizável: **estoques de alimentos** (CONAB publica
   só PDF mensal, o último de 07/2025; `consultaweb`/`dados.conab` sem resposta — preço de alimento como sinal indireto
   fica para o card Economia); **IBAMA/Siema** (WFS do GeoServer 404, dataset parado em 07/2024); **alertas da Defesa
-  Civil** e **FUNCEME** (sem API pública que responda); **transporte** (GTFS estático trimestral, sem status em tempo
-  real); **combustível** (ANP só preço semanal em XLSX). Também disponível e ainda não usado: série histórica diária
+  Civil** e **FUNCEME** (sem API pública que responda); **transporte** (GTFS estático trimestral; ônibus ao vivo só com token em SP/SPTrans ou no Rio; Etufor não responde; vias interditadas, alagamentos e acidentes: feito pela TomTom em 12/11/2026); **estoque/funcionamento de supermercados** (sem fonte pública). Também disponível e ainda não usado: série histórica diária
   por reservatório no web service da ANA (`sarws.ana.gov.br/SarWebService.asmx/DadosHistoricosNordeste`, sem
   coordenadas — casar pelo código com a camada do SAR) para tendência de 30 dias; focos de calor do INPE a cada
   10 min (`dataserver-coids.inpe.br/queimadas/.../focos/csv/10min/`) como reserva do FIRMS.

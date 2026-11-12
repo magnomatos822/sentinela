@@ -11,11 +11,11 @@ from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 
-from . import aeronaves, avisos, banco, ciclo, conectividade, embarcacoes, infraestrutura, local, mar, riscos, saude, tempo
+from . import aeronaves, avisos, banco, ciclo, conectividade, embarcacoes, infraestrutura, local, mar, noticias, riscos, saude, tempo
 from .coletores import VETORES
 from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
                      ROTULO)
-from .modelos import (Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, InfraCard, LocalUsuario, MarCosta, RiscosCard, Saude,
+from .modelos import (Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, LocalUsuario, MarCosta, RiscosCard, Saude,
                       SaudeCard, TempoCard)
 from .util import agora
 
@@ -190,6 +190,28 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         """Energia (ONS) e agua (reservatorios da ANA) no ponto do usuario, so Brasil; sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
         return infraestrutura.para_ponto(la, lo, janela)
+
+    @app.get("/api/servicos-perto", response_model=ServicosPerto)
+    def servicos_perto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+        """Supermercados, farmacias, postos e hospitais perto do ponto (OpenStreetMap, cache de 1 dia por area)."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return infraestrutura.servicos_ponto(la, lo)
+
+    @app.get("/api/historico", response_model=HistoricoNiveis)
+    def historico_niveis(dias: int = Query(7, ge=1, le=30)):
+        """Nivel de cada card em blocos de 3 h (coleta de 15 min no ponto padrao do .env)."""
+        con = banco.db()
+        try:
+            h = banco.historico_niveis(con, [c for c, *_ in VETORES], dias=dias)
+        finally:
+            con.close()
+        return {**h, "ponto": {"lat": CASA_LAT, "lon": CASA_LON}}
+
+    @app.get("/api/noticias", response_model=NoticiasCard)
+    def noticias_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+        """Noticias da sua cidade e do seu pais e sinais de crise no mundo; sem lat/lon usa o .env."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return noticias.para_ponto(la, lo)
 
     @app.get("/api/embarcacoes", response_model=Embarcacoes)
     def embarcacoes_ao_vivo(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):

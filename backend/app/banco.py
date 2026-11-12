@@ -2,6 +2,7 @@
 import json
 import os
 import sqlite3
+from datetime import datetime, timedelta
 
 from . import config
 from .util import agora
@@ -26,3 +27,23 @@ def gravar(con, vetor, r):
 def ultimo_bom(con, vetor):
     return con.execute("SELECT ts, nivel, resumo FROM leituras WHERE vetor=? AND nivel IS NOT NULL "
                        "ORDER BY ts DESC LIMIT 1", (vetor,)).fetchone()
+
+
+def historico_niveis(con, chaves, dias=7, bloco_h=3, ate=None):
+    """Maior nivel de cada card por bloco de `bloco_h` horas nos ultimos `dias` (None = sem leitura no bloco).
+    So o ponto padrao do .env e gravado: o historico e desse ponto."""
+    ate = ate or agora()
+    passo = timedelta(hours=bloco_h)
+    n = dias * 24 // bloco_h
+    ini = (ate - n * passo).replace(minute=0, second=0, microsecond=0)
+    ini = ini.replace(hour=ini.hour - ini.hour % bloco_h)
+    n = int((ate - ini) / passo) + 1
+    saida = {c: [None] * n for c in chaves}
+    for ts, vetor, nivel in con.execute("SELECT ts, vetor, nivel FROM leituras WHERE ts >= ? AND nivel IS NOT NULL",
+                                        (ini.isoformat(),)):
+        if vetor not in saida:
+            continue
+        i = int((datetime.fromisoformat(ts) - ini) / passo)
+        if 0 <= i < n and (saida[vetor][i] is None or nivel > saida[vetor][i]):
+            saida[vetor][i] = nivel
+    return {"inicio": ini, "bloco_h": bloco_h, "blocos": n, "niveis": saida}

@@ -1,7 +1,7 @@
 // Cards calculados para a posicao do usuario substituem o que o backend coletou no ponto fixo (AGENTS.md,
 // regras 5 e 8): o nivel e o resumo do card mudam, e o nivel geral do painel e recalculado.
 import { resumoAvisos } from "./avisos";
-import type { Avisos, Conectividade, Estado, InfraCard, MarCosta, Nivel, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Avisos, Conectividade, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 import { ROTULO } from "./tipos";
 
 export interface Substituto {
@@ -70,6 +70,8 @@ export function resumoInfra(i: InfraCard): string {
   const a = i.agua;
   if (e?.cobertura && e.razao_pct != null) partes.push(e.queda ? `energia ${e.area} ${e.razao_pct}% da programada` : `energia ${e.area} normal`);
   if (a?.cobertura && a.agregado_pct != null) partes.push(`reservatórios ${a.agregado_pct.toFixed(0)}%`);
+  const gas = i.combustivel?.produtos?.find((p) => p.nome === "Gasolina comum");
+  if (gas) partes.push(`gasolina R$ ${gas.preco.toFixed(2).replace(".", ",")}`);
   if (e && !e.cobertura) partes.push("energia e água: fontes só cobrem o Brasil");
   return partes.join(" · ");
 }
@@ -97,6 +99,20 @@ export function resumoMar(m: MarCosta): string {
 export function deMar(m: MarCosta | null): Substituto | null {
   return m && { nivel: m.litoral ? m.nivel : null, resumo: resumoMar(m), oculto: !m.litoral };
 }
+
+/** Espelho de noticias.resumo no backend. Noticias sao informativas: o nivel vem sempre VERDE. */
+export function resumoNoticias(n: NoticiasCard): string {
+  const partes: string[] = [];
+  const c = n.cidade;
+  if (c?.cobertura) {
+    const crise = c.itens.filter((i) => i.categorias.length).length;
+    partes.push(`${c.lugar}: ${c.itens.length} notícia(s)${crise ? `, ${crise} com sinal de crise` : ""}`);
+  }
+  if (n.mundo) partes.push(`mundo: ${n.mundo.itens.length} sinal(is) de crise`);
+  return partes.join(" · ") || "Sem notícias para este ponto";
+}
+
+export const deNoticias = (n: NoticiasCard | null): Substituto | null => n && { nivel: n.nivel, resumo: resumoNoticias(n) };
 
 export function ajustarEstado(estado: Estado, subs: Record<string, Substituto | null>): Estado {
   if (!Object.values(subs).some(Boolean)) return estado;

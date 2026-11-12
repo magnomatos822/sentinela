@@ -193,11 +193,15 @@ export function Atencao({ motivos, nivel }: { motivos: string[]; nivel: number |
   ) : null;
 }
 
-export function Reserva({ erro, detalhes, oque }: { erro: string | null; detalhes: { t: string }[]; oque: string }) {
+export function Reserva({ erro, detalhes, oque }: { erro: string | null; detalhes: { t: string; u?: string | null }[]; oque: string }) {
   return (
     <>
       <div className="sub">{erro ? `${oque} para sua localização indisponível (${erro}) · mostrando a última coleta` : `buscando ${oque} para sua localização…`}</div>
-      <ul>{detalhes.map((d, i) => <li key={i}>{d.t}</li>)}</ul>
+      <ul>
+        {detalhes.map((d, i) => (
+          <li key={i}>{d.u && /^https?:\/\//i.test(d.u) ? <a href={d.u} target="_blank" rel="noopener noreferrer">{d.t}</a> : d.t}</li>
+        ))}
+      </ul>
     </>
   );
 }

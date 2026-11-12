@@ -1,8 +1,10 @@
 // Infraestrutura no ponto do usuario (GET /api/infraestrutura): energia (ONS), agua (ANA) e o quadro de servicos
 // essenciais, que junta sinais de outros blocos e cards. Fica dentro do card Conectividade e infraestrutura.
+import { useServicosPerto } from "../api";
 import { useJanela } from "../janela";
 import { servicosEmCrise } from "../servicos";
-import type { Agua, Conectividade, Energia, InfraCard, SaudeCard } from "../tipos";
+import type { Agua, Alimentos, Combustivel, Conectividade, Energia, InfraCard, Ponto, SaudeCard, Vias } from "../tipos";
+import { MapaVias, classeVia } from "./MapaVias";
 import { Atencao, Bloco } from "./blocosAmbiente";
 import { nomeProprio } from "./PainelSaude";
 import { SerieTempo } from "./SerieTempo";
@@ -101,6 +103,121 @@ export function BlocoAgua({ a }: { a: Agua }) {
   );
 }
 
+const reais = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
+const pct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1).replace(".", ",")}%`;
+
+export function BlocoCombustivel({ c }: { c: Combustivel }) {
+  if (!c.cobertura) return <div className="amb-na">Fonte não cobre sua região: a ANP pesquisa só o Brasil.</div>;
+  const lista = c.produtos ?? [];
+  if (!lista.length) return <div className="amb-na">A ANP não publicou preços para {c.lugar} na última semana.</div>;
+  return (
+    <>
+      <div className="fraco">{`${c.escala === "municipio" ? c.lugar : `${c.lugar} (seu município não é pesquisado: média do estado)`} · semana até ${c.semana ? `${c.semana.slice(8, 10)}/${c.semana.slice(5, 7)}` : "?"}`}</div>
+      <div className="tab-saude" role="table" aria-label="Preços de combustível">
+        <div className="tab-comb fraco" role="row"><span role="columnheader">produto</span><span role="columnheader">preço</span>
+          <span role="columnheader">{`${lista[0].semanas ?? "?"} sem.`}</span><span role="columnheader">postos</span></div>
+        {lista.map((x) => (
+          <div key={x.nome} className="tab-comb" role="row">
+            <span role="cell" className="tab-nome">{x.nome}</span>
+            <span role="cell">{reais(x.preco)}</span>
+            <span role="cell" className={x.variacao_pct === null ? "fraco" : x.alerta && x.variacao_pct >= 10 ? "var-queda" : x.variacao_pct >= 3 ? "var-baixa" : "fraco"}>
+              {x.variacao_pct === null ? "—" : `${pct(x.variacao_pct)}`}</span>
+            <span role="cell" className="fraco">{`${x.postos} p.`}</span>
+          </div>
+        ))}
+      </div>
+      <div className="fraco">Alta de 10% ou mais em gasolina, diesel ou gás antecipa pressão no abastecimento (limiar do painel).</div>
+    </>
+  );
+}
+
+export function BlocoAlimentos({ a }: { a: Alimentos }) {
+  if (!a.cobertura) return <div className="amb-na">Fonte não cobre sua região: o IPCA é só do Brasil.</div>;
+  const meses = a.meses ?? [];
+  const teto = Math.max(0.5, ...meses.map((m) => Math.abs(m.variacao)));
+  return (
+    <>
+      <div className="aqi-cab">
+        <span className={`aqi-num ${(a.ultimo?.variacao ?? 0) >= 1 ? "var-baixa" : ""}`}>{a.ultimo ? pct(a.ultimo.variacao) : "—"}</span>
+        <span className="fraco">{`alimentação no domicílio · ${a.ultimo?.nome ?? ""}${a.acumulado_12m != null ? ` · ${pct(a.acumulado_12m)} em 12 meses` : ""}`}</span>
+      </div>
+      <div className="ipca-barras" role="img" aria-label={`Variação mensal do preço dos alimentos: ${meses.map((m) => `${m.nome} ${m.variacao}%`).join(", ")}`}>
+        {meses.map((m) => (
+          <span key={m.mes} title={`${m.nome}: ${pct(m.variacao)}`}>
+            <i className={m.variacao < 0 ? "neg" : undefined} style={{ height: `${Math.max(4, (Math.abs(m.variacao) / teto) * 100)}%` }} />
+            <small>{m.nome.slice(0, 3)}</small>
+          </span>
+        ))}
+      </div>
+      <div className="fraco">{`${a.propria ? a.area : `Brasil (seu estado não tem área medida pelo IPCA)`} · IBGE, mensal: mostra tendência, não alerta.`}</div>
+    </>
+  );
+}
+
+const NOMES_SERV: Record<string, string> = { supermercado: "Supermercados", farmacia: "Farmácias", posto: "Postos", hospital: "Hospitais" };
+
+export function BlocoServicos({ centro }: { centro: Ponto }) {
+  const { dados, erro } = useServicosPerto(centro);
+  if (!dados) return <div className="amb-na">{erro ? `Indisponível (${erro}).` : "buscando no OpenStreetMap (pode levar até 1 min)…"}</div>;
+  if (dados.pendente) return <div className="amb-na">Consultando o OpenStreetMap (o servidor público pode levar até 1 min)…</div>;
+  if (dados.erro) return <div className="amb-fora">{`${dados.erro}. O servidor público do OpenStreetMap está lento; nova tentativa em 10 min.`}</div>;
+  return (
+    <>
+      <div className="serv-cont">
+        {Object.entries(NOMES_SERV).map(([k, nome]) => (
+          <div key={k} className="mar-med"><div className="rot">{nome}</div><div className="mar-val">{dados.contagem[k] ?? 0}</div></div>
+        ))}
+      </div>
+      <div className="tab-saude" role="table" aria-label="Mais próximos">
+        {Object.entries(NOMES_SERV).flatMap(([k, nome]) => (dados.proximos[k] ?? []).slice(0, 2).map((l, i) => (
+          <div key={`${k}-${i}`} className="tab-lin tab-estoque" role="row">
+            <span role="cell" className="tab-nome">{l.nome ?? `${nome.slice(0, -1)} sem nome`}</span>
+            <span role="cell" className="fraco">{nome.slice(0, -1).toLowerCase()}</span>
+            <span role="cell" className="fraco">{l.horario ?? "horário não cadastrado"}</span>
+            <span role="cell">{`${l.km.toFixed(1).replace(".", ",")} km`}</span>
+          </div>
+        )))}
+      </div>
+      <div className="fraco">{`A até ${dados.raio_km} km, pelo OpenStreetMap (cadastro colaborativo): mostra onde ficam, não se estão abertos ou abastecidos agora.`}</div>
+    </>
+  );
+}
+
+export function BlocoVias({ v, centro }: { v: Vias; centro: Ponto }) {
+  if (!v.ativo) return <div className="amb-na">Inativo: defina TOMTOM_KEY no .env (chave gratuita em developer.tomtom.com).</div>;
+  const lista = v.lista ?? [];
+  const destaque = lista.filter((o) => o.categoria !== 6).slice(0, 8);
+  const tipos = Object.entries(v.por_tipo ?? {}).sort((a, b) => b[1] - a[1]);
+  return (
+    <>
+      <div className="aqi-cab">
+        <span className={`aqi-num ${(v.alagamentos ?? 0) > 0 || (v.interdicoes_novas ?? 0) >= 3 ? "var-baixa" : ""}`}>{v.interdicoes_novas ?? 0}</span>
+        <span className="fraco">{`interdição(ões) nova(s) (últimas 6 h) · ${v.total ?? 0} ocorrência(s) a até ${v.raio_km} km`}</span>
+      </div>
+      {tipos.length > 0 && <div className="legenda sub emb-legenda">{tipos.map(([t, n]) => <span key={t}>{`${t} ${n}`}</span>)}</div>}
+      {lista.length > 0 && <MapaVias centro={centro} lista={lista} raioKm={v.raio_km ?? 10} />}
+      <div className="legenda sub emb-legenda">
+        <span><i className="l-via via-alag" />alagamento</span><span><i className="l-via via-nova" />interdição nova</span>
+        <span><i className="l-via via-antiga" />interdição antiga (obra)</span><span><i className="l-via via-acid" />acidente</span>
+        <span><i className="l-via via-cong" />congestionamento</span>
+      </div>
+      {destaque.length > 0 ? (
+        <div className="tab-saude" role="table" aria-label="Ocorrências que pesam">
+          {destaque.map((o, i) => (
+            <div key={i} className={`tab-lin tab-emb ${classeVia(o)}`} role="row">
+              <span role="cell" className="tab-nome">{`${o.tipo}${o.nova ? " · nova" : ""}`}</span>
+              <span role="cell">{[o.de, o.para].filter(Boolean).join(" → ") || "—"}</span>
+              <span role="cell" className="fraco">{[o.dois_sentidos ? "dois sentidos" : "", o.horas == null ? "" : o.horas < 48 ? `há ${o.horas.toFixed(0)} h` : `há ${(o.horas / 24).toFixed(0)} dias`].filter(Boolean).join(" · ")}</span>
+              <span role="cell">{`${o.km.toFixed(1).replace(".", ",")} km`}</span>
+            </div>
+          ))}
+        </div>
+      ) : <div className="amb-na">Nenhuma interdição, alagamento ou acidente a até {v.raio_km} km.</div>}
+      <div className="fraco">TomTom (atualiza a cada ~5 min). Amarelo com alagamento ou 3+ interdições novas; interdições antigas (obras) são contexto.</div>
+    </>
+  );
+}
+
 export function PainelInfra({ dados, erro }: { dados: InfraCard | null; erro: string | null }) {
   if (!dados) return erro ? <div className="sub">{`Energia e água indisponíveis (${erro}).`}</div> : null;
   const e = dados.erros;
@@ -111,10 +228,15 @@ export function PainelInfra({ dados, erro }: { dados: InfraCard | null; erro: st
       <div className="amb-grade">
         <Bloco titulo="Energia elétrica (ONS)" erro={e.energia} classe="largo">{dados.energia && <BlocoEnergia e={dados.energia} agora={agora} />}</Bloco>
         <Bloco titulo="Água: reservatórios (ANA)" erro={e.agua} classe="largo">{dados.agua && <BlocoAgua a={dados.agua} />}</Bloco>
+        <Bloco titulo="Combustível (ANP)" erro={e.combustivel}>{dados.combustivel && <BlocoCombustivel c={dados.combustivel} />}</Bloco>
+        <Bloco titulo="Preço dos alimentos (IBGE)" erro={e.alimentos}>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco>
+        <Bloco titulo="Vias e trânsito (TomTom)" erro={e.vias} classe="largo">{dados.vias && <BlocoVias v={dados.vias} centro={{ lat: dados.lat, lon: dados.lon }} />}</Bloco>
+        <Bloco titulo="Abastecimento perto de você" classe="largo"><BlocoServicos centro={{ lat: dados.lat, lon: dados.lon }} /></Bloco>
       </div>
       <div className="sub">
         Carga verificada e programada pelo ONS (a cada 30 min, ~1 min de atraso) e energia armazenada diária do subsistema;
-        reservatórios pelo SAR da ANA (medição diária, data em cada linha).
+        reservatórios pelo SAR da ANA (medição diária, data em cada linha); combustível pelo levantamento semanal da ANP;
+        alimentos pelo IPCA mensal do IBGE; trânsito pelo TomTom; estabelecimentos pelo OpenStreetMap.
       </div>
     </div>
   );
