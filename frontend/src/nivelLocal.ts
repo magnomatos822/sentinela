@@ -1,7 +1,7 @@
 // Cards calculados para a posicao do usuario substituem o que o backend coletou no ponto fixo (AGENTS.md,
 // regras 5 e 8): o nivel e o resumo do card mudam, e o nivel geral do painel e recalculado.
 import { resumoAvisos } from "./avisos";
-import type { Avisos, Conectividade, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 import { ROTULO } from "./tipos";
 
 export interface Substituto {
@@ -18,7 +18,9 @@ export function resumoSaude(a: SaudeCard): string {
   const partes: string[] = [];
   if (a.ar?.aqi != null && a.ar.categoria) partes.push(`Ar ${a.ar.categoria.toLowerCase()} (AQI ${a.ar.aqi})`);
   if (a.fumaca?.provavel) partes.push("fumaça provável");
-  if (a.calor && a.calor.risco >= 1) partes.push(`calor ${a.calor.categoria}`);
+  const oficial = a.calor_oficial?.cobertura && a.calor_oficial.nivel ? a.calor_oficial : null;
+  if (oficial) partes.push(`protocolo de calor: ${oficial.nivel_nome}`);   // mesmo texto de saude.resumo no backend
+  else if (a.calor && a.calor.risco >= 1) partes.push(`calor ${a.calor.categoria}`);
   const doencas = a.mosquitos?.doencas ?? [];
   const d = doencas.find((x) => x.chave === "dengue") ?? doencas[0];
   if (d) partes.push(`${d.nome.toLowerCase()} ${d.nivel_nome}`);
@@ -113,6 +115,20 @@ export function resumoNoticias(n: NoticiasCard): string {
 }
 
 export const deNoticias = (n: NoticiasCard | null): Substituto | null => n && { nivel: n.nivel, resumo: resumoNoticias(n) };
+
+/** Espelho de economia.resumo no backend. */
+export function resumoEconomia(e: EconomiaCard): string {
+  const partes: string[] = [];
+  const d = e.macro?.dolar;
+  if (d) partes.push(`Dólar R$ ${d.valor.toFixed(2)}${d.variacao_dia != null ? ` (${d.variacao_dia > 0 ? "+" : ""}${d.variacao_dia.toFixed(2)}% no dia)` : ""}`);
+  const top = e.cesta?.mais_subiram?.[0];
+  if (top) partes.push(`${top.nome.toLowerCase()} ${top.acum_12m > 0 ? "+" : ""}${top.acum_12m.toFixed(0)}% em 12 meses`);
+  const casa = e.cadeia?.elos.find((x) => x.camada === "casa");
+  partes.push(casa && casa.estado > 0 ? "pagamentos com alerta" : "pagamentos normais");
+  return partes.join(" · ");
+}
+
+export const deEconomia = (e: EconomiaCard | null): Substituto | null => (e?.cadeia ? { nivel: e.nivel, resumo: resumoEconomia(e) } : null);
 
 export function ajustarEstado(estado: Estado, subs: Record<string, Substituto | null>): Estado {
   if (!Object.values(subs).some(Boolean)) return estado;

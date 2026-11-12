@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Aeronaves, Avisos, Backup, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -237,4 +237,16 @@ export function useBackup(intervalo = 60_000) {
 export function useTendencias(p: Ponto | null) {
   const url = urlPorPonto("/api/tendencias", p);
   return usePeriodico(url, (s) => getJson<Tendencias>(url, s), 3_600_000);
+}
+
+/** Economia do mundo a sua casa, para a posicao do usuario, a cada 10 min (pagamentos mudam rapido). */
+export function useEconomia(p: Ponto | null) {
+  const url = urlPorPonto("/api/economia", p);
+  return usePeriodico(url, (s) => getJson<EconomiaCard>(url, s), INTERVALO_AMBIENTE_MS);
+}
+
+/** Estacao meteorologica municipal mais proxima (fonte da prefeitura, so na cobertura), a cada 10 min. */
+export function useMunicipal(p: Ponto | null) {
+  const url = urlPorPonto("/api/municipal", p);
+  return usePeriodico(url, (s) => getJson<Municipal>(url, s), INTERVALO_AMBIENTE_MS);
 }

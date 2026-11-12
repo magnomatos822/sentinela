@@ -2,6 +2,7 @@
 import { useJanela } from "../janela";
 import type { Detalhe, Recomendacao, SaudeCard } from "../tipos";
 import { Atencao, Bloco, BlocoAr, BlocoPolen, Reserva } from "./blocosAmbiente";
+import { BlocoCalorOficial } from "./Observatorio";
 import { SerieTempo } from "./SerieTempo";
 
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "?");
@@ -70,9 +71,18 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
           {dados.ar && <BlocoAr ar={dados.ar} agora={agora} janela={janela} />}
         </Bloco>
 
+        {(e.calor_oficial || dados.calor_oficial?.cobertura) && (
+          <Bloco titulo="Protocolo municipal de calor" erro={e.calor_oficial} classe="largo">
+            {dados.calor_oficial?.cobertura && <BlocoCalorOficial c={dados.calor_oficial} janela={janela} />}
+          </Bloco>
+        )}
+
         <Bloco titulo="Calor e frio" erro={e.calor}>
           {c && (
             <>
+              {dados.calor_oficial?.cobertura && dados.calor_oficial.nivel && (
+                <div className="fraco">O nível de calor do card segue o protocolo municipal (acima); esta previsão é referência.</div>
+              )}
               <div className="aqi-cab">
                 <span className={`saude-nivel ${["n0", "n0", "n1", "n2"][c.risco]}`}>{c.categoria.toUpperCase()}</span>
                 <span className="fraco">próximas 48 h</span>

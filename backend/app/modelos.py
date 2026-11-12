@@ -540,6 +540,7 @@ class SaudeCard(CardBlocos):
     respiratorios: Optional[Respiratorios] = None
     medicamentos: Optional[Medicamentos] = None
     surtos: Optional[Surtos] = None
+    calor_oficial: Optional[dict] = None    # protocolo municipal de calor (app/observatorio.py), so na cobertura
     fumaca: Optional[Fumaca] = None
     recomendacoes: list[Recomendacao] = []
 
@@ -570,6 +571,9 @@ class RiscosCard(CardBlocos):
     rios: Optional[Rios] = None
     desastres: Optional[Desastres] = None
     chuva: Optional[Chuva] = None
+    chuva_municipal: Optional[dict] = None  # estacoes da prefeitura a ate OBS_ESTACAO_KM (app/observatorio.py)
+    ocorrencias: Optional[dict] = None      # Defesa Civil municipal: sazonalidade e totais (contexto)
+    recursos: Optional[dict] = None         # limpeza de canais e lagoas (contexto)
 
 
 class PontoCarga(BaseModel):

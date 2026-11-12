@@ -60,8 +60,6 @@ def test_col_voos_api_reserva(monkeypatch, con_vazia):
 
 def test_limiares_dos_coletores_json(monkeypatch):
     def falsa(u):
-        if "awesomeapi" in u:
-            return {"USDBRL": {"pctChange": "-2.4", "bid": "5.61"}}
         if "noaa-scales" in u:
             return {"0": {"R": {"Scale": "1"}, "S": {"Scale": None}, "G": {"Scale": "3"}}}
         if "k-index" in u:
@@ -71,5 +69,10 @@ def test_limiares_dos_coletores_json(monkeypatch):
         raise AssertionError(u)
 
     monkeypatch.setattr(coletores, "get_json", falsa)
+    # economia por blocos (app/economia.py, testada em test_economia.py): aqui so a montagem do coletor
+    monkeypatch.setattr(coletores.economia, "para_ponto", lambda la, lo: {
+        "tudo_falhou": False, "nivel": 1, "motivos": ["dólar -2.4% no dia: pressão em combustível e importados"], "erros": {},
+        "recomendacoes": [], "macro": {"dolar": {"valor": 5.61, "variacao_dia": -2.4}}, "pagamentos": None, "cesta": None})
     eco = coletores.col_economia()
-    assert (eco["nivel"], eco["resumo"]) == (1, "Dólar R$ 5.61 (-2.40 % no dia)")
+    assert (eco["nivel"], eco["resumo"]) == (1, "Dólar R$ 5.61 (-2.40% no dia) · pagamentos normais")
+    assert eco["detalhes"][0]["t"].startswith("Dólar -2.4% no dia") and eco["dados"] == {"bid": 5.61, "pct": -2.4}

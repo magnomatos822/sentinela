@@ -1,5 +1,5 @@
-import { useAvisos, useConectividade, useEstado, useOffline, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, type Leitura } from "./api";
-import { ajustarEstado, deAvisos, deConectividade, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
+import { useAvisos, useConectividade, useEstado, useOffline, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
+import { ajustarEstado, deAvisos, deConectividade, deEconomia, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
 import { FaixaAmeaca } from "./componentes/FaixaAmeaca";
 import { Lateral, horaLocal } from "./componentes/Lateral";
 import { Setor } from "./componentes/Setor";
@@ -33,8 +33,10 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
   const infra = useInfra(loc.ponto, janelaApi(janela));
   const noticias = useNoticias(loc.ponto);
   const tendencias = useTendencias(loc.ponto);
+  const municipal = useMunicipal(loc.ponto);
+  const economia = useEconomia(loc.ponto);
   const estado = leitura.estado && ajustarEstado(leitura.estado, {
-    avisos: deAvisos(avisos.dados), clima: deTempo(tempo.dados), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados), conectividade: deConectividade(conect.dados, infra.dados), noticias: deNoticias(noticias.dados),
+    avisos: deAvisos(avisos.dados), clima: deTempo(tempo.dados), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados), conectividade: deConectividade(conect.dados, infra.dados), noticias: deNoticias(noticias.dados), economia: deEconomia(economia.dados),
   });
   const ids = estado ? ["sec-00", ...estado.setores.map((s) => idAba(s.codigo))] : undefined;
   const aba = useHashAba(ids);
@@ -70,8 +72,8 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
         )}
         <SeletorJanela />
         <FaixaAmeaca nivel={estado.geral} />
-        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora}
-          cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias }} />}
+        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora}
+          cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }} />}
         <footer>
           Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não
           previsões. Amarelo significa "olhe com atenção e confirme em fonte oficial"; vermelho significa "condição

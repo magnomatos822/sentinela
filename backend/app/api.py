@@ -12,7 +12,7 @@ from typing import Literal, Optional
 from fastapi import FastAPI, HTTPException, Query
 
 from . import config
-from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, embarcacoes, infraestrutura, local, mar, noticias, riscos, saude, tempo, tendencias
+from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, noticias, observatorio, riscos, saude, tempo, tendencias
 from .coletores import VETORES
 from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
                      ROTULO)
@@ -191,6 +191,23 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         """Energia (ONS) e agua (reservatorios da ANA) no ponto do usuario, so Brasil; sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
         return infraestrutura.para_ponto(la, lo, janela)
+
+    @app.get("/api/economia")
+    def economia_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+        """Economia do mundo a sua casa: FAO, cambio, safra (IBGE), Banco Central, cesta por item (IPCA) e meios de
+        pagamento (maquininhas, imprensa, internet e energia); sem lat/lon usa o .env."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        return economia.para_ponto(la, lo)
+
+    @app.get("/api/municipal")
+    def municipal_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
+        """Estacao meteorologica municipal mais proxima (fonte da prefeitura, so dentro da cobertura); sem lat/lon usa
+        o .env. Falha da fonte vira {"cobertura": true, "erro": ...}, nunca 500."""
+        la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
+        try:
+            return observatorio.estacao(la, lo)
+        except Exception as e:
+            return {"cobertura": True, "erro": f"indisponível ({type(e).__name__})"}
 
     @app.get("/api/tendencias")
     def tendencias_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):

@@ -28,6 +28,9 @@ describe("nivel pela posicao do usuario", () => {
   });
   it("resumos de saúde e riscos com e sem blocos", () => {
     expect(resumoSaude(saudeCard())).toBe("Ar moderado (AQI 53) · calor moderado · dengue baixo · 1 surto(s) recente(s) no seu país");
+    // dentro da cobertura do protocolo municipal de calor, ele substitui a regra generica da previsao
+    expect(resumoSaude(saudeCard({ calor_oficial: { cobertura: true, nivel: 3, nivel_nome: "Alerta" } })))
+      .toBe("Ar moderado (AQI 53) · protocolo de calor: Alerta · dengue baixo · 1 surto(s) recente(s) no seu país");
     const med = { ...saudeCard().medicamentos!, variacao_pct: -22 };
     expect(resumoSaude(saudeCard({ medicamentos: med, surtos: null }))).toBe("Ar moderado (AQI 53) · calor moderado · dengue baixo · farmácia municipal com 22% menos produtos");
     expect(resumoSaude(saudeCard({ fumaca: { provavel: true, incendio_km: 5, pm25: 50 }, calor: null, mosquitos: null, surtos: null })))

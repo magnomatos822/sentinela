@@ -18,11 +18,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
 
-from . import ambiente, banco, local
+from . import ambiente, banco, local, observatorio
 from .config import (AMARELO, SAUDE_CALOR, SAUDE_CALOR_EXTREMO_C, SAUDE_ESTOQUE_COMPARA_DIAS, SAUDE_ESTOQUE_PARADO_DIAS,
                      SAUDE_ESTOQUE_QUEDA_PCT, SAUDE_ESTOQUE_RETENCAO_DIAS, SAUDE_ESTOQUE_VENCE_DIAS,
                      SAUDE_ESTOQUE_VIGENTE_DIAS, SAUDE_FRIO_C, SAUDE_FUMACA_KM, SAUDE_FUMACA_PM25, SAUDE_GRIPE_ALTA_PCT,
-                     SAUDE_INFODENGUE, SAUDE_SEMANAS, SAUDE_UV_RECOMENDA, VERDE, VERMELHO)
+                     SAUDE_INFODENGUE, SAUDE_SEMANAS, SAUDE_UV_RECOMENDA, VERDE, VERMELHO, OBS_CALOR_NIVEL, OBS_FONTE_CALOR)
 from .util import get_json, ler_data, link_seguro
 
 OMS = "https://www.who.int/api/news/diseaseoutbreaknews?$orderby=PublicationDateAndTime%20desc&$top=10"
@@ -295,13 +295,14 @@ def motivos_surtos(s):
     return [(AMARELO, f"surto recente no seu país (OMS): {meus[0]['titulo']}")] if meus else []
 
 
-def motivos_calor(c):
+def motivos_calor(c, so_frio=False):
+    """so_frio: o calor vem do protocolo oficial do municipio (observatorio), o generico fica so com o frio."""
     if not c:
         return []
     saida = []
-    if c["risco"] == 3:
+    if not so_frio and c["risco"] == 3:
         saida.append((VERMELHO, f"calor extremo para a saúde: sensação de até {c['sensacao_max']:.0f} °C"))
-    elif c["risco"] == 2:
+    elif not so_frio and c["risco"] == 2:
         partes = []
         if c["sensacao_max"] is not None and c["sensacao_max"] >= SAUDE_CALOR["alto"][0]:
             partes.append(f"sensação de até {c['sensacao_max']:.0f} °C")
@@ -327,9 +328,17 @@ def motivos_mosquitos(m):
 def avaliar(r):
     f = fumaca(r)
     m_fumaca = [(AMARELO, f"fumaça provável: incêndio a {f['incendio_km']:.0f} km e PM2.5 {f['pm25']:.0f} µg/m³")] if f["provavel"] else []
-    return ambiente.consolidar(ambiente.motivos_ar(r.get("ar")) + m_fumaca + motivos_calor(r.get("calor"))
+    oficial = calor_oficial(r)
+    m_calor = observatorio.motivos_calor(oficial) + motivos_calor(r.get("calor"), so_frio=bool(oficial))
+    return ambiente.consolidar(ambiente.motivos_ar(r.get("ar")) + m_fumaca + m_calor
                                + motivos_mosquitos(r.get("mosquitos")) + motivos_medicamentos(r.get("medicamentos"))
                                + motivos_surtos(r.get("surtos")))
+
+
+def calor_oficial(r):
+    """Protocolo municipal de calor quando o ponto esta na cobertura e a fonte respondeu; senao None."""
+    c = r.get("calor_oficial")
+    return c if c and c.get("cobertura") and c.get("nivel") else None
 
 
 def _rec(grupo, texto, fonte, card="saude", nivel=AMARELO):
@@ -351,7 +360,17 @@ def recomendacoes(r):
     elif isinstance(aqi, (int, float)) and aqi >= 101:
         saida.append(_rec("sensiveis", f"Ar insalubre para sensíveis (AQI {aqi}): evite esforço prolongado ao ar livre.", "CAMS"))
     c = r.get("calor") or {}
-    if c.get("risco", 0) >= 1:
+    oficial = calor_oficial(r)
+    if oficial:
+        nivel = OBS_CALOR_NIVEL.get(oficial["nivel"], VERDE)
+        texto = f"Protocolo de calor em {oficial['nivel_nome']}"
+        texto += f": {oficial['acao']}" if oficial.get("acao") else "."
+        saida.append(_rec("todos", texto, OBS_FONTE_CALOR, nivel=nivel))
+        if oficial["nivel"] >= 2:
+            saida.append(_rec("sensiveis", "Idosos, crianças, gestantes e quem trabalha ao ar livre sofrem mais com o calor: "
+                              "mantenha ambientes ventilados, ofereça água e observe sinais de desidratação.",
+                              OBS_FONTE_CALOR, nivel=nivel))
+    elif c.get("risco", 0) >= 1:
         quando = " à noite" if c.get("noite_min") is not None and c["noite_min"] >= SAUDE_CALOR["moderado"][1] else ""
         nivel = VERMELHO if c["risco"] == 3 else AMARELO if c["risco"] == 2 else VERDE
         saida.append(_rec("todos", f"Calor {c['categoria']}: beba água ao longo do dia e evite sol e esforço das 10h às 16h.",
@@ -394,11 +413,12 @@ def recomendacoes(r):
 
 BLOCOS = {"ar": lambda la, lo, j: ambiente.ar(la, lo, janela=j), "calor": calor, "incendios": incendios,
           "mosquitos": lambda la, lo, j: mosquitos(la, lo, j), "respiratorios": lambda la, lo, j: respiratorios(la, lo, j),
-          "medicamentos": lambda la, lo, j: medicamentos(la, lo, j), "surtos": surtos}
+          "medicamentos": lambda la, lo, j: medicamentos(la, lo, j), "surtos": surtos,
+          "calor_oficial": lambda la, lo, j: observatorio.calor(la, lo)}
 
 
 def para_ponto(lat, lon, janela="24h"):
-    r = ambiente.consultar("saude", lat, lon, janela, BLOCOS, avaliar, opcionais=("incendios",))
+    r = ambiente.consultar("saude", lat, lon, janela, BLOCOS, avaliar, opcionais=("incendios", "calor_oficial"))
     return {**r, "fumaca": fumaca(r), "recomendacoes": recomendacoes(r)}
 
 
@@ -410,7 +430,10 @@ def resumo(r):
     if (r.get("fumaca") or {}).get("provavel"):
         partes.append("fumaça provável")
     c = r.get("calor")
-    if c and c["risco"] >= 1:
+    oficial = calor_oficial(r)
+    if oficial:
+        partes.append(f"protocolo de calor: {oficial['nivel_nome']}")
+    elif c and c["risco"] >= 1:
         partes.append(f"calor {c['categoria']}")
     m = r.get("mosquitos")
     if m and m.get("doencas"):

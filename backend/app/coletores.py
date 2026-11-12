@@ -4,10 +4,10 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
-from . import avisos, conectividade, infraestrutura, mar, noticias, riscos, saude, tempo
+from . import avisos, conectividade, economia, infraestrutura, mar, noticias, riscos, saude, tempo
 from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, LAT, LIMIAR, LON, RADAR_KM,
                      RAIO_NM, VERDE)
-from .util import R, agora, dist_km, get_json, nivel_por
+from .util import R, agora, dist_km, get_json
 
 
 def col_conectividade():
@@ -229,12 +229,15 @@ def col_voos(con):
 
 
 def col_economia():
-    d = get_json("https://economia.awesomeapi.com.br/json/last/USD-BRL")["USDBRL"]
-    pct, bid = float(d["pctChange"]), float(d["bid"])
-    nivel = nivel_por(abs(pct), LIMIAR["dolar_pct"])
-    return R(nivel, f"Dólar R$ {bid:.2f} ({pct:+.2f} % no dia)",
-             [{"t": "Variação brusca do câmbio antecipa pressão em combustível e importados."}] if nivel else [],
-             {"bid": bid, "pct": pct})
+    """Economia no ponto padrao (.env): mundo, safra, Banco Central, cesta e meios de pagamento (app/economia.py)."""
+    r = economia.para_ponto(CASA_LAT, CASA_LON)
+    if r["tudo_falhou"]:
+        raise RuntimeError("todas as fontes de economia indisponíveis")
+    det = [{"t": t[0].upper() + t[1:]} for t in r["motivos"]]
+    det += [{"t": x["texto"]} for x in r["recomendacoes"]]
+    det += [{"t": f"{nome}: {erro}"} for nome, erro in r["erros"].items()]
+    d = (r.get("macro") or {}).get("dolar") or {}
+    return R(r["nivel"], economia.resumo(r), det, {"bid": d.get("valor"), "pct": d.get("variacao_dia")})
 
 
 def col_noticias():

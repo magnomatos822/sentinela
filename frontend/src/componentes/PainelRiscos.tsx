@@ -2,6 +2,7 @@ import { useJanela } from "../janela";
 import type { Chuva, Desastre, Detalhe, RiscosCard } from "../tipos";
 import { Atencao, Bloco, BlocoFogo, BlocoRios, BlocoSismos, Reserva } from "./blocosAmbiente";
 import { MapaRiscos } from "./MapaRiscos";
+import { BlocoChuvaMunicipal, BlocoOcorrencias, BlocoRecursos } from "./Observatorio";
 import { nomeProprio } from "./PainelSaude";
 
 const num = (v: number) => v.toFixed(v >= 10 ? 0 : 1).replace(".", ",");
@@ -104,12 +105,27 @@ export function PainelRiscos({ dados, erro, detalhes }: { dados: RiscosCard | nu
         {(e.chuva || (dados.chuva && !vazio("chuva"))) && (
           <Bloco titulo="Chuva observada (Cemaden)" erro={e.chuva}>{dados.chuva && <BlocoChuva c={dados.chuva} />}</Bloco>
         )}
+        {(e.chuva_municipal || dados.chuva_municipal?.cobertura) && (
+          <Bloco titulo="Chuva nas estações municipais" erro={e.chuva_municipal}>
+            {dados.chuva_municipal?.cobertura && <BlocoChuvaMunicipal c={dados.chuva_municipal} />}
+          </Bloco>
+        )}
         {(e.rios || !vazio("rios")) && (
           <Bloco titulo="Rios e cheias" erro={e.rios}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco>
         )}
+        {(e.ocorrencias || dados.ocorrencias?.cobertura) && (
+          <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias}>
+            {dados.ocorrencias?.cobertura && <BlocoOcorrencias o={dados.ocorrencias} />}
+          </Bloco>
+        )}
+        {(e.recursos || dados.recursos?.cobertura) && (
+          <Bloco titulo="Limpeza de canais e lagoas" erro={e.recursos}>
+            {dados.recursos?.cobertura && <BlocoRecursos r={dados.recursos} />}
+          </Bloco>
+        )}
       </div>
       {vazios.length > 0 && <div className="amb-vazios"><b>Sem ocorrência:</b>{` ${vazios.join(" · ")}`}</div>}
-      <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km); chuva observada pelas estações do Cemaden do seu município (leituras de até 3 h).</div>
+      <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km); chuva observada pelas estações do Cemaden do seu município (leituras de até 3 h){(dados.chuva_municipal?.cobertura || dados.ocorrencias?.cobertura) ? "; estações, Defesa Civil e canais pela fonte municipal, só onde ela cobre" : ""}.</div>
     </div>
   );
 }

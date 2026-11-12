@@ -415,6 +415,96 @@ export interface Recomendacao {
   nivel: number;
 }
 
+// Observatorio de Riscos Climaticos (fonte municipal, so dentro da cobertura): app/observatorio.py
+export interface CalorOficial {
+  cobertura: boolean;
+  nivel?: number; // 1 Monitoramento ... 5 Resposta ampliada (protocolo municipal, UTCI)
+  nivel_nome?: string;
+  situacao?: string | null;
+  acao?: string | null;
+  aviso?: string | null;
+  niveis?: Record<string, string>;
+  estacao?: { nome: string; km: number; agora: number | null; agora_nivel: number | null; dia_max: number | null; dia_nivel: number | null } | null;
+  max_agora?: { valor: number | null; estacao: string; hora: string | null; nivel: number | null } | null;
+  max_dia?: { valor: number | null; estacao: string; hora: string | null; nivel: number | null } | null;
+  ranking?: { nome: string; agora: number | null; agora_nivel: number | null; dia_max: number | null; dia_nivel: number | null }[];
+  serie?: { data: string; cidade: number | null; estacao: number | null }[];
+  fonte?: string;
+  link?: string;
+  coletado?: string;
+  velho?: boolean;
+}
+
+export interface EstacaoMunicipal {
+  id: string;
+  nome: string;
+  temp: number | null;
+  min: number | null;
+  max: number | null;
+  sensacao: number | null;
+  umidade: number | null;
+  vento_kmh: number | null;
+  vento_de: string | null;
+  rajada_kmh: number | null;
+  chuva_hoje: number | null;
+  chuva_mes: number | null;
+  chuva_24h: number | null;
+  uv: number | null;
+  uv_categoria: string | null;
+  pressao: number | null;
+  km: number;
+  leitura: string;
+  idade_min: number;
+}
+
+// GET /api/municipal
+export interface Municipal {
+  cobertura: boolean;
+  motivo?: string;
+  erro?: string;
+  estacao?: EstacaoMunicipal;
+  ativas?: number;
+  fonte?: string;
+  link?: string;
+  velho?: boolean;
+}
+
+export interface ChuvaMunicipal {
+  cobertura: boolean;
+  motivo?: string;
+  lista?: { nome: string; km: number; mm_24h: number | null; mm_hoje: number | null; mm_mes: number | null; leitura: string }[];
+  max_24h?: number | null;
+  estacao_max?: string | null;
+  fonte?: string;
+  link?: string;
+}
+
+export interface Ocorrencias {
+  cobertura: boolean;
+  total?: number | null;
+  periodo?: [number, number] | null;
+  meses?: { mes: string; chuva_media: number | null; ocorrencias_media: number | null }[];
+  anos?: { ano: number; chamados: number; ultimo: string | null }[];
+  comparacao?: { de: string | null; ate: string | null; anos: [string, string]; chamados: [number, number] } | null;
+  tipologia?: { nome: string; pct: number | null } | null;
+  mes?: { mes: string; chuva_media: number | null; ocorrencias_media: number | null; posicao: number } | null;
+  pico?: { mes: string; chuva_media: number | null; ocorrencias_media: number | null } | null;
+  ultimo_registro?: string | null;
+  fonte?: string;
+  link?: string;
+}
+
+export interface RecursosHidricos {
+  cobertura: boolean;
+  total?: number;
+  por_status?: { chave: string; rotulo: string; n: number }[];
+  por_tipo?: Record<string, number>;
+  atrasados?: { nome: string; tipo: string; bairro: string; ultima: string | null; dias: number | null; prioridade: boolean }[];
+  atrasados_prioridade?: number;
+  fonte?: string;
+  link?: string;
+}
+
 export interface SaudeCard extends CardBlocos {
   ar: ArBloco | null;
   calor: { risco: number; categoria: string; sensacao_max: number | null; dia_sensacao: string | null; noite_min: number | null;
@@ -425,6 +515,7 @@ export interface SaudeCard extends CardBlocos {
   medicamentos: Medicamentos | null;
   surtos: { pais: string | null; lista: { titulo: string; data: string | null; recente: boolean; seu_pais: boolean; link: string | null }[] } | null;
   fumaca: { provavel: boolean; incendio_km: number | null; pm25: number | null } | null;
+  calor_oficial?: CalorOficial | null;
   recomendacoes: Recomendacao[];
 }
 
@@ -480,6 +571,9 @@ export interface RiscosCard extends CardBlocos {
   rios: RiosBloco | null;
   desastres: { perto: Desastre[]; mundo: Desastre[]; mundo_total: number; atualizado: string } | null;
   chuva?: Chuva | null;
+  chuva_municipal?: ChuvaMunicipal | null;
+  ocorrencias?: Ocorrencias | null;
+  recursos?: RecursosHidricos | null;
 }
 
 export interface PontoCarga {
@@ -701,4 +795,23 @@ export interface Tendencias extends CardBlocos {
   energia: { cobertura: boolean; subsistema?: string; serie?: { t: string; pct: number }[] } | null;
   alimentos: { cobertura: boolean; area?: string | null; propria?: boolean; serie?: { mes: string; variacao: number }[]; acumulado_12m?: number | null } | null;
   guardadas: { cobertura: boolean; desde?: string | null; series?: Record<string, { t: string; v: number }[]> } | null;
+}
+
+export interface ItemCesta { codigo: string; nome: string; categoria: string | null; mes: number; acum_12m: number; acum_3m: number; brasil_12m: number | null }
+export interface ElosCadeia { camada: string; titulo: string; valor: string; detalhe: string; estado: number }
+export interface StatusPagamento { nome: string; indicador: string | null; descricao: string; conta: boolean; erro: string | null }
+
+/** Economia do mundo a sua casa (GET /api/economia). */
+export interface EconomiaCard extends CardBlocos {
+  mundo: { fao: { ultimo: Record<string, number | string>; variacao_12m: Record<string, number>; serie: Record<string, number | string>[] };
+    cambio: { moeda: string; valor: number; data: string; variacao_30d: number; serie: { t: string; v: number }[] } | null; pais: string | null } | null;
+  safra: { cobertura: boolean; referencia?: string; comparado_com?: string | null; estoques_conab?: string;
+    culturas?: { nome: string; basica: boolean; toneladas: number; toneladas_antes: number | null; variacao_pct: number | null; quebra: boolean }[] } | null;
+  macro: { cobertura: boolean; selic?: number; ipca_12m?: number; ipca_12m_mes?: string; focus_ipca?: Record<string, number>; focus_data?: string;
+    dolar?: { valor: number; data: string; variacao_dia: number | null; variacao_30d: number | null; serie: { t: string; v: number }[] } } | null;
+  cesta: { cobertura: boolean; area?: string | null; propria?: boolean; itens?: ItemCesta[]; mais_subiram?: ItemCesta[]; aceleraram?: ItemCesta[] } | null;
+  pagamentos: { brasil: boolean; status: StatusPagamento[]; internet: string | null; energia: string | null;
+    relatos: { veiculos?: number; noticias?: number; citadas?: [string, number][]; itens?: { titulo: string; fonte: string; data: string | null; link: string | null }[]; erro?: string } | null } | null;
+  cadeia: { elos: ElosCadeia[]; risco_alta: string[] };
+  recomendacoes: { texto: string; fonte: string; nivel: number }[];
 }

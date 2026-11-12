@@ -470,3 +470,36 @@ border:1px dashed var(--linha)}
 .faisca{width:100%;height:40px;margin-top:4px}
 .faisca-linha{fill:none;stroke:var(--cy);stroke-width:2;vector-effect:non-scaling-stroke}
 .faisca-barra{fill:#ff8a3d;opacity:.8}
+/* Economia: cadeia do mundo a sua casa e orcamento */
+.eco-cadeia{padding:12px 14px;margin-bottom:10px;background:var(--painel);border:1px solid var(--linha);border-left:3px solid var(--cy)}
+.eco-fluxo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:8px 0}
+.eco-camada{position:relative;display:flex;flex-direction:column;gap:6px}
+.eco-camada .rot{font:600 10.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mu)}
+.eco-elo{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--linha);border-left:3px solid var(--c)}
+.eco-elo-tit{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--tx)}
+.eco-elo-val{font:700 20px var(--mono);color:var(--c)}.eco-elo.n0 .eco-elo-val{color:var(--tx)}
+.eco-seta{position:absolute;right:-9px;top:50%;color:var(--cy);font:700 16px var(--mono)}
+@media (max-width:620px){.eco-seta{display:none}}
+.eco-relatos{margin-top:10px}
+.eco-orc{display:flex;flex-direction:column;gap:6px}
+.eco-orc-lin{display:grid;grid-template-columns:minmax(110px,1fr) 120px 70px 100px;gap:8px;align-items:center;font:12.5px var(--mono)}
+.eco-orc-lin input{font:13px var(--mono);padding:5px 8px;background:#02050a;color:var(--tx);border:1px solid var(--linha);width:100%}
+.eco-orc-lin span:nth-child(3),.eco-orc-lin span:nth-child(4){text-align:right}
+
+/* Observatorio municipal (componentes/Observatorio.tsx): escala do protocolo de calor, medidas e barras mensais */
+.protocolo{--p1:var(--v0);--p2:var(--v1);--p3:#ff8a3d;--p4:var(--v2);--p5:#d65cff;
+display:grid;grid-template-columns:repeat(5,1fr);gap:3px;list-style:none;margin:8px 0;padding:0;font-family:var(--mono)}
+.protocolo li{display:flex;flex-direction:column;gap:2px;padding:5px 6px;border-top:3px solid var(--c);opacity:.45;font-size:10.5px;color:var(--mu)}
+.protocolo li b{color:var(--c);font-size:12px}
+.protocolo li.ativo{opacity:1;color:var(--tx);background:rgba(255,255,255,.04);box-shadow:inset 0 -1px 0 var(--c)}
+.protocolo .prot-1{--c:var(--p1)}.protocolo .prot-2{--c:var(--p2)}.protocolo .prot-3{--c:var(--p3)}.protocolo .prot-4{--c:var(--p4)}.protocolo .prot-5{--c:var(--p5)}
+.saude-nivel.prot-txt-1{--c:var(--v0)}.saude-nivel.prot-txt-2{--c:var(--v1)}.saude-nivel.prot-txt-3{--c:#ff8a3d}
+.saude-nivel.prot-txt-4{--c:var(--v2)}.saude-nivel.prot-txt-5{--c:#d65cff}
+@media (max-width:620px){.protocolo li span{display:none}.protocolo li.ativo span{display:inline}}
+.obs-medidas{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 14px;font:12.5px var(--mono);margin:6px 0}
+.obs-mais summary{cursor:pointer;color:var(--cy);font:12px var(--mono);margin:6px 0}
+.obs-barras{display:grid;grid-template-columns:repeat(12,1fr);gap:2px;height:86px;align-items:end;margin:8px 0 2px}
+.obs-barra{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:3px}
+.obs-barra i{display:block;width:100%;max-width:22px;background:var(--mu);opacity:.55;border-radius:3px 3px 0 0;min-height:2px}
+.obs-barra span{font:10px var(--mono);color:var(--mu)}
+.obs-barra.atual i{background:var(--cy);opacity:1}.obs-barra.atual span{color:var(--cy)}

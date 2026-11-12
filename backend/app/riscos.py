@@ -4,7 +4,7 @@ se o usuario esta dentro da area (secas, cheias extensas) ou a ate RISCOS_GDACS_
 Chuva observada: estacoes do Cemaden no municipio do usuario (codigo IBGE; so Brasil)."""
 from datetime import datetime, timedelta, timezone
 
-from . import ambiente, cache, local
+from . import ambiente, cache, local, observatorio
 from .config import (AMARELO, CHUVA_CACHE_S, CHUVA_CEMADEN_MM, CHUVA_ESTACAO_ATIVA_H, RISCOS_GDACS_KM,
                      RISCOS_MUNDO_LENTOS, VERMELHO)
 from .util import dist_km, get_json, http_get, ler_feed, link_seguro
@@ -145,16 +145,21 @@ def motivos_chuva(c):
 def avaliar(r):
     return ambiente.consolidar(ambiente.motivos_sismos(r.get("sismos")) + ambiente.motivos_fogo(r.get("fogo"))
                                + ambiente.motivos_rios(r.get("rios")) + motivos_desastres(r.get("desastres"))
-                               + motivos_chuva(r.get("chuva")))
+                               + motivos_chuva(r.get("chuva")) + observatorio.motivos_chuva(r.get("chuva_municipal")))
 
 
 BLOCOS = {"sismos": lambda la, lo, j: ambiente.sismos(la, lo), "fogo": lambda la, lo, j: ambiente.fogo(la, lo),
           "rios": lambda la, lo, j: ambiente.rios(la, lo), "desastres": desastres,
-          "chuva": lambda la, lo, j: chuva(la, lo)}
+          "chuva": lambda la, lo, j: chuva(la, lo),
+          # fonte municipal (so dentro da cobertura): chuva das estacoes da prefeitura muda o nivel; o resto e contexto
+          "chuva_municipal": lambda la, lo, j: observatorio.chuva(la, lo),
+          "ocorrencias": lambda la, lo, j: observatorio.ocorrencias(la, lo),
+          "recursos": lambda la, lo, j: observatorio.recursos(la, lo)}
+OPCIONAIS = ("fogo", "chuva_municipal", "ocorrencias", "recursos")
 
 
 def para_ponto(lat, lon, janela="24h"):
-    return ambiente.consultar("riscos", lat, lon, janela, BLOCOS, avaliar, opcionais=("fogo",))
+    return ambiente.consultar("riscos", lat, lon, janela, BLOCOS, avaliar, opcionais=OPCIONAIS)
 
 
 def resumo(r):
@@ -170,6 +175,9 @@ def resumo(r):
     c = r.get("chuva")
     if c and c.get("max_24h"):
         partes.append(f"chuva {c['max_24h']:.0f} mm em 24 h (Cemaden)")
+    cm = r.get("chuva_municipal")
+    if cm and cm.get("max_24h"):
+        partes.append(f"chuva {cm['max_24h']:.0f} mm em 24 h (estação municipal)")
     d = r.get("desastres")
     if d is not None:
         sev = [e for e in d["perto"] if e["grau"] >= 1]

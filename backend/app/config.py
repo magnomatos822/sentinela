@@ -175,6 +175,19 @@ CHUVA_CEMADEN_MM = (60, 100)          # maior acumulado em 24 h entre as estacoe
 CHUVA_ESTACAO_ATIVA_H = 3             # estacao sem leitura ha mais que isso esta parada (nao entra)
 CHUVA_CACHE_S = 600                   # lista de estacoes de uma UF reaproveitada por este tempo
 
+# Observatorio de Riscos Climaticos da Prefeitura (app/observatorio.py). Fonte municipal: so vale dentro da cobertura
+# (AGENTS.md regra 3). Paginas HTML lidas de forma tolerante; qualquer mudanca de layout desliga so o bloco.
+OBS_FORTALEZA = "https://observatorio.fortaleza.ce.gov.br/riscos-climaticos"
+OBS_FONTE = "Observatório de Riscos Climáticos de Fortaleza"
+OBS_FONTE_CALOR = "Prefeitura de Fortaleza (Protocolo de Calor e Saúde)"
+OBS_COBERTURA_IBGE = ("2304400",)     # municipios (IBGE) cobertos: protocolo de calor, ocorrencias, recursos hidricos
+OBS_ESTACAO_KM = 10                   # estacao meteorologica municipal a ate isso do ponto entra (observado, chuva)
+OBS_ESTACAO_ATIVA_H = 3               # estacao sem leitura ha mais que isso nao conta
+OBS_CACHE_S = 600                     # painel de calor e estacoes
+OBS_CONTEXTO_CACHE_S = 6 * 3600       # ocorrencias da Defesa Civil e limpeza de canais/lagoas (mudam devagar)
+OBS_VELHO_S = 12 * 3600               # com o observatorio fora, o ultimo valor bom vale por isso (com a idade)
+OBS_CALOR_NIVEL = {3: AMARELO, 4: VERMELHO, 5: VERMELHO}   # protocolo municipal (UTCI): Alerta / Emergencia / Resposta
+
 # Infraestrutura (app/infraestrutura.py, so Brasil). Todo limiar e heuristica de triagem.
 INFRA_CACHE_S = 300                   # carga do ONS por area reaproveitada por este tempo
 ONS_CARGA_RAZAO = (0.85, 0.70)        # carga verificada / programada nos 2 ultimos pontos: amarelo / vermelho...

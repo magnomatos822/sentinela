@@ -1,9 +1,10 @@
 // Tempo e clima no ponto do usuario (GET /api/tempo): agora, graficos da janela, proximos dias e UV.
 import type { ReactNode } from "react";
 import { useJanela } from "../janela";
-import type { Detalhe, IconeTempo, TempoCard, Tendencias } from "../tipos";
+import type { Detalhe, IconeTempo, Municipal, TempoCard, Tendencias } from "../tipos";
 import { BlocoClima } from "./Tendencias";
 import { Atencao, Bloco, BlocoUv, Reserva } from "./blocosAmbiente";
+import { BlocoEstacaoMunicipal } from "./Observatorio";
 import { Medida } from "./PainelMar";
 import { SerieTempo } from "./SerieTempo";
 
@@ -39,8 +40,9 @@ export function Icone({ tipo, noite = false, tamanho = 28 }: { tipo: IconeTempo 
   );
 }
 
-export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias = null }: {
+export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias = null, municipal = null }: {
   dados: TempoCard | null; erro: string | null; detalhes: Detalhe[]; padrao?: boolean; tendencias?: Tendencias | null;
+  municipal?: Municipal | null; // estacao da prefeitura mais proxima (so na cobertura)
 }) {
   const { janela } = useJanela();
   if (!dados?.agora) return <Reserva erro={erro} detalhes={detalhes} oque="tempo" />;
@@ -104,6 +106,9 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias 
       )}
 
       <div className="amb-grade">
+        {municipal?.cobertura && (
+          <Bloco titulo="Observado agora na estação municipal" classe="largo"><BlocoEstacaoMunicipal m={municipal} /></Bloco>
+        )}
         {tendencias?.clima || tendencias?.enso ? (
           <Bloco titulo="Clima: últimos 24 meses e El Niño / La Niña" classe="largo"><BlocoClima t={tendencias} /></Bloco>
         ) : null}

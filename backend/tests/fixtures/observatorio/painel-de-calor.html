@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-tema="escuro">
+<body class="orc-public">
+        <section class="calor-topo" aria-labelledby="calor-titulo">
+    <header class="topbar " data-topbar>
+    <div class="topbar-bg" aria-hidden="true"></div>
+    <div class="topbar-rail fluid">
+        <div class="brand">
+            <a class="brand-logo" href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos"
+                aria-label="Página inicial do Observatório de Riscos Climáticos">
+                <img class="logo-orc on-dark" src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/orc/SVG/logo_orc_hor_w.svg"
+                    alt="Observatório de Riscos Climáticos de Fortaleza">
+                <img class="logo-orc on-light" src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/orc/SVG/logo_orc_hor_col.svg"
+                    alt="" aria-hidden="true">
+            </a>
+            <a class="brand-logo" href="https://fortaleza.ce.gov.br" target="_blank"
+                rel="noopener">
+                <img class="logo-pmf on-dark"
+                    src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/ipplan/logo_pmf_hor_color_w.svg"
+                    alt="Prefeitura Municipal de Fortaleza">
+                <img class="logo-pmf on-light"
+                    src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/ipplan/logo_pmf_hor_color_b.svg"
+                    alt="" aria-hidden="true">
+            </a>
+        </div>
+        <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="menu-movel"
+            aria-label="Abrir menu de navegação">
+            <span class="nav-toggle-linhas" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+        <nav class="nav" id="nav-publico" aria-label="Navegação principal">
+                                                <a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos" class=""
+                        >Início</a>
+                                                                <a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/painel-de-calor" class="is-active"
+                         aria-current="page" >Painel de calor</a>
+                                                                <div class="nav-group" data-nav-group>
+                        <button type="button" aria-expanded="false" aria-controls="nav-dados"
+                            class="">Dados</button>
+                        <ul id="nav-dados" hidden>
+                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/analise-de-ocorrencias" class=""
+                                        >Ocorrências</a></li>
+                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/recursos-hidricos" class=""
+                                        >Recursos hídricos</a></li>
+                                                    </ul>
+                    </div>
+                                                                <a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/estacoes-meteorologicas" class=""
+                        >Estações</a>
+                                                                <div class="nav-group" data-nav-group>
+                        <button type="button" aria-expanded="false" aria-controls="nav-observatorio"
+                            class="">Observatório</button>
+                        <ul id="nav-observatorio" hidden>
+                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/sobre" class=""
+                                        >Sobre</a></li>
+                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/metodologia" class=""
+                                        >Metodologia</a></li>
+                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/glossario" class=""
+                                        >Glossário</a></li>
+                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/publicacoes" class=""
+                                        >Publicações</a></li>
+                                                    </ul>
+                    </div>
+                                    </nav>
+    </div>
+</header>
+    <div class="fluid">
+        <div class="calor-topo-grade">
+            <div class="calor-topo-texto">
+                <h1 id="calor-titulo">Painel de calor</h1>
+                <p>
+                    Sensação térmica estimada (UTCI) nas 11 estações meteorológicas.
+                    <span class="info info--amplo">
+    <button type="button" class="info-botao" aria-label="Como a sensação térmica é estimada pelo UTCI" aria-describedby="info-sensacao-termica-utci">
+    </button>
+    <span class="info-dica" id="info-sensacao-termica-utci" role="tooltip">
+        <span class="info-dica-conteudo"  tabindex="0" >
+                                                <span class="info-paragrafo">Acompanhe a sensação térmica estimada a partir dos dados das 11 estações meteorológicas.</span>
+                                    <span class="info-paragrafo">Os valores são calculados pelo Índice Universal de Clima Térmico (UTCI), que combina temperatura do ar, umidade, vento e radiação para representar os efeitos do ambiente sobre o corpo humano.</span>
+                                    <span class="info-paragrafo">Embora expressos em °C, esses valores não correspondem à temperatura medida pelos termômetros: são uma estimativa de como o corpo responde ao conjunto dessas condições.</span>
+                                    </span>
+    </span>
+</span>
+                    </p>
+            </div>
+            <div class="calor-mapa">
+                <div class="stage" id="stage" data-modo="calor"
+                    data-svg="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/maps/fortaleza-bairros.svg?2.0.1-1794518906"
+                    data-vistas="{&quot;agora&quot;:[{&quot;id&quot;:&quot;9281&quot;,&quot;nome&quot;:&quot;Benfica&quot;,&quot;lat&quot;:-3.74804,&quot;lon&quot;:-38.53814,&quot;sensacao&quot;:30.9,&quot;nivel&quot;:3,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Benfica · Alerta&quot;},{&quot;id&quot;:&quot;8642&quot;,&quot;nome&quot;:&quot;Centro&quot;,&quot;lat&quot;:-3.72324,&quot;lon&quot;:-38.53762,&quot;sensacao&quot;:30,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Centro · Monitoramento&quot;},{&quot;id&quot;:&quot;9134&quot;,&quot;nome&quot;:&quot;Conjunto Esperança&quot;,&quot;lat&quot;:-3.81482,&quot;lon&quot;:-38.59006,&quot;sensacao&quot;:29.2,&quot;nivel&quot;:2,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Conjunto Esperança · Atenção&quot;},{&quot;id&quot;:&quot;3318&quot;,&quot;nome&quot;:&quot;Dom Lustosa&quot;,&quot;lat&quot;:-3.74882,&quot;lon&quot;:-38.58795,&quot;sensacao&quot;:30.5,&quot;nivel&quot;:3,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Dom Lustosa · Alerta&quot;},{&quot;id&quot;:&quot;9282&quot;,&quot;nome&quot;:&quot;Granja Lisboa&quot;,&quot;lat&quot;:-3.78989,&quot;lon&quot;:-38.61902,&quot;sensacao&quot;:30.2,&quot;nivel&quot;:3,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Granja Lisboa · Alerta&quot;},{&quot;id&quot;:&quot;9242&quot;,&quot;nome&quot;:&quot;Guararapes&quot;,&quot;lat&quot;:-3.76028,&quot;lon&quot;:-38.48381,&quot;sensacao&quot;:29.6,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Guararapes · Monitoramento&quot;},{&quot;id&quot;:&quot;9249&quot;,&quot;nome&quot;:&quot;Jangurussu&quot;,&quot;lat&quot;:-3.83891,&quot;lon&quot;:-38.52262,&quot;sensacao&quot;:29.6,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Jangurussu · Monitoramento&quot;},{&quot;id&quot;:&quot;9169&quot;,&quot;nome&quot;:&quot;Messejana&quot;,&quot;lat&quot;:-3.82554,&quot;lon&quot;:-38.48522,&quot;sensacao&quot;:29.5,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Messejana · Monitoramento&quot;},{&quot;id&quot;:&quot;8836&quot;,&quot;nome&quot;:&quot;Montese&quot;,&quot;lat&quot;:-3.77284,&quot;lon&quot;:-38.55824,&quot;sensacao&quot;:30.2,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Montese · Monitoramento&quot;},{&quot;id&quot;:&quot;9137&quot;,&quot;nome&quot;:&quot;Mucuripe&quot;,&quot;lat&quot;:-3.72626,&quot;lon&quot;:-38.48395,&quot;sensacao&quot;:30.7,&quot;nivel&quot;:3,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Mucuripe · Alerta&quot;},{&quot;id&quot;:&quot;8869&quot;,&quot;nome&quot;:&quot;Vila Velha&quot;,&quot;lat&quot;:-3.71421,&quot;lon&quot;:-38.59707,&quot;sensacao&quot;:29.5,&quot;nivel&quot;:2,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Vila Velha · Atenção&quot;}],&quot;registrada&quot;:[{&quot;id&quot;:&quot;9281&quot;,&quot;nome&quot;:&quot;Benfica&quot;,&quot;lat&quot;:-3.74804,&quot;lon&quot;:-38.53814,&quot;sensacao&quot;:40.2,&quot;nivel&quot;:3,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Benfica · Alerta&quot;},{&quot;id&quot;:&quot;8642&quot;,&quot;nome&quot;:&quot;Centro&quot;,&quot;lat&quot;:-3.72324,&quot;lon&quot;:-38.53762,&quot;sensacao&quot;:38.8,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Centro · Monitoramento&quot;},{&quot;id&quot;:&quot;9134&quot;,&quot;nome&quot;:&quot;Conjunto Esperança&quot;,&quot;lat&quot;:-3.81482,&quot;lon&quot;:-38.59006,&quot;sensacao&quot;:39,&quot;nivel&quot;:2,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Conjunto Esperança · Atenção&quot;},{&quot;id&quot;:&quot;3318&quot;,&quot;nome&quot;:&quot;Dom Lustosa&quot;,&quot;lat&quot;:-3.74882,&quot;lon&quot;:-38.58795,&quot;sensacao&quot;:40.9,&quot;nivel&quot;:3,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Dom Lustosa · Alerta&quot;},{&quot;id&quot;:&quot;9282&quot;,&quot;nome&quot;:&quot;Granja Lisboa&quot;,&quot;lat&quot;:-3.78989,&quot;lon&quot;:-38.61902,&quot;sensacao&quot;:40.5,&quot;nivel&quot;:3,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Granja Lisboa · Alerta&quot;},{&quot;id&quot;:&quot;9242&quot;,&quot;nome&quot;:&quot;Guararapes&quot;,&quot;lat&quot;:-3.76028,&quot;lon&quot;:-38.48381,&quot;sensacao&quot;:36.6,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Guararapes · Monitoramento&quot;},{&quot;id&quot;:&quot;9249&quot;,&quot;nome&quot;:&quot;Jangurussu&quot;,&quot;lat&quot;:-3.83891,&quot;lon&quot;:-38.52262,&quot;sensacao&quot;:39.1,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Jangurussu · Monitoramento&quot;},{&quot;id&quot;:&quot;9169&quot;,&quot;nome&quot;:&quot;Messejana&quot;,&quot;lat&quot;:-3.82554,&quot;lon&quot;:-38.48522,&quot;sensacao&quot;:38.3,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Messejana · Monitoramento&quot;},{&quot;id&quot;:&quot;8836&quot;,&quot;nome&quot;:&quot;Montese&quot;,&quot;lat&quot;:-3.77284,&quot;lon&quot;:-38.55824,&quot;sensacao&quot;:38.4,&quot;nivel&quot;:1,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Montese · Monitoramento&quot;},{&quot;id&quot;:&quot;9137&quot;,&quot;nome&quot;:&quot;Mucuripe&quot;,&quot;lat&quot;:-3.72626,&quot;lon&quot;:-38.48395,&quot;sensacao&quot;:40.1,&quot;nivel&quot;:3,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Mucuripe · Alerta&quot;},{&quot;id&quot;:&quot;8869&quot;,&quot;nome&quot;:&quot;Vila Velha&quot;,&quot;lat&quot;:-3.71421,&quot;lon&quot;:-38.59707,&quot;sensacao&quot;:40.3,&quot;nivel&quot;:2,&quot;escala&quot;:&quot;acionamento&quot;,&quot;rotulo&quot;:&quot;Vila Velha · Atenção&quot;}]}"
+                    data-vista="agora">
+                    <p class="sr-only">
+                        Mapa tridimensional de Fortaleza com círculos de dois quilômetros ao redor das estações,
+                        coloridos conforme o nível de calor observado nas estações.
+                    </p>
+                    <div class="holo-scroll" aria-hidden="true"></div>
+                </div>
+                <div class="calor-mapa-legenda">
+                                            <p class="calor-mapa-rotulo">Sensação térmica agora</p>
+                                        <p class="calor-mapa-raio">
+                        Cada estação cobre um raio de 2&nbsp;km
+                    </p>
+                </div>
+            </div>
+            <div class="calor-legenda">
+                <div class="calor-legenda-completa">
+                    <table class="calor-escala">
+    <caption class="sr-only">Critérios de acionamento por calor em UTCI</caption>
+    <colgroup>
+        <col><col><col><col>
+    </colgroup>
+    <thead class="sr-only">
+        <tr>
+            <th scope="col" id="calor-escala-nivel">Nível</th>
+            <th scope="col" id="calor-escala-utci">UTCI</th>
+            <th scope="col" id="calor-escala-duracao">Duração</th>
+            <th scope="col" id="calor-escala-sequencia">Sequência</th>
+        </tr>
+    </thead>
+    <tbody>
+                                <tr class="calor-acionamento-n1">
+                <th scope="row" id="calor-escala-nivel-1"><span class="calor-escala-nome"><i aria-hidden="true"></i>Monitoramento</span></th>
+                                    <td colspan="3" class="calor-escala-sem-gatilho">Sem gatilho ativo</td>
+                            </tr>
+                                <tr class="calor-acionamento-n2">
+                <th scope="row" id="calor-escala-nivel-2"><span class="calor-escala-nome"><i aria-hidden="true"></i>Atenção</span></th>
+                                    <td headers="calor-escala-nivel-2 calor-escala-utci" class="calor-escala-limite">≥38 °C</td>
+                    <td headers="calor-escala-nivel-2 calor-escala-duracao" class="calor-escala-limite">≥4 h/dia</td>
+                    <td headers="calor-escala-nivel-2 calor-escala-sequencia" class="calor-escala-sequencia">Até 2 dias consecutivos</td>
+                            </tr>
+                                <tr class="calor-acionamento-n3">
+                <th scope="row" id="calor-escala-nivel-3"><span class="calor-escala-nome"><i aria-hidden="true"></i>Alerta</span></th>
+                                    <td headers="calor-escala-nivel-3 calor-escala-utci" class="calor-escala-limite">≥38 °C</td>
+                    <td headers="calor-escala-nivel-3 calor-escala-duracao" class="calor-escala-limite">≥4 h/dia</td>
+                    <td headers="calor-escala-nivel-3 calor-escala-sequencia" class="calor-escala-sequencia">3 ou mais dias consecutivos</td>
+                            </tr>
+                                <tr class="calor-acionamento-n4">
+                <th scope="row" id="calor-escala-nivel-4"><span class="calor-escala-nome"><i aria-hidden="true"></i>Emergência</span></th>
+                                    <td headers="calor-escala-nivel-4 calor-escala-utci" class="calor-escala-limite">≥40 °C</td>
+                    <td headers="calor-escala-nivel-4 calor-escala-duracao" class="calor-escala-limite">≥4 h/dia</td>
+                    <td headers="calor-escala-nivel-4 calor-escala-sequencia" class="calor-escala-sequencia">Após 3 dias consecutivos com <b class="calor-regua-limite">≥38 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b></td>
+                            </tr>
+                                <tr class="calor-acionamento-n5">
+                <th scope="row" id="calor-escala-nivel-5"><span class="calor-escala-nome"><i aria-hidden="true"></i>Resposta ampliada</span></th>
+                                    <td headers="calor-escala-nivel-5 calor-escala-utci" class="calor-escala-limite">&gt;46 °C</td>
+                    <td headers="calor-escala-nivel-5 calor-escala-duracao" class="calor-escala-limite">≥2 h/dia</td>
+                    <td headers="calor-escala-nivel-5 calor-escala-sequencia" class="calor-escala-sequencia">Após <b class="calor-regua-limite">≥40 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b> no dia anterior</td>
+                            </tr>
+            </tbody>
+</table>
+                </div>
+                <div class="calor-legenda-mobile">
+                    <ul class="calor-legenda-trilho" tabindex="0" aria-label="Níveis de calor, com rolagem horizontal">
+                                                    <li class="calor-acionamento-n1"><i aria-hidden="true"></i>Monitoramento</li>
+                                                    <li class="calor-acionamento-n2"><i aria-hidden="true"></i>Atenção</li>
+                                                    <li class="calor-acionamento-n3"><i aria-hidden="true"></i>Alerta</li>
+                                                    <li class="calor-acionamento-n4"><i aria-hidden="true"></i>Emergência</li>
+                                                    <li class="calor-acionamento-n5"><i aria-hidden="true"></i>Resposta ampliada</li>
+                                            </ul>
+                    <button type="button" class="ds-btn-flat calor-legenda-abrir" data-calor-legenda-abrir
+                        aria-haspopup="dialog" aria-controls="calor-legenda-modal">Entenda a legenda</button>
+                </div>
+            </div>
+            <div class="calor-painel calor-painel--observado">
+                    <div class="calor-medidas" role="group" aria-label="Sensação térmica medida">
+                                                                                <div class="calor-dia calor-medida calor-n3">
+                                <span class="calor-medida-titulo">Máxima sensação térmica</span>
+                                <span class="calor-dia-quando">
+                                    Agora
+                                                                            <small>18:16</small>
+                                                                    </span>
+                                <span class="calor-dia-nivel"><i aria-hidden="true"></i>Alerta</span>
+                                <span class="calor-dia-leitura">
+                                    <span class="calor-dia-valor">30,9<small>°C</small></span>
+                                    <span class="calor-dia-lugar">Benfica</span>
+                                </span>
+                            </div>
+                                                                                <div class="calor-dia calor-medida calor-n3">
+                                <span class="calor-medida-titulo">Máxima registrada do dia</span>
+                                <span class="calor-dia-quando">
+                                    Hoje
+                                                                            <small>às 12:10</small>
+                                                                    </span>
+                                <span class="calor-dia-nivel"><i aria-hidden="true"></i>Alerta</span>
+                                <span class="calor-dia-leitura">
+                                    <span class="calor-dia-valor">40,9<small>°C</small></span>
+                                    <span class="calor-dia-lugar">Dom Lustosa</span>
+                                </span>
+                            </div>
+                                            </div>
+                            </div>
+            <div class="calor-estacoes-cta">
+                <a class="ds-btn-flat" href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/estacoes-meteorologicas">
+                    Conheça as estações
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+<dialog class="calor-legenda-modal" id="calor-legenda-modal" aria-labelledby="calor-legenda-modal-titulo">
+    <div class="calor-legenda-modal-cabecalho">
+        <h2 id="calor-legenda-modal-titulo">Legenda do mapa</h2>
+        <button type="button" class="calor-legenda-fechar" data-calor-legenda-fechar aria-label="Fechar legenda" autofocus>
+        </button>
+    </div>
+    <div class="calor-legenda-modal-conteudo" tabindex="0" role="region" aria-label="Tabela dos critérios de acionamento por calor">
+        <table class="calor-escala">
+    <caption class="sr-only">Critérios de acionamento por calor em UTCI</caption>
+    <colgroup>
+        <col><col><col><col>
+    </colgroup>
+    <thead class="sr-only">
+        <tr>
+            <th scope="col" id="calor-legenda-modal-escala-nivel">Nível</th>
+            <th scope="col" id="calor-legenda-modal-escala-utci">UTCI</th>
+            <th scope="col" id="calor-legenda-modal-escala-duracao">Duração</th>
+            <th scope="col" id="calor-legenda-modal-escala-sequencia">Sequência</th>
+        </tr>
+    </thead>
+    <tbody>
+                                <tr class="calor-acionamento-n1">
+                <th scope="row" id="calor-legenda-modal-escala-nivel-1"><span class="calor-escala-nome"><i aria-hidden="true"></i>Monitoramento</span></th>
+                                    <td colspan="3" class="calor-escala-sem-gatilho">Sem gatilho ativo</td>
+                            </tr>
+                                <tr class="calor-acionamento-n2">
+                <th scope="row" id="calor-legenda-modal-escala-nivel-2"><span class="calor-escala-nome"><i aria-hidden="true"></i>Atenção</span></th>
+                                    <td headers="calor-legenda-modal-escala-nivel-2 calor-legenda-modal-escala-utci" class="calor-escala-limite">≥38 °C</td>
+                    <td headers="calor-legenda-modal-escala-nivel-2 calor-legenda-modal-escala-duracao" class="calor-escala-limite">≥4 h/dia</td>
+                    <td headers="calor-legenda-modal-escala-nivel-2 calor-legenda-modal-escala-sequencia" class="calor-escala-sequencia">Até 2 dias consecutivos</td>
+                            </tr>
+                                <tr class="calor-acionamento-n3">
+                <th scope="row" id="calor-legenda-modal-escala-nivel-3"><span class="calor-escala-nome"><i aria-hidden="true"></i>Alerta</span></th>
+                                    <td headers="calor-legenda-modal-escala-nivel-3 calor-legenda-modal-escala-utci" class="calor-escala-limite">≥38 °C</td>
+                    <td headers="calor-legenda-modal-escala-nivel-3 calor-legenda-modal-escala-duracao" class="calor-escala-limite">≥4 h/dia</td>
+                    <td headers="calor-legenda-modal-escala-nivel-3 calor-legenda-modal-escala-sequencia" class="calor-escala-sequencia">3 ou mais dias consecutivos</td>
+                            </tr>
+                                <tr class="calor-acionamento-n4">
+                <th scope="row" id="calor-legenda-modal-escala-nivel-4"><span class="calor-escala-nome"><i aria-hidden="true"></i>Emergência</span></th>
+                                    <td headers="calor-legenda-modal-escala-nivel-4 calor-legenda-modal-escala-utci" class="calor-escala-limite">≥40 °C</td>
+                    <td headers="calor-legenda-modal-escala-nivel-4 calor-legenda-modal-escala-duracao" class="calor-escala-limite">≥4 h/dia</td>
+                    <td headers="calor-legenda-modal-escala-nivel-4 calor-legenda-modal-escala-sequencia" class="calor-escala-sequencia">Após 3 dias consecutivos com <b class="calor-regua-limite">≥38 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b></td>
+                            </tr>
+                                <tr class="calor-acionamento-n5">
+                <th scope="row" id="calor-legenda-modal-escala-nivel-5"><span class="calor-escala-nome"><i aria-hidden="true"></i>Resposta ampliada</span></th>
+                                    <td headers="calor-legenda-modal-escala-nivel-5 calor-legenda-modal-escala-utci" class="calor-escala-limite">&gt;46 °C</td>
+                    <td headers="calor-legenda-modal-escala-nivel-5 calor-legenda-modal-escala-duracao" class="calor-escala-limite">≥2 h/dia</td>
+                    <td headers="calor-legenda-modal-escala-nivel-5 calor-legenda-modal-escala-sequencia" class="calor-escala-sequencia">Após <b class="calor-regua-limite">≥40 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b> no dia anterior</td>
+                            </tr>
+            </tbody>
+</table>
+    </div>
+</dialog>
+<div class="tooltip" id="tooltip"></div>
+    <div class="calor-claro">
+        <section class="calor-protocolo" aria-labelledby="calor-protocolo-titulo">
+    <div class="calor-protocolo-abertura">
+        <div class="calor-protocolo-texto">
+                            <p class="calor-protocolo-nivel calor-n3"><i aria-hidden="true"></i>Alerta</p>
+                            <p class="calor-protocolo-lead">
+                    Resposta mantida desde 31/10:
+                    pelo protocolo, a resposta só se encerra após dois dias completos seguidos em Monitoramento.
+                </p>
+            <h2 id="calor-protocolo-titulo">Protocolo de ação</h2>
+            <div class="calor-protocolo-card calor-n4">
+                <span class="calor-protocolo-card-icone" aria-hidden="true">
+                </span>
+                <div class="calor-protocolo-card-corpo">
+                                            <p class="calor-protocolo-lead">
+                            <strong>O calor se intensificou após dias muito quentes.</strong>
+                            Reduza atividades ao ar livre e permaneça em locais frescos sempre que possível. Reforce as pausas e os cuidados com quem está mais exposto ou precisa de ajuda.
+                        </p>
+                                    </div>
+                <p class="calor-protocolo-aviso">Não espere o alerta subir para se cuidar. Se houver sinais graves, procure ajuda imediatamente.</p>
+            </div>
+            <div class="calor-protocolo-criterios-info">
+                <span>Como o nível é confirmado</span>
+                <span class="info info--claro info--amplo">
+    <button type="button" class="info-botao" aria-label="Critérios de confirmação do nível municipal de calor" aria-describedby="info-confirmacao-calor">
+    </button>
+    <span class="info-dica" id="info-confirmacao-calor" role="tooltip">
+        <span class="info-dica-conteudo"  tabindex="0" >
+                                                <span class="info-paragrafo">Cada estação precisa de pelo menos 18 horas válidas nas últimas 24 horas encerradas. A contagem inclui o dia anterior e não reinicia à meia-noite. As horas acima dos limites são acumuladas; a persistência compara blocos consecutivos de 24 horas, sem sobreposição. Lacunas não são tratadas como ausência de risco.</span>
+                                    <span class="info-paragrafo">O nível municipal exige pelo menos duas estações elegíveis no mesmo nível ou acima. A classificação observada considera as medições. O acionamento administrativo é registrado separadamente, e a orientação segue a resposta administrativa vigente quando houver. A resposta é encerrada após dois dias municipais completos, válidos e consecutivos em Monitoramento.</span>
+                                    </span>
+    </span>
+</span>
+            </div>
+            <div class="calor-protocolo-downloads">
+                <a class="calor-cta calor-cta--claro" href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/docs/publications/V01_Publicação_Protocolo.pdf" download>
+                    Baixar protocolo
+                    <span class="calor-cta-seta" aria-hidden="true">
+                    </span>
+                </a>
+                <a class="ds-btn-flat ds-btn-flat--claro" href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/docs/utci/Relatorio-Definicao_Niveis_Calor_Saude_Fortaleza_UTCI.pdf" download>
+                    Baixar relatório técnico detalhado
+                </a>
+            </div>
+        </div>
+        <figure class="calor-protocolo-imagem calor-n3">
+            <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/public/calor-protocolo-sol-editorial.webp"
+                alt="Sol intenso ao lado de uma sombrinha que oferece sombra, vistos de baixo para cima"
+                width="1536" height="1024" loading="lazy" decoding="async">
+        </figure>
+    </div>
+    <div class="fluid">
+        <div class="calor-conteudo">
+            <table class="calor-regua">
+                <caption class="sr-only">Escala de níveis e ações da Defesa Civil</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Nível</th>
+                                                                                    <th scope="col" class="calor-regua-dia">
+                                    Hoje
+                                    <small>12/11 · observado</small>
+                                </th>
+                                                                            <th scope="col">Ação</th>
+                    </tr>
+                </thead>
+                <tbody>
+                                            <tr class="calor-n5">
+                            <th scope="row">
+                                <span class="calor-regua-nome"><i aria-hidden="true"></i>Resposta ampliada</span>
+                                <span class="calor-regua-faixa"><strong>UTCI</strong> <b class="calor-regua-limite">&gt;46 °C</b> por <b class="calor-regua-limite">≥2 h/dia</b> no dia atual <b class="calor-regua-limite">+</b> um dia válido anterior com <strong>UTCI</strong> <b class="calor-regua-limite">≥40 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b> ou validação ou COE.</span>
+                                <span class="calor-regua-risco">Situação crítica associada ao calor. Possibilidade de efeitos graves sobre a saúde, incluindo insolação.</span>
+                            </th>
+                                    <td class="calor-regua-coluna">
+                                                                            </td>
+                            <td class="calor-regua-acao">
+                                <span class="calor-regua-rotulo">Ação</span>
+                                A situação exige proteção imediata contra o calor. Evite esforço físico e procure um ambiente fresco. Confusão mental, desmaio ou convulsão podem indicar uma emergência: acione o SAMU pelo 192.
+                            </td>
+                        </tr>
+                                            <tr class="calor-n4">
+                            <th scope="row">
+                                <span class="calor-regua-nome"><i aria-hidden="true"></i>Emergência</span>
+                                <span class="calor-regua-faixa"><strong>UTCI</strong> <b class="calor-regua-limite">≥40 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b> no dia atual <b class="calor-regua-limite">+</b> três dias válidos anteriores com <strong>UTCI</strong> <b class="calor-regua-limite">≥38 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b>.</span>
+                                <span class="calor-regua-risco">Calor intensificado após dias muito quentes. Maior preocupação com exaustão pelo calor e agravamento de doenças.</span>
+                            </th>
+                                    <td class="calor-regua-coluna">
+                                                                            </td>
+                            <td class="calor-regua-acao">
+                                <span class="calor-regua-rotulo">Ação</span>
+                                O calor se intensificou após dias muito quentes. Reduza atividades ao ar livre e permaneça em locais frescos sempre que possível. Reforce as pausas e os cuidados com quem está mais exposto ou precisa de ajuda.
+                            </td>
+                        </tr>
+                                            <tr class="calor-n3 is-ativo">
+                            <th scope="row">
+                                <span class="calor-regua-nome"><i aria-hidden="true"></i>Alerta</span>
+                                <span class="calor-regua-faixa"><strong>UTCI</strong> <b class="calor-regua-limite">≥38 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b> em <b class="calor-regua-limite">≥3 dias</b> válidos consecutivos.</span>
+                                <span class="calor-regua-risco">Calor intenso por vários dias. A exposição prolongada pode agravar os efeitos sobre a saúde.</span>
+                            </th>
+                                    <td class="calor-regua-coluna calor-n3 is-cheia is-topo">
+                                                                                    <span class="calor-regua-marca">
+                                                <span class="calor-regua-quando">Hoje, 12/11</span>
+                                                <span class="calor-regua-valor"><small>até</small> 40,9&nbsp;°C</span>
+                                                <span class="calor-regua-lugar">no Dom Lustosa</span>
+                                                <span class="calor-regua-base">
+                                                    Confirmação municipal por pelo menos duas estações
+                                                </span>
+                                            </span>
+                                                                            </td>
+                            <td class="calor-regua-acao">
+                                <span class="calor-regua-rotulo">Ação</span>
+                                O calor intenso persiste há vários dias. Evite exposição prolongada ao sol e atividades físicas nos horários mais quentes. Verifique se crianças, pessoas idosas e pessoas que precisam de ajuda estão bebendo água e conseguindo se refrescar.
+                            </td>
+                        </tr>
+                                            <tr class="calor-n2">
+                            <th scope="row">
+                                <span class="calor-regua-nome"><i aria-hidden="true"></i>Atenção</span>
+                                <span class="calor-regua-faixa"><strong>UTCI</strong> <b class="calor-regua-limite">≥38 °C</b> por <b class="calor-regua-limite">≥4 h/dia</b> em 1 ou 2 dias válidos consecutivos.</span>
+                                <span class="calor-regua-risco">Calor intenso. A exposição pode causar desidratação e exaustão pelo calor.</span>
+                            </th>
+                                    <td class="calor-regua-coluna calor-n3 is-cheia">
+                                                                            </td>
+                            <td class="calor-regua-acao">
+                                <span class="calor-regua-rotulo">Ação</span>
+                                O calor intenso exige mais cuidado. Beba água com frequência, faça pausas em locais frescos e reduza o esforço físico nos períodos mais quentes. Observe sinais como tontura, dor de cabeça e fraqueza.
+                            </td>
+                        </tr>
+                                            <tr class="calor-n1">
+                            <th scope="row">
+                                <span class="calor-regua-nome"><i aria-hidden="true"></i>Monitoramento</span>
+                                <span class="calor-regua-faixa">Nenhum critério integral de NC2–NC5 satisfeito.</span>
+                                <span class="calor-regua-risco">O calor ainda exige cuidados, especialmente para pessoas mais vulneráveis.</span>
+                            </th>
+                                    <td class="calor-regua-coluna calor-n3 is-cheia">
+                                                                            </td>
+                            <td class="calor-regua-acao">
+                                <span class="calor-regua-rotulo">Ação</span>
+                                Mantenha os cuidados com o calor. Beba água ao longo do dia e procure locais frescos e sombreados. Mesmo sem alerta elevado, redobre a atenção com crianças, pessoas idosas e quem trabalha ao ar livre.
+                            </td>
+                        </tr>
+                                    </tbody>
+            </table>
+            <section class="calor-cuidados calor-recomendacoes-bloco" aria-labelledby="calor-recomendacoes-titulo">
+                <div class="calor-cuidados-cabecalho">
+                    <h3 id="calor-recomendacoes-titulo">Cuidados com a <span>saúde no calor</span></h3>
+                </div>
+                <ol class="calor-recomendacoes" role="list">
+                                            <li>
+                            <span class="calor-recomendacao-numero" aria-hidden="true">01</span>
+                            <div class="calor-recomendacao-texto">
+                                <h4>Água, sombra e proteção</h4>
+                                <p>Beba água ao longo do dia, procure locais frescos e sombreados e use roupas leves, chapéu e protetor solar.</p>
+                            </div>
+                        </li>
+                                            <li>
+                            <span class="calor-recomendacao-numero" aria-hidden="true">02</span>
+                            <div class="calor-recomendacao-texto">
+                                <h4>Pausas no trabalho</h4>
+                                <p>Se você trabalha ao ar livre, faça pausas em locais frescos e beba água com frequência. Sempre que possível, reduza o esforço físico nos horários mais quentes.</p>
+                            </div>
+                        </li>
+                                            <li>
+                            <span class="calor-recomendacao-numero" aria-hidden="true">03</span>
+                            <div class="calor-recomendacao-texto">
+                                <h4>Cuidado com quem precisa de apoio</h4>
+                                <p>Verifique se crianças pequenas, pessoas idosas e pessoas que precisam de ajuda estão bebendo água e conseguindo se refrescar.</p>
+                            </div>
+                        </li>
+                                            <li>
+                            <span class="calor-recomendacao-numero" aria-hidden="true">04</span>
+                            <div class="calor-recomendacao-texto">
+                                <h4>Água armazenada com segurança</h4>
+                                <p>Mantenha caixas-d’água e outros reservatórios bem tampados. Elimine a água parada em vasos, pneus e recipientes para evitar criadouros de mosquitos.</p>
+                            </div>
+                        </li>
+                                    </ol>
+            </section>
+        </div>
+    </div>
+    <section class="calor-grupos" aria-labelledby="calor-grupos-titulo">
+    <div class="calor-grupos-foto" aria-hidden="true">
+        <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/public/calor-grupos-prioritarios-v2.webp" alt=""
+            width="1774" height="887" loading="lazy" decoding="async">
+    </div>
+    <div class="fluid">
+        <div class="calor-conteudo">
+            <div class="calor-grupos-conteudo">
+                <h3 id="calor-grupos-titulo" class="titulo-impacto">
+                    <span class="titulo-impacto__linha">Grupos</span>
+                    <span class="titulo-impacto__linha titulo-impacto__linha--outline">prioritários</span>
+                </h3>
+                <ul role="list">
+                                            <li>Idosos (60 anos ou mais)</li>
+                                            <li>Crianças (0 a 5 anos)</li>
+                                            <li>Gestantes</li>
+                                            <li>Lactantes</li>
+                                            <li>Pacientes crônicos (hipertensos e diabéticos)</li>
+                                            <li>Pessoas com doenças cardíacas ou respiratórias</li>
+                                            <li>Trabalhadores expostos ao sol (construção civil, ambulantes, limpeza urbana)</li>
+                                            <li>População em situação de rua</li>
+                                    </ul>
+            </div>
+        </div>
+    </div>
+</section>
+</section>
+        <section class="calor-analise" aria-labelledby="calor-analise-titulo" data-analise>
+    <div class="fluid">
+        <div class="calor-conteudo">
+            <div class="calor-analise-abertura">
+                <div class="calor-analise-cabecalho">
+                    <h2 id="calor-analise-titulo">Análise histórica</h2>
+                        <div class="calor-filtros-bloco">
+                            <div class="calor-filtros">
+                                <label class="calor-filtro">
+                                    <span>Critério</span>
+                                    <select data-filtro="criterio">
+                                                                                    <option value="media" selected>Maior sensação térmica média (UTCI)</option>
+                                                                                    <option value="pico" >Maior pico absoluto de UTCI</option>
+                                                                                    <option value="maximas" >Maior média das máximas diárias de UTCI</option>
+                                                                            </select>
+                                </label>
+                                <label class="calor-filtro">
+                                    <span>Período</span>
+                                    <select data-filtro="periodo">
+                                                                                    <option value="7d" selected >Últimos 7 dias</option>
+                                                                                    <option value="15d"  >Últimos 15 dias</option>
+                                                                                    <option value="30d"  >Últimos 30 dias</option>
+                                                                                    <option value="mes"  >Neste mês</option>
+                                                                                    <option value="ano"  >Neste ano</option>
+                                                                            </select>
+                                </label>
+                            </div>
+                            <p class="calor-filtros-intervalo" data-intervalo>
+                                05/11 a 11/11 · 7 dias completos
+                            </p>
+                        </div>
+                                    </div>
+            </div>
+                            <div class="calor-analise-grade">
+                    <figure class="calor-grafico">
+                        <figcaption class="calor-grafico-titulo" data-grafico-titulo>
+                            Sensação térmica média diária, em <strong>UTCI</strong> (°C)
+                        </figcaption>
+                        <div class="calor-grafico-area" data-grafico>
+                            <noscript>
+                                <p class="calor-vazio">O gráfico precisa de JavaScript. Os valores do período estão no ranking ao lado.</p>
+                            </noscript>
+                        </div>
+                        <div class="calor-grafico-legenda" data-legenda></div>
+                        <div class="calor-dados" data-dados hidden>
+                            <button type="button" class="calor-botao calor-botao--tabela" data-tabela-botao
+                                aria-expanded="false" aria-controls="calor-tabela">
+                                Ver tabela dos dados
+                            </button>
+                            <button type="button" class="calor-botao" data-csv>
+                                CSV
+                                <span class="sr-only">(baixar a tabela dos dados)</span>
+                            </button>
+                        </div>
+                        <div class="calor-tabela" id="calor-tabela" data-tabela tabindex="0" hidden></div>
+                    </figure>
+                    <div class="calor-ranking">
+                        <h3>Ranking</h3>
+                        <p class="calor-ranking-sub" data-ranking-sub>
+                            Maior sensação térmica média (UTCI) · últimos 7 dias
+                        </p>
+                        <p class="sr-only" id="calor-ranking-dica">Escolher uma estação a destaca no gráfico.</p>
+                        <ol class="calor-ranking-lista" data-ranking>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n3"
+                                        data-estacao="9281" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="true">
+                                        <span class="calor-ranking-pos">1</span>
+                                        <span class="calor-ranking-nome">Benfica</span>
+                                        <span class="calor-ranking-valor">33,5&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Alerta</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n3"
+                                        data-estacao="9137" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">2</span>
+                                        <span class="calor-ranking-nome">Mucuripe</span>
+                                        <span class="calor-ranking-valor">33,3&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Alerta</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n4"
+                                        data-estacao="3318" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">3</span>
+                                        <span class="calor-ranking-nome">Dom Lustosa</span>
+                                        <span class="calor-ranking-valor">33,2&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Emergência</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n4"
+                                        data-estacao="9282" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">4</span>
+                                        <span class="calor-ranking-nome">Granja Lisboa</span>
+                                        <span class="calor-ranking-valor">33,1&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Emergência</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n3"
+                                        data-estacao="8869" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">5</span>
+                                        <span class="calor-ranking-nome">Vila Velha</span>
+                                        <span class="calor-ranking-valor">32,9&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Alerta</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n2"
+                                        data-estacao="9134" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">6</span>
+                                        <span class="calor-ranking-nome">Conjunto Esperança</span>
+                                        <span class="calor-ranking-valor">32,7&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Atenção</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n2"
+                                        data-estacao="9249" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">7</span>
+                                        <span class="calor-ranking-nome">Jangurussu</span>
+                                        <span class="calor-ranking-valor">32,6&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Atenção</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n2"
+                                        data-estacao="8642" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">8</span>
+                                        <span class="calor-ranking-nome">Centro</span>
+                                        <span class="calor-ranking-valor">32,5&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Atenção</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n2"
+                                        data-estacao="8836" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">9</span>
+                                        <span class="calor-ranking-nome">Montese</span>
+                                        <span class="calor-ranking-valor">32,5&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Atenção</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n2"
+                                        data-estacao="9169" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">10</span>
+                                        <span class="calor-ranking-nome">Messejana</span>
+                                        <span class="calor-ranking-valor">32,2&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Atenção</span>
+                                    </button>
+                                </li>
+                                                            <li>
+                                    <button type="button" class="calor-ranking-item calor-n1"
+                                        data-estacao="9242" aria-describedby="calor-ranking-dica"
+                                        aria-pressed="false">
+                                        <span class="calor-ranking-pos">11</span>
+                                        <span class="calor-ranking-nome">Guararapes</span>
+                                        <span class="calor-ranking-valor">31,8&nbsp;°C</span>
+                                        <i class="calor-ranking-ponto" aria-hidden="true"></i>
+                                        <span class="sr-only">maior nível diário no período: Monitoramento</span>
+                                    </button>
+                                </li>
+                                                    </ol>
+                    </div>
+                </div>
+                <script type="application/json" id="calor-analise-dados" nonce="iJz0qFz2HbWScQXJLjKV5EVyfg8IvFxi">{"niveis": {"1": "Monitoramento", "2": "Atenção", "3": "Alerta", "4": "Emergência", "5": "Resposta ampliada"}, "hoje": "2026-11-12", "datas": ["2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09", "2026-10-10", "2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17", "2026-10-18", "2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09", "2026-11-10", "2026-11-11"], "estacoes": [{"id": "9281", "nome": "Benfica", "media": [32, 31.8, 32.1, 32.4, 31.9, 32.4, 32.6, 31.8, 31.7, 32.1, 32.3, 32.6, 32.6, 32.5, 32.3, 32.7, 32.6, 32.9, 32.9, 32.6, 32.8, 32.6, 32.7, 33.2, 33.3, 33.1, 33.2, 33.2, 33.3, 33.2, 33.1, 33.2, 33.2, 33.2, 33.3, 33.3, 33.6, 34, 33.6, 33.3], "maxima": [39.2, 37.9, 37.8, 38.8, 38.4, 38.5, 38.4, 38.4, 38, 38.1, 38.5, 38.8, 38.9, 38.5, 38.5, 39.6, 39.6, 38.7, 39.2, 39.5, 39, 38.5, 39.5, 40.1, 39.9, 39.3, 39.3, 39.5, 40.3, 39.1, 39.3, 39.4, 39.4, 39.4, 39.6, 39.7, 40.3, 40.5, 39.7, 39.6]}, {"id": "8642", "nome": "Centro", "media": [30.7, 30.8, 31, 31, 30.6, 31.2, 31.6, 30.7, 30.3, 30.7, 31, 31.5, 31.9, 31.5, 31.3, 32.3, 32.1, 31.8, 31.6, 31.2, 31.6, 31.6, 32.1, 33, 32.6, 32, 32, 32.2, 32.4, 31.9, 31.7, 32.1, 32.2, 31.9, 32.5, 32.2, 32.9, 33.3, 32.6, 32.3], "maxima": [36.5, 36.5, 36.3, 37.2, 36.5, 37.1, 37.3, 36.1, 35.6, 37.1, 36.8, 37.5, 37.8, 37.3, 37.5, 38.7, 38.3, 37.5, 37.6, 37.5, 37.7, 37.3, 38.8, 39.4, 39.3, 37.9, 37.8, 38.7, 39.3, 38.1, 37.1, 38.1, 37.9, 37.5, 38.9, 38.7, 39.4, 39.9, 38.3, 38.3]}, {"id": "9134", "nome": "Conjunto Esperança", "media": [30.9, 31.2, 31.2, 31.7, 31.3, 31.6, 31.6, 30.7, 30.8, 31.2, 31.1, 31.7, 32, 31.7, 31.4, 31.8, 32, 31.9, 31.9, 31.7, 32, 32, 32.2, 32.5, 32.6, 32.2, 32.3, 32.2, 32.6, 32.1, 31.9, 32.3, 32.4, 32.1, 32.6, 32.4, 33.2, 33.3, 32.7, 32.3], "maxima": [37.7, 37.6, 37.6, 38.1, 37.3, 38.2, 37.9, 36.9, 36.8, 37.6, 37.1, 38.5, 38.8, 38.3, 37.9, 38.3, 38.9, 38, 38.3, 38.5, 38.3, 38.1, 38.9, 39.6, 39.8, 38.4, 38.8, 38.7, 39.7, 38.2, 37.5, 38.4, 38.6, 38.7, 38.9, 39.4, 40.2, 39.9, 38.9, 38.9]}, {"id": "3318", "nome": "Dom Lustosa", "media": [31.4, 31.8, 31.8, 32.3, 32, 32.1, 32.4, 31.4, 31.6, 32, 32.1, 32.3, 32.4, 32.1, 31.9, 32.1, 32.1, 32.6, 32.7, 32.3, 32.7, 32.4, 32.5, 32.3, 32.7, 32.9, 33, 32.7, 32.9, 32.6, 32.8, 33.1, 33, 32.9, 33.1, 32.8, 33.3, 33.8, 33.2, 33], "maxima": [39.1, 39.5, 39.3, 40.5, 39.2, 39.6, 40, 39.1, 38.9, 39.8, 39.3, 39.8, 40.1, 39.7, 38.7, 39.7, 40.3, 39.9, 40.1, 40.4, 40.4, 40.1, 39.9, 39.6, 40.1, 40.4, 40.4, 40.2, 40.9, 39, 39.9, 40.5, 40.3, 40.1, 40.7, 40.9, 40.6, 41.3, 40, 40.8]}, {"id": "9282", "nome": "Granja Lisboa", "media": [31.3, 31.5, 31.4, 32, 31.6, 31.8, 32, 31.1, 30.9, 31.8, 31.7, 32.2, 32.2, 32.1, 31.8, 32.1, 32.3, 32.4, 32.3, 32.1, 32.4, 32.1, 32.4, 32.5, 32.9, 32.6, 32.8, 32.6, 33, 32.6, 32.5, 32.8, 32.8, 32.7, 32.8, 32.8, 33.5, 33.7, 33.1, 32.8], "maxima": [38.4, 38.7, 38.3, 39.4, 38.2, 39, 39.2, 38, 37.8, 39.2, 38.4, 39.3, 39.6, 39.2, 38.9, 39, 39.4, 39, 39.5, 39.5, 39.1, 39, 39.5, 40.3, 40.2, 39.8, 39.7, 39.4, 40.8, 39.2, 38.7, 39.7, 39.6, 39.5, 39.9, 40.4, 41.1, 40.5, 39.8, 39.8]}, {"id": "9242", "nome": "Guararapes", "media": [30.3, 29.8, 30, 30.5, 29.7, 30.3, 30.3, 29.8, 29.4, 29.6, 29.8, 30.5, 31.1, 30.7, 30.6, 31.6, 31.3, 30.8, 30.7, 30.3, 30.6, 30.7, 31.4, 32.3, 32.2, 31.3, 31.3, 31.4, 31.5, 31.1, 30.8, 31.3, 31.4, 31.1, 31.7, 31.7, 32.3, 32.6, 32, 31.4], "maxima": [35.8, 35.2, 35.3, 35.8, 34.8, 36.4, 35.4, 35, 34.9, 35.1, 35.4, 35.5, 35.8, 35.5, 36, 36.8, 36.7, 35.9, 35.6, 35.8, 35.9, 35.5, 37.1, 37.8, 38.2, 36.4, 36.3, 36.8, 37, 36.5, 35.8, 37.1, 36.1, 35.9, 37, 36.5, 37.5, 37.9, 37.4, 36.4]}, {"id": "9249", "nome": "Jangurussu", "media": [31, 31, 31.1, 31.6, 31.2, 31.5, 31.3, 30.6, 30.8, 31.1, 31.3, 31.6, 31.9, 31.4, 31.3, 31.8, 31.6, 31.9, 31.7, 31.4, 31.7, 31.7, 32, 32.2, 32.4, 32.1, 32.1, 32, 32.4, 32, 31.8, 32.2, 32.3, 32.1, 32.6, 32.5, 33.1, 33.3, 32.7, 32.1], "maxima": [36.5, 37.3, 37.1, 37.9, 36.9, 37.6, 37.8, 36.4, 36.4, 37.3, 37.2, 37.4, 38.1, 37.6, 37.2, 37.7, 37.7, 37.6, 38, 37.8, 37.8, 37.6, 38.6, 38.6, 38.9, 37.9, 38.3, 37.8, 39.1, 37.9, 37.3, 38, 38, 38.3, 38.2, 38.8, 39.5, 39.5, 38.6, 38.5]}, {"id": "9169", "nome": "Messejana", "media": [30.7, 30.5, 30.5, 30.9, 30.4, 30.9, 31.2, 30.3, 30.3, 30.5, 30.6, 31.3, 31.5, 31.2, 30.9, 31.6, 31.3, 31.6, 31.3, 30.8, 31.3, 31.1, 31.7, 32.2, 32.4, 31.8, 31.8, 31.8, 32, 31.8, 31.4, 31.9, 32, 31.7, 32.2, 32.1, 32.6, 32.8, 32.3, 31.7], "maxima": [37, 36.8, 36.5, 37.1, 36.1, 37.3, 37.2, 36.1, 36.3, 36.3, 36, 37.1, 37.4, 37.1, 37.5, 37.5, 37.7, 37.5, 37.3, 36.8, 37.3, 36.9, 37.8, 38.5, 38.8, 37.3, 37.7, 37.5, 38.3, 37.6, 37, 38.2, 37.7, 37.2, 38.3, 38.1, 38.9, 39, 38.7, 37.9]}, {"id": "8836", "nome": "Montese", "media": [31.3, 31, 31, 31.1, 30.5, 31.1, 31.4, 30.5, 30.4, 30.4, 30.6, 31.6, 31.9, 31.6, 31.3, 32, 31.9, 31.7, 31.7, 31.2, 31.6, 31.4, 32.1, 32.6, 32.7, 32.1, 32.2, 32.2, 32.5, 31.7, 31.5, 32, 32.2, 31.7, 32.2, 32.3, 33.3, 33.3, 32.5, 32], "maxima": [38.3, 37.4, 37.2, 38.1, 36.3, 38.2, 37.1, 36.9, 35.9, 36.6, 36.3, 38, 37.9, 37.9, 37.5, 38.6, 39.1, 37.2, 37.6, 37.6, 37.2, 37.2, 39.2, 39.5, 39.8, 37.9, 38.3, 38.7, 39.2, 38, 37.1, 37.9, 38.2, 37.4, 38.8, 38.7, 40.2, 39.9, 38.1, 38.1]}, {"id": "9137", "nome": "Mucuripe", "media": [31.5, 31.9, 31.9, 32.5, 32, 32.3, 32.4, 31.8, 31.3, 31.9, 32.2, 32.5, 32.5, 32.2, 32, 32.5, 32.6, 32.7, 32.6, 32.2, 32.6, 32.4, 32.6, 32.9, 33, 33, 33, 32.6, 32.8, 32.7, 32.9, 33, 33.2, 32.9, 33.2, 33.2, 33.7, 33.7, 33.5, 33.2], "maxima": [38, 38.6, 38.6, 38.4, 38.1, 38.6, 38.7, 38.1, 38.1, 38.6, 38.5, 38.5, 38.8, 38.8, 38.4, 38.7, 39, 39, 39.4, 38.7, 38.9, 38.9, 39.1, 39, 39.4, 39.1, 39.4, 39.1, 39.4, 39.5, 39, 39.4, 39.7, 39.1, 39.8, 39.9, 40.2, 40.3, 39.9, 40]}, {"id": "8869", "nome": "Vila Velha", "media": [31.1, 31.6, 31.8, 32.4, 31.8, 32.1, 32.1, 31.3, 31.3, 31.7, 31.8, 32, 32.2, 31.9, 31.5, 32.3, 31.9, 32.5, 32.5, 32.2, 32.6, 32.4, 32.3, 32.6, 32.8, 32.7, 32.7, 32.2, 32.8, 32.1, 32.2, 32.8, 32.9, 32.4, 32.8, 32.9, 33.1, 33.4, 33, 32.7], "maxima": [37.1, 38.1, 38.9, 39.1, 38.4, 38.9, 39.2, 37.6, 38.1, 38.3, 38.4, 38.9, 39.3, 38.5, 37.8, 38.4, 38.5, 39, 39.5, 39.3, 39.2, 38.8, 38.4, 38.6, 39, 39.3, 39.5, 38.2, 40, 39, 38.1, 39.8, 39.9, 39.3, 39.7, 40.2, 40.1, 40.4, 39.4, 39.8]}], "periodos": {"7d": {"rotulo": "Últimos 7 dias", "de": "2026-11-05", "ate": "2026-11-11", "dias": 7, "coberturaMinima": 0, "intervalo": "05/11 a 11/11"}, "15d": {"rotulo": "Últimos 15 dias", "de": "2026-10-28", "ate": "2026-11-11", "dias": 15, "coberturaMinima": 0, "intervalo": "28/10 a 11/11"}, "30d": {"rotulo": "Últimos 30 dias", "de": "2026-10-13", "ate": "2026-11-11", "dias": 30, "coberturaMinima": 0, "intervalo": "13/10 a 11/11"}, "mes": {"rotulo": "Neste mês", "de": "2026-11-01", "ate": "2026-11-11", "dias": 11, "coberturaMinima": 0.8, "intervalo": "01/11 a 11/11"}, "ano": {"rotulo": "Neste ano", "de": "2026-01-01", "ate": "2026-11-11", "dias": 315, "coberturaMinima": 0, "intervalo": "01/01 a 11/11"}}, "criterios": {"media": {"rotulo": "Maior sensação térmica média (UTCI)", "serie": "media"}, "pico": {"rotulo": "Maior pico absoluto de UTCI", "serie": "maxima"}, "maximas": {"rotulo": "Maior média das máximas diárias de UTCI", "serie": "maxima"}}}</script>
+        </div>
+    </div>
+</section>
+        <section class="calor-tecnica" aria-labelledby="calor-tecnica-titulo">
+    <div class="fluid">
+        <div class="calor-conteudo">
+            <div class="calor-tecnica-abertura">
+                <div>
+                    <h2 id="calor-tecnica-titulo">Como o UTCI é calculado</h2>
+                    <p class="calor-tecnica-lead">Sensação térmica estimada para exposição externa em campo aberto, com temperatura, umidade, vento e carga radiante.</p>
+                </div>
+                <dl class="calor-tecnica-numeros">
+                    <div><dt>Estações meteorológicas</dt><dd>11</dd></div>
+                    <div><dt>Horas válidas em 24 h</dt><dd>18<small>h</small></dd></div>
+                    <div><dt>Confirmação municipal</dt><dd>2<small>estações</small></dd></div>
+                </dl>
+            </div>
+            <div class="calor-tecnica-fundamentos">
+                <article>
+                    <h3>Temperatura equivalente</h3>
+                    <p>O UTCI representa a resposta do corpo ao conjunto das condições ambientais. Seus valores em °C não são a temperatura do ar medida pelo termômetro.</p>
+                </article>
+                <article>
+                    <h3>Condições de estimativa</h3>
+                    <p>A temperatura média radiante é modelada para campo aberto, sem representar automaticamente sombra ou ambientes internos. A altura do sensor de vento permanece desconhecida; o vento observado é usado como aproximação, sem conversão de altura.</p>
+                </article>
+            </div>
+            <div class="calor-tecnica-inferencia">
+                <h3>Da coleta à classificação</h3>
+                <ol class="calor-tecnica-linha">
+                                            <li>
+                            <span class="calor-tecnica-marco" aria-hidden="true">A</span>
+                            <div class="calor-tecnica-etapa"><h4>Coletas meteorológicas</h4><p>Temperatura do ar, umidade e vento médio de cada estação são associados ao horário original e às coordenadas dela.</p></div>
+                            <ul class="calor-tecnica-marcas"><li>Horário com fuso</li><li>Vento médio</li></ul>
+                        </li>
+                                            <li>
+                            <span class="calor-tecnica-marco" aria-hidden="true">B</span>
+                            <div class="calor-tecnica-etapa"><h4>Radiação estimada</h4><p>Na rede atual, a radiação é estimada por UV × 100 ou luminosidade em lux / 126,58. A posição do sol identifica a noite. Sem leitura de UV ou de luminosidade, a radiação não é presumida a partir de um céu sem nuvens.</p></div>
+                            <ul class="calor-tecnica-marcas"><li>UV e lux como indicadores</li><li>Sem radiação inventada</li></ul>
+                        </li>
+                                            <li>
+                            <span class="calor-tecnica-marco" aria-hidden="true">C</span>
+                            <div class="calor-tecnica-etapa"><h4>Cálculo do UTCI</h4><p>O Observatório calcula a temperatura média radiante em campo aberto e o UTCI. Valores fora do domínio são marcados como insuficientes, com motivo e versão preservados.</p></div>
+                            <ul class="calor-tecnica-marcas"><li>Temperatura radiante modelada</li><li>Precisão preservada</li></ul>
+                        </li>
+                                            <li>
+                            <span class="calor-tecnica-marco" aria-hidden="true">D</span>
+                            <div class="calor-tecnica-etapa"><h4>Cobertura e duração</h4><p>O acionamento usa as últimas 24 horas encerradas, com pelo menos 18 horas válidas, incluindo o dia anterior. A contagem não reinicia à meia-noite. As horas acima dos limiares são acumuladas; a persistência compara blocos anteriores de 24 horas, sem sobreposição.</p></div>
+                            <ul class="calor-tecnica-marcas"><li>Janela móvel de 24 h</li><li>18 horas válidas</li></ul>
+                        </li>
+                                            <li>
+                            <span class="calor-tecnica-marco" aria-hidden="true">E</span>
+                            <div class="calor-tecnica-etapa"><h4>Persistência e confirmação</h4><p>O maior critério integralmente atendido determina o nível de cada estação. A confirmação municipal requer pelo menos duas estações elegíveis no mesmo nível ou acima.</p></div>
+                            <ul class="calor-tecnica-marcas"><li>Cinco níveis</li><li>Duas estações</li></ul>
+                        </li>
+                                            <li>
+                            <span class="calor-tecnica-marco" aria-hidden="true">F</span>
+                            <div class="calor-tecnica-etapa"><h4>Resposta administrativa</h4><p>Validações e acionamentos do COE são registrados separadamente da classificação meteorológica. O estado de resposta pode continuar após a redução do nível observado.</p></div>
+                            <ul class="calor-tecnica-marcas"><li>Registro auditável</li><li>Observação e resposta</li></ul>
+                        </li>
+                                    </ol>
+            </div>
+        </div>
+    </div>
+</section>
+    </div>
+    <footer class="site-footer">
+    <div class="rodape-filete" aria-hidden="true"></div>
+    <div class="fluid rodape">
+        <div class="rodape-topo">
+            <a class="rodape-orc" href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos" aria-label="Observatório de Riscos Climáticos, página inicial">
+                <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/orc/SVG/logo_orc_vert_w.svg" alt="" width="203" height="168">
+            </a>
+            <nav class="rodape-indice" aria-label="Rodapé">
+                <ul>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/painel-de-calor">Painel de calor</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/analise-de-ocorrencias">Ocorrências</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/recursos-hidricos">Recursos hídricos</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/estacoes-meteorologicas">Estações</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/sobre">Sobre</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/metodologia">Metodologia</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/glossario">Glossário</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/publicacoes">Publicações</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/politica-de-privacidade">Política de privacidade</a></li>
+                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/termos-de-uso">Termos de uso</a></li>
+                </ul>
+            </nav>
+        </div>
+        <div class="rodape-marcas">
+            <a href="https://fortaleza.ce.gov.br" target="_blank" rel="noopener">
+                <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/ipplan/logo_pmf_hor_color_w.svg"
+                    alt="Prefeitura de Fortaleza (abre em nova aba)" width="235" height="70">
+            </a>
+            <a href="https://ipplan.fortaleza.ce.gov.br/" target="_blank" rel="noopener">
+                <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/ipplan/logo_ipplan_color_w.svg"
+                    alt="Ipplan — Instituto de Pesquisa e Planejamento de Fortaleza (abre em nova aba)" width="276" height="70">
+            </a>
+            <span class="rodape-dc">
+                <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/public/logo-defesa-civil.png" alt="Defesa Civil de Fortaleza" width="68" height="68">
+            </span>
+            <span class="rodape-phc">
+                <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/partners/phc/PHC-Main-Logo_WHT.svg"
+                    alt="Partnership for Healthy Cities" width="700" height="205" loading="lazy" decoding="async">
+            </span>
+        </div>
+        <p class="rodape-direitos">© 2026 Prefeitura Municipal de Fortaleza · Instituto de Pesquisa e Planejamento de Fortaleza</p>
+    </div>
+</footer>
+        <div class="menu-movel" id="menu-movel" data-menu-movel hidden>
+            <div class="menu-movel-veu" data-menu-fechar aria-hidden="true"></div>
+            <div class="menu-movel-painel" role="dialog" aria-modal="true" aria-label="Menu de navegação"
+                tabindex="-1" data-menu-painel>
+                <div class="menu-movel-topo">
+                    <a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos" class="menu-movel-marca"
+                        aria-label="Página inicial do Observatório de Riscos Climáticos">
+                        <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/orc/SVG/logo_orc_hor_col.svg" alt="" width="146" height="40">
+                    </a>
+                    <button type="button" class="menu-movel-fechar" data-menu-fechar aria-label="Fechar menu">
+                    </button>
+                </div>
+                <nav class="menu-movel-nav" aria-label="Navegação principal">
+                    <ul>
+                                                                                    <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos" class="menu-movel-item "
+                                        ><span>Início</span></a></li>
+                                                                                                                <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/painel-de-calor" class="menu-movel-item is-ativo"
+                                         aria-current="page" ><span>Painel de calor</span></a></li>
+                                                                                                                <li class="menu-movel-grupo">
+                                    <button type="button" class="menu-movel-item "
+                                        aria-expanded="false"
+                                        aria-controls="menu-movel-dados" data-menu-grupo>
+                                        <span>Dados</span>
+                                    </button>
+                                    <div class="menu-movel-sub" id="menu-movel-dados">
+                                        <ul>
+                                                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/analise-de-ocorrencias" class="menu-movel-subitem "
+                                                        >Ocorrências</a></li>
+                                                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/recursos-hidricos" class="menu-movel-subitem "
+                                                        >Recursos hídricos</a></li>
+                                                                                    </ul>
+                                    </div>
+                                </li>
+                                                                                                                <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/estacoes-meteorologicas" class="menu-movel-item "
+                                        ><span>Estações</span></a></li>
+                                                                                                                <li class="menu-movel-grupo">
+                                    <button type="button" class="menu-movel-item "
+                                        aria-expanded="false"
+                                        aria-controls="menu-movel-observatorio" data-menu-grupo>
+                                        <span>Observatório</span>
+                                    </button>
+                                    <div class="menu-movel-sub" id="menu-movel-observatorio">
+                                        <ul>
+                                                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/sobre" class="menu-movel-subitem "
+                                                        >Sobre</a></li>
+                                                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/metodologia" class="menu-movel-subitem "
+                                                        >Metodologia</a></li>
+                                                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/glossario" class="menu-movel-subitem "
+                                                        >Glossário</a></li>
+                                                                                            <li><a href="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/publicacoes" class="menu-movel-subitem "
+                                                        >Publicações</a></li>
+                                                                                    </ul>
+                                    </div>
+                                </li>
+                                                                        </ul>
+                </nav>
+                <div class="menu-movel-base">
+                    <a href="https://fortaleza.ce.gov.br" target="_blank" rel="noopener">
+                        <img src="https://observatorio.fortaleza.ce.gov.br/riscos-climaticos/assets/img/logos/ipplan/logo_pmf_hor_color_b.svg"
+                            alt="Prefeitura de Fortaleza (abre em nova aba)" width="117" height="35">
+                    </a>
+                </div>
+            </div>
+        </div>
+</body>
+</html>

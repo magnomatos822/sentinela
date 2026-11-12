@@ -2,7 +2,7 @@
 // "desde sua ultima visita". Tudo a partir dos cards ja calculados para a posicao do usuario.
 import type { Periodico } from "./api";
 import { servicosEmCrise } from "./servicos";
-import type { Avisos, Conectividade, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard, Tendencias } from "./tipos";
+import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard, Tendencias } from "./tipos";
 
 export interface Cards {
   avisos?: Periodico<Avisos>;
@@ -14,6 +14,7 @@ export interface Cards {
   infra?: Periodico<InfraCard>;
   noticias?: Periodico<NoticiasCard>;
   tendencias?: Periodico<Tendencias>;
+  economia?: Periodico<EconomiaCard>;
 }
 
 /** Resposta sem a estrutura esperada (ex.: {} de um servidor com problema) conta como "sem dados", nao quebra a tela. */
@@ -24,6 +25,7 @@ export function validos(c: Cards): Cards {
     mar: (d: MarCosta) => Array.isArray(d.serie), conectividade: (d: Conectividade) => !!d.historico,
     infra: (d: InfraCard) => !!d.erros, noticias: (d: NoticiasCard) => !!d.erros && Array.isArray(d.linha),
     tendencias: (d: Tendencias) => !!d.erros,
+    economia: (d: EconomiaCard) => !!d.erros && !!d.cadeia,
   };
   const saida: Cards = {};
   for (const k of Object.keys(c) as (keyof Cards)[]) {
@@ -53,10 +55,11 @@ export function motivos(estado: Estado, c: Cards): Motivo[] {
   add(c.riscos?.dados?.nivel, c.riscos?.dados?.motivos, "riscos", "várias (card Riscos)");
   if (c.mar?.dados?.litoral) add(c.mar.dados.nivel, c.mar.dados.motivos, "mar", "Open-Meteo Marine");
   add(c.infra?.dados?.nivel, c.infra?.dados?.motivos, "conectividade", "ONS/ANA");
+  add(c.economia?.dados?.nivel, c.economia?.dados?.motivos, "economia", "IBGE, BCB, maquininhas e imprensa");
   const con = c.conectividade?.dados;
   if (con?.nivel) lista.push({ nivel: con.nivel, texto: `Internet: ${con.resumo ?? "problema detectado"}`, card: "conectividade", fonte: "medida própria/IODA" });
   // cards que so existem no backend (ponto fixo): voos, economia
-  for (const s of estado.setores.filter((x) => ["voos", "economia"].includes(x.chave) && x.nivel)) {
+  for (const s of estado.setores.filter((x) => (x.chave === "voos" || (x.chave === "economia" && !c.economia?.dados)) && x.nivel)) {
     lista.push({ nivel: s.nivel!, texto: s.resumo, card: s.chave, fonte: "coleta de 15 min" });
   }
   return lista.sort((a, b) => b.nivel - a.nivel);
@@ -168,13 +171,19 @@ export function dominios(estado: Estado, c: Cards): Dominio[] {
   if (s?.ar?.aqi != null) lista.push({ chave: "saude", nome: "Qualidade do ar", nivel: s.ar.aqi >= 151 ? 2 : s.ar.aqi >= 101 ? 1 : 0,
     valor: String(s.ar.aqi), detalhe: `AQI · ${s.ar.categoria?.toLowerCase() ?? ""}`, atualizado: s.atualizado, fora: s.erros?.ar });
   const dengue = s?.mosquitos?.doencas?.find((d) => d.chave === "dengue");
+  // calor: o protocolo municipal (quando cobre o ponto) manda no lugar da regra generica da previsao
+  const oficial = s?.calor_oficial?.cobertura && s.calor_oficial.nivel ? s.calor_oficial : null;
+  const calorForte = oficial ? (oficial.nivel! >= 3 ? `calor: ${oficial.nivel_nome}` : null)
+    : s?.calor && s.calor.risco >= 2 ? `calor ${s.calor.categoria}` : null;
+  const calorFraco = oficial ? (oficial.nivel! < 3 ? `calor: ${oficial.nivel_nome}` : null)
+    : s?.calor && s.calor.risco === 1 ? `calor ${s.calor.categoria}` : null;
   lista.push({ chave: "saude", nome: "Saúde", nivel: setor("saude")?.nivel ?? null,
     // o numero-chave e o que mais pesa: calor alto/extremo, senao o nivel da dengue
-    valor: s?.calor && s.calor.risco >= 2 ? `calor ${s.calor.categoria}` : dengue ? `dengue ${dengue.nivel_nome}` : "—",
-    detalhe: [dengue && !(s?.calor && s.calor.risco >= 2) ? null : dengue && `dengue ${dengue.nivel_nome}`,
-      dengue?.rt != null ? `Rt ${n0(dengue.rt, 2)}` : null, s?.calor && s.calor.risco < 2 && s.calor.risco > 0 ? `calor ${s.calor.categoria}` : null]
+    valor: calorForte ?? (dengue ? `dengue ${dengue.nivel_nome}` : "—"),
+    detalhe: [dengue && !calorForte ? null : dengue && `dengue ${dengue.nivel_nome}`,
+      dengue?.rt != null ? `Rt ${n0(dengue.rt, 2)}` : null, calorFraco]
       .filter(Boolean).join(" · ") || (s ? "sem alerta de saúde" : "carregando"),
-    tendencia: !(s?.calor && s.calor.risco >= 2) && dengue?.rt != null ? (dengue.rt > 1.05 ? "sobe" : dengue.rt < 0.95 ? "desce" : "estavel") : undefined,
+    tendencia: !calorForte && dengue?.rt != null ? (dengue.rt > 1.05 ? "sobe" : dengue.rt < 0.95 ? "desce" : "estavel") : undefined,
     atualizado: s?.atualizado ?? null, fora: c.saude?.erro, historico: "saude" });
   const m = c.mar?.dados;
   if (!m || m.litoral) lista.push({ chave: "mar", nome: "Mar e costa", nivel: setor("mar")?.nivel ?? null, valor: m?.agora?.onda != null ? `${n0(m.agora.onda, 1)} m` : "—",
@@ -215,7 +224,18 @@ export function dominios(estado: Estado, c: Cards): Dominio[] {
   lista.push({ chave: "conectividade", nome: "Internet", nivel: con?.nivel ?? setor("conectividade")?.nivel ?? null,
     valor: reg ? { normal: "normal", instavel: "instável", queda: "queda" }[reg.estado!] : "—", detalhe: reg ? `${reg.nome} (IODA)` : "visão regional indisponível",
     atualizado: con?.agora?.ts ?? null, fora: c.conectividade?.erro, historico: "conectividade" });
-  for (const k of ["voos", "economia"]) {
+  const ec = c.economia?.dados;
+  if (ec) {
+    const casa = ec.cadeia.elos.find((x) => x.camada === "casa");
+    const top = ec.cesta?.mais_subiram?.[0];
+    lista.push({ chave: "economia", nome: "Economia", nivel: ec.nivel, valor: ec.macro?.dolar ? `R$ ${n0(ec.macro.dolar.valor, 2)}` : "—",
+      detalhe: [ec.macro?.dolar?.variacao_30d != null ? `dólar ${ec.macro.dolar.variacao_30d > 0 ? "+" : ""}${n0(ec.macro.dolar.variacao_30d, 1)}% em 4 sem.` : null,
+        top ? `${top.nome.toLowerCase()} ${top.acum_12m > 0 ? "+" : ""}${n0(top.acum_12m)}% em 12 m` : null,
+        casa ? `pagamentos ${casa.valor}` : null].filter(Boolean).join(" · "),
+      tendencia: ec.macro?.dolar?.variacao_30d != null ? (ec.macro.dolar.variacao_30d > 1 ? "sobe" : ec.macro.dolar.variacao_30d < -1 ? "desce" : "estavel") : undefined,
+      atualizado: ec.atualizado, fora: c.economia?.erro, historico: "economia" });
+  }
+  for (const k of ec ? ["voos"] : ["voos", "economia"]) {
     const x = setor(k);
     if (x) lista.push({ chave: k, nome: x.titulo, nivel: x.nivel, valor: k === "economia" ? (x.resumo.match(/R\$ [\d.,]+/)?.[0] ?? "—") : (x.resumo.match(/^\d+/)?.[0] ?? "—"),
       detalhe: k === "economia" ? (x.resumo.match(/\(.*\)/)?.[0] ?? "") : "aeronaves no raio (ponto de coleta)",
@@ -236,13 +256,18 @@ export interface Fontes { ok: number; total: number; fora: string[] }
 const NOMES: Record<string, string> = {
   ar: "qualidade do ar (CAMS)", calor: "calor", mosquitos: "InfoDengue", respiratorios: "FluNet (OMS)", medicamentos: "BNAFAR",
   surtos: "surtos (OMS)", sismos: "sismos (USGS)", fogo: "incêndios (FIRMS)", rios: "rios (GloFAS)", desastres: "GDACS",
-  chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", clima: "clima histórico (Open-Meteo)", enso: "El Niño (NOAA)", cidade: "notícias da cidade", pais: "notícias do país",
+  chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", clima: "clima histórico (Open-Meteo)", enso: "El Niño (NOAA)",
+  "economia:mundo": "alimentos no mundo (FAO)", safra: "safra (IBGE)", macro: "Banco Central", cesta: "cesta (IPCA)", pagamentos: "meios de pagamento", cidade: "notícias da cidade", pais: "notícias do país",
   mundo: "notícias do mundo",
+  calor_oficial: "protocolo de calor (prefeitura)", chuva_municipal: "estações municipais", ocorrencias: "Defesa Civil municipal",
+  recursos: "canais e lagoas (prefeitura)",
 };
+/** Fontes municipais: so contam onde cobrem o ponto (ou falharam dentro da cobertura). */
+const MUNICIPAIS: Record<string, string[]> = { saude: ["calor_oficial"], riscos: ["chuva_municipal", "ocorrencias", "recursos"] };
 const BLOCOS: Record<string, string[]> = {
   saude: ["ar", "calor", "mosquitos", "respiratorios", "medicamentos", "surtos"], riscos: ["sismos", "fogo", "rios", "desastres", "chuva"],
   infra: ["energia", "agua", "combustivel", "alimentos", "vias"], noticias: ["cidade", "pais", "mundo"],
-  tendencias: ["clima", "enso"],
+  tendencias: ["clima", "enso"], economia: ["mundo", "safra", "macro", "cesta", "pagamentos"],
 };
 const UNICAS: [keyof Cards, string][] = [["avisos", "avisos oficiais"], ["tempo", "previsão do tempo"], ["mar", "mar (Open-Meteo Marine)"], ["conectividade", "conectividade"]];
 
@@ -256,9 +281,13 @@ export function fontes(c: Cards): Fontes {
   for (const [k, blocos] of Object.entries(BLOCOS)) {
     const p = c[k as keyof Cards];
     total += blocos.length;
-    if (!p?.dados) { if (p?.erro) fora.push(...blocos.map((b) => NOMES[b])); continue; }
+    if (!p?.dados) { if (p?.erro) fora.push(...blocos.map((b) => NOMES[`${k}:${b}`] ?? NOMES[b])); continue; }
     const erros = (p.dados as { erros?: Record<string, string> }).erros ?? {};
-    fora.push(...blocos.filter((b) => erros[b]).map((b) => NOMES[b]));
+    fora.push(...blocos.filter((b) => erros[b]).map((b) => NOMES[`${k}:${b}`] ?? NOMES[b]));
+    const d = p.dados as unknown as Record<string, { cobertura?: boolean } | null | undefined>;
+    const presentes = (MUNICIPAIS[k] ?? []).filter((b) => erros[b] || d[b]?.cobertura);
+    total += presentes.length;
+    fora.push(...presentes.filter((b) => erros[b]).map((b) => NOMES[b]));
   }
   for (const f of c.noticias?.dados?.mundo?.falhas ?? []) fora.push(f.replace(/ \(.*\)$/, ""));
   return { ok: Math.max(0, total - fora.length), total, fora };
