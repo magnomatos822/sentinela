@@ -69,6 +69,21 @@ Para configurar, uma vez:
 
 Para trocar a senha, mude `CRISE_SENHA` e rode `docker compose up -d`. A próxima publicação já usa a senha nova.
 
+## Kit do pendrive (quando você quiser)
+
+```sh
+sudo mkdir -p /mnt/e && sudo mount -t drvfs E: /mnt/e      # troque E: pela letra do pendrive
+./kit-crise.sh /mnt/e
+```
+
+O script grava `sentinela-kit-AAAAMMDD-HHMM/` com:
+
+- `pagina/`: o retrato de crise da casa. Abra `index.html` com dois cliques; funciona sem internet e pede `CRISE_SENHA`.
+- `bancos/`: cópias consistentes de `memoria.db` e `sentinela.db`.
+- `RESTAURAR.md` (este guia), `LEIA-ME.txt` e `SHA256SUMS`.
+
+Para conferir se nada foi corrompido no pendrive, rode `sha256sum -c SHA256SUMS` dentro da pasta do kit.
+
 ## Restaurar numa emergência
 
 Pré-requisito: Docker em qualquer computador. Os comandos abaixo restauram para a pasta `./restaurado`.

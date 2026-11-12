@@ -1,14 +1,35 @@
 import { useEffect, useRef, useState } from "react";
-import type { Aeronaves, Avisos, Backup, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Avisos, Backup, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
 export const INTERVALO_AERONAVES_MS = 10_000;
 
+/** Copia guardada no aparelho (service worker) servida porque o servidor nao respondeu: hora da copia, ou null. */
+export const EVENTO_OFFLINE = "sentinela-offline";
+
 async function getJson<T>(url: string, sinal?: AbortSignal): Promise<T> {
   const r = await fetch(url, { signal: sinal, headers: { Accept: "application/json" } });
   if (!r.ok) throw new Error(r.status === 503 ? "primeira coleta em andamento" : `HTTP ${r.status}`);
+  const offline = r.headers?.get?.("X-Sentinela-Offline") === "1";
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(EVENTO_OFFLINE, { detail: offline ? r.headers.get("X-Sentinela-Guardado") || "?" : null }));
+  }
   return r.json();
+}
+
+/** Ultima resposta veio da copia do aparelho? Devolve a hora da copia mais antiga em uso, ou null. */
+export function useOffline(): string | null {
+  const [desde, setDesde] = useState<string | null>(null);
+  useEffect(() => {
+    const ouvir = (e: Event) => {
+      const d = (e as CustomEvent<string | null>).detail;
+      setDesde((atual) => (d ? (atual && atual < d ? atual : d) : null));
+    };
+    window.addEventListener(EVENTO_OFFLINE, ouvir);
+    return () => window.removeEventListener(EVENTO_OFFLINE, ouvir);
+  }, []);
+  return desde;
 }
 
 export const buscarEstado = (sinal?: AbortSignal) => getJson<Estado>("/api/estado", sinal);
@@ -210,4 +231,10 @@ export function useServicosPerto(p: Ponto | null, intervalo = 3_600_000) {
 /** Estado das copias de seguranca (HD externo e Google Drive), a cada minuto. */
 export function useBackup(intervalo = 60_000) {
   return usePeriodico("/api/backup", (s) => getJson<Backup>("/api/backup", s), intervalo);
+}
+
+/** 2 anos de historico no ponto (clima x normal, El Nino, dengue, energia, alimentos), a cada hora. */
+export function useTendencias(p: Ponto | null) {
+  const url = urlPorPonto("/api/tendencias", p);
+  return usePeriodico(url, (s) => getJson<Tendencias>(url, s), 3_600_000);
 }

@@ -1,4 +1,4 @@
-import { useAvisos, useConectividade, useEstado, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, type Leitura } from "./api";
+import { useAvisos, useConectividade, useEstado, useOffline, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, type Leitura } from "./api";
 import { ajustarEstado, deAvisos, deConectividade, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
 import { FaixaAmeaca } from "./componentes/FaixaAmeaca";
 import { Lateral, horaLocal } from "./componentes/Lateral";
@@ -21,6 +21,7 @@ export function Painel({ leitura }: { leitura: Leitura }) {
 function PainelConteudo({ leitura }: { leitura: Leitura }) {
   const { erro, ultimaResposta } = leitura;
   const loc = useLocal();
+  const offline = useOffline();
   // cards calculados para a posicao do usuario (o backend coleta num ponto fixo)
   const avisos = useAvisos(loc.ponto);
   const { janela } = useJanela();
@@ -31,6 +32,7 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
   const conect = useConectividade(janela === "7d" ? 168 : 24, loc.ponto);
   const infra = useInfra(loc.ponto, janelaApi(janela));
   const noticias = useNoticias(loc.ponto);
+  const tendencias = useTendencias(loc.ponto);
   const estado = leitura.estado && ajustarEstado(leitura.estado, {
     avisos: deAvisos(avisos.dados), clima: deTempo(tempo.dados), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados), conectividade: deConectividade(conect.dados, infra.dados), noticias: deNoticias(noticias.dados),
   });
@@ -60,10 +62,16 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
             {`Dados desatualizados · última resposta ${ultimaResposta ? horaLocal(ultimaResposta.toISOString()) : "?"} · ${erro}`}
           </div>
         )}
+        {offline && (
+          <div className="aviso" role="alert">
+            <i className="led" />
+            {`Sem conexão com o servidor do Sentinela: mostrando os dados guardados neste aparelho${offline !== "?" ? ` (de ${new Date(offline).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })})` : ""}.`}
+          </div>
+        )}
         <SeletorJanela />
         <FaixaAmeaca nivel={estado.geral} />
-        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora}
-          cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias }} />}
+        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora}
+          cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias }} />}
         <footer>
           Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não
           previsões. Amarelo significa "olhe com atenção e confirme em fonte oficial"; vermelho significa "condição

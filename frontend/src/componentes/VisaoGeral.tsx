@@ -6,6 +6,7 @@ import { distKm } from "../geo";
 import { ROTULO, cls, type Backup, type Estado, type HistoricoNiveis, type Nivel, type Ponto } from "../tipos";
 import { acoes, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
 import { ha } from "./PainelNoticias";
+import { TendenciasVisao } from "./Tendencias";
 
 /** "SEC-06" -> "sec-06" */
 export const idAba = (codigo: string) => codigo.toLowerCase();
@@ -180,6 +181,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora }:
       <h2 id="tit-visao"><span className="sec">SEC-00</span> Visão geral</h2>
       <Briefing estado={estado} cards={cards} ancora={link} anterior={anterior.current} />
       <Proximas48 cards={cards} agora={agora} ancora={link} />
+      {cards.tendencias?.dados && <TendenciasVisao t={cards.tendencias.dados} ancora={link} />}
       <Matriz lista={dominios(estado, cards)} agora={agora} ancora={link} hist={perto} />
       <div className={`vg-fontes ${f.fora.length ? "n1" : "n0"}`}>
         <i className="led" />{`${f.ok} de ${f.total} fontes respondendo`}{f.fora.length ? ` · fora: ${f.fora.join(", ")}` : ""}

@@ -1,3 +1,4 @@
+import pytest
 import threading
 
 from fastapi.testclient import TestClient
@@ -6,6 +7,14 @@ from app.api import Monitor, create_app
 from app.coletores import VETORES
 from app.modelos import Estado
 from app.util import R
+
+
+@pytest.fixture(autouse=True)
+def sem_registro_diario(monkeypatch):
+    """O registro diario das tendencias (app/tendencias.py) tem testes proprios; aqui nao busca dados reais."""
+    from app import tendencias
+    monkeypatch.setattr(tendencias, "registrar_casa", lambda con, hoje=None: {})
+
 
 
 def resultado(nivel_conect=0):

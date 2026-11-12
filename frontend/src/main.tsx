@@ -8,3 +8,8 @@ createRoot(document.getElementById("raiz")!).render(
     <App />
   </StrictMode>,
 );
+
+// Instalavel e offline (public/sw.js). O navegador so permite service worker em https ou localhost.
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}

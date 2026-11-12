@@ -116,3 +116,21 @@ def test_resumo_coletor_e_api(monkeypatch):
     j = c.get("/api/tempo?lat=-3.7171&lon=-38.5359").json()
     assert j["agora"]["condicao"] == "Parcialmente nublado" and len(j["dias"]) == 7 and j["uv"]["max"] == 11.0
     assert c.get("/api/tempo?lat=-3.7171&lon=-38.5359&janela=30d").status_code == 422
+
+
+def test_memoria_de_crise_reinicio_e_fonte_fora(monkeypatch):
+    from app import cache
+    monkeypatch.setattr(tempo, "get_json", lambda u: previsao())
+    r = tempo.para_ponto(-3.72, -38.54)
+    assert r.get("velho_de") is None
+    cache.limpar()                                                       # reinicio: so o disco sobra
+    real = cache.padrao._relogio
+    monkeypatch.setattr(cache.padrao, "_relogio", lambda: real() + 3 * 3600)    # passou do prazo
+
+    def cai(u):
+        raise TimeoutError()
+    monkeypatch.setattr(tempo, "get_json", cai)
+    v = tempo.para_ponto(-3.72, -38.54)
+    assert v["velho_de"] is not None and v["agora"]["temp"] == 29.4
+    assert isinstance(v["sol"]["nascer"], datetime) and all(isinstance(p["t"], datetime) for p in v["serie"])  # datas de volta
+    assert tempo.resumo(v).startswith("29 °C")

@@ -125,4 +125,13 @@ describe("useEstado", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
     expect(buscar).toHaveBeenCalledTimes(4);
   });
+
+  it("dados vindos da cópia do aparelho (service worker) mostram o aviso de sem conexão com a hora", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({}), { status: 200,
+      headers: { "X-Sentinela-Offline": "1", "X-Sentinela-Guardado": "2026-11-12T14:30:00Z" } })));
+    render(<Painel leitura={ok} />);
+    await act(async () => {});
+    expect(screen.getByText(/^Sem conexão com o servidor do Sentinela: mostrando os dados guardados neste aparelho \(de 12\/11/)).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
 });

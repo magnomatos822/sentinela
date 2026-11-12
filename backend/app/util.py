@@ -124,3 +124,20 @@ def ler_xlsx(dados):
             linhas.append(vals)
         abas[sh.get("name")] = linhas
     return abas
+
+
+def reidratar_datas(obj, chaves=("t", "nascer", "por", "atualizado")):
+    """Datas que viraram texto ISO ao passar pelo disco (app/cache.py) voltam a ser datetime, nas chaves dadas."""
+    if isinstance(obj, list):
+        return [reidratar_datas(x, chaves) for x in obj]
+    if isinstance(obj, dict):
+        saida = {}
+        for k, v in obj.items():
+            if k in chaves and isinstance(v, str) and len(v) >= 16 and v[4] == "-" and "T" in v:
+                try:
+                    v = datetime.fromisoformat(v)
+                except ValueError:
+                    pass
+            saida[k] = reidratar_datas(v, chaves)
+        return saida
+    return obj

@@ -75,6 +75,13 @@ Regras:
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
 - Visão geral (`componentes/VisaoGeral.tsx`, lógica pura em `frontend/src/visao.ts`): monta-se no navegador a partir dos cards já calculados para a posição — briefing "por que este nível" com o que fazer, próximas 48 h (chuva forte, rajadas, calor, pico do ar, ressaca, maior preamar, avisos), matriz de domínios ordenada pela atenção, saúde das fontes e "desde sua última visita" (localStorage). Histórico de 7 dias em `/api/historico` (blocos de 3 h, leituras da coleta de 15 min): só existe para o ponto do `.env` e some com o usuário a > 25 km dele. Card novo que tenha motivos, eventos futuros ou fontes deve entrar em `visao.ts`.
+- Tendências de 2 anos (M3, `/api/tendencias?lat&lon`, `app/tendencias.py`, informativo): chuva e temperatura mensais
+  × normal 1991–2020 no ponto (Open-Meteo Arquivo/ERA5; a normal fica no disco sem prazo; "% do normal" só com normal
+  ≥ 30 mm/mês — na estação seca, mm lado a lado), El Niño/La Niña (ONI da NOAA, efeito típico por macrorregião
+  IBGE), dengue (InfoDengue, 104 semanas), energia armazenada (ONS), alimentos (IPCA); fontes sem histórico
+  (reservatórios, combustível, chuva Cemaden) gravadas um valor por dia em `historico_diario` pelo ciclo de 15 min
+  (`tendencias.registrar_casa`, só o ponto do `.env`, 2 anos). Aparece no card Tempo ("Clima: últimos 24 meses") e
+  na Visão geral (pequenos múltiplos).
 - Gráficos de tempo usam `frontend/src/componentes/SerieTempo.tsx`: passado apagado, linha "agora", previsão
   viva, fuso do navegador. Janelas por tipo de dado: previsão = "agora + o que vem" (com contexto do passado);
   eventos = "o que aconteceu" (recente em destaque). Cards novos seguem o mesmo componente.
@@ -95,7 +102,7 @@ Regras:
   segundo plano para fonte lenta (Overpass), a rota responde `pendente`.
 - Em disco hoje: cards de `ambiente.consultar` — saúde, riscos, infraestrutura, notícias —, ANA (sem prazo,
   substituiu `ana_sar.json`), ANP, IPCA, nomes do IBGE, energia armazenada do ONS, regiões da IODA, nomes de AS e OSM.
-  Só memória: tempo, mar, avisos (aviso velho engana), carga do ONS, TomTom, Cemaden, notícias por feed (o card inteiro
+  Só memória: avisos (aviso velho engana), carga do ONS, TomTom, Cemaden, notícias por feed (o card inteiro
   vai ao disco).
 - Memória de crise: se todas as fontes de um card caem, `consultar` devolve o último card bom com `velho_de`, e o
   painel avisa a data e a idade (`MemoriaCrise` em `Setor.tsx`).
@@ -105,7 +112,9 @@ Regras:
   `DRIVE_INTERVALO_S`. Só sincroniza com o arquivo-marca `SENTINELA_REPLICA` na pasta — HD desconectado nunca apaga o
   Drive — e com `--max-delete`. O estado aparece em `/api/backup` e no rodapé da Visão geral. Credenciais em
   `backup/rclone/`, fora do git.
-- Página de crise (F1, grátis e sem cartão): `/api/relatorio-crise` monta o retrato da casa (`app/crise.py`, o ponto do `.env`: avisos, motivos, saúde, serviços essenciais, onde se abastecer, tempo, marés, notícias de crise e telefones de emergência) e cifra com `CRISE_SENHA` (AES-256-GCM, PBKDF2-SHA256 com 600 mil iterações); o container `publicador` (`crise/`) publica a página estática `crise/public` (decifra no navegador com WebCrypto e funciona offline via service worker) no Firebase Hosting a cada `CRISE_INTERVALO_S`; o estado aparece em `/api/backup` (`pagina`). Nada vindo dos dados vira HTML na página. Próximas fases: histórico diário de 2 anos (M3) e PWA offline + kit do pendrive (M4).
+- Página de crise (F1, grátis e sem cartão): `/api/relatorio-crise` monta o retrato da casa (`app/crise.py`, o ponto do `.env`: avisos, motivos, saúde, serviços essenciais, onde se abastecer, tempo, marés, notícias de crise e telefones de emergência) e cifra com `CRISE_SENHA` (AES-256-GCM, PBKDF2-SHA256 com 600 mil iterações); o container `publicador` (`crise/`) publica a página estática `crise/public` (decifra no navegador com WebCrypto e funciona offline via service worker) no Firebase Hosting a cada `CRISE_INTERVALO_S`; o estado aparece em `/api/backup` (`pagina`). Nada vindo dos dados vira HTML na página. - Offline no aparelho (M4): o painel é PWA (`frontend/public/sw.js`, `manifest.webmanifest`); o service worker guarda o app e as últimas respostas de `GET /api/*` e, sem servidor, devolve a cópia com `X-Sentinela-Offline` — o painel mostra "Sem conexão… dados guardados neste aparelho (de HH:MM)" (`useOffline` em `api.ts`). Peças do mapa Esri não são guardadas (termos de uso). Service worker só funciona em https ou localhost: celular pela rede local em http não fica offline (use a página de crise do Firebase, que é https).
+- Kit do pendrive: `./kit-crise.sh <pasta>` grava cópias consistentes dos dois bancos (backup do SQLite + integrity_check), a página de crise com o retrato embutido em `retrato.js` (abre por `file://`, sem internet), RESTAURAR.md, LEIA-ME.txt e SHA256SUMS.
+- Tempo e mar também vão ao disco (memória de crise com `velho_de`); as datas voltam a ser `datetime` na leitura (`util.reidratar_datas`), porque outros módulos fazem conta com elas.
 - Nos testes, `conftest` limpa a memória a cada teste e o disco já é um arquivo novo (`DB_PATH` temporário); para
   "reiniciar" no meio de um teste use `cache.limpar()`, e para zerar tudo `cache.limpar(disco=True)`.
 

@@ -22,7 +22,8 @@ function Item({ id, codigo, nome, nivel, ativo }: { id: string; codigo: string; 
 
 function SuaLocalizacao() {
   const loc = useLocal();
-  const { local } = loc;
+  // resposta malformada de /api/local (ex.: {} de uma copia antiga) nao pode derrubar o painel
+  const local = loc.local && typeof loc.local.lat === "number" && typeof loc.local.lon === "number" ? loc.local : null;
   const origem =
     loc.fonte === "navegador"
       ? `navegador${loc.precisaoM ? ` · ±${Math.round(loc.precisaoM)} m` : ""}`

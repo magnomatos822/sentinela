@@ -290,6 +290,7 @@ export interface TempoCard {
   nivel: Nivel;
   motivos: string[];
   atualizado: string;
+  velho_de?: string | null; // fonte fora: ultimo dado bom guardado (memoria de crise)
 }
 
 // GET /api/mar (espelho de backend/app/modelos.py)
@@ -334,6 +335,7 @@ export interface MarCosta {
   nivel: Nivel;
   motivos: string[];
   atualizado: string;
+  velho_de?: string | null; // fonte fora: ultimo dado bom guardado (memoria de crise)
 }
 
 export type ArBloco = NonNullable<BlocosAmbiente["ar"]>;
@@ -683,4 +685,20 @@ export interface Backup {
   pagina?: { estado: string; mensagem: string; ultimo_ok: string | null; endereco: string | null };
   hd: { estado: string; mensagem: string; externo: boolean; marca: boolean; ultima_copia: string | null; bancos: Record<string, string | null> };
   drive: { estado: string; mensagem: string; ultimo_ok: string | null; ultima_tentativa: string | null };
+}
+
+export interface MesClima { mes: string; chuva: number; chuva_normal: number | null; pct: number | null; seco: boolean; temp: number | null;
+  temp_normal: number | null; anomalia: number | null; parcial: boolean; dias: number }
+export interface Enso { atual: { periodo: string; anom: number }; fase: string | null; intensidade: string | null;
+  serie: { periodo: string; anom: number }[]; impacto: string | null }
+
+/** 2 anos de historico no ponto (informativo). */
+export interface Tendencias extends CardBlocos {
+  clima: { meses: MesClima[]; chuva_3m_mm: number | null; normal_3m_mm: number | null; chuva_3m_pct: number | null;
+    estacao_seca_3m: boolean; fonte: string } | null;
+  enso: Enso | null;
+  dengue: { cobertura: boolean; serie?: { t: string; casos: number | null }[] } | null;
+  energia: { cobertura: boolean; subsistema?: string; serie?: { t: string; pct: number }[] } | null;
+  alimentos: { cobertura: boolean; area?: string | null; propria?: boolean; serie?: { mes: string; variacao: number }[]; acumulado_12m?: number | null } | null;
+  guardadas: { cobertura: boolean; desde?: string | null; series?: Record<string, { t: string; v: number }[]> } | null;
 }

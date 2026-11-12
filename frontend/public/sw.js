@@ -1,0 +1,57 @@
+// Service worker do painel: o app abre sem servidor e as ultimas respostas da API ficam guardadas no aparelho.
+// - pagina e arquivos do app: guardados (os de /assets/ tem hash no nome e nunca mudam);
+// - GET /api/*: tenta a rede; sem resposta em 10 s ou com falha, devolve a ultima copia guardada com o cabecalho
+//   X-Sentinela-Offline (o painel mostra o aviso com a hora). Copias guardam X-Sentinela-Guardado (hora da copia).
+// - pecas do mapa (Esri) NAO sao guardadas: os termos de uso nao permitem cache offline sem licenca.
+const APP = "sentinela-app-v1";
+const API = "sentinela-api-v1";
+const BASE = ["/", "/index.html", "/manifest.webmanifest", "/icone.svg"];
+
+self.addEventListener("install", (e) => e.waitUntil(caches.open(APP).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())));
+self.addEventListener("activate", (e) => e.waitUntil(
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => ![APP, API].includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+
+function comPrazo(promessa, ms) {
+  return new Promise((ok, falha) => {
+    const t = setTimeout(() => falha(new Error("tempo esgotado")), ms);
+    promessa.then((r) => { clearTimeout(t); ok(r); }, (e) => { clearTimeout(t); falha(e); });
+  });
+}
+
+async function api(req) {
+  const cache = await caches.open(API);
+  try {
+    const r = await comPrazo(fetch(req), 10000);
+    if (r.ok) {
+      const corpo = await r.clone().arrayBuffer();
+      const h = new Headers(r.headers);
+      h.set("X-Sentinela-Guardado", new Date().toISOString());
+      await cache.put(req, new Response(corpo, { status: 200, headers: h }));
+    }
+    return r;
+  } catch (e) {
+    const guardada = await cache.match(req);
+    if (!guardada) throw e;
+    const h = new Headers(guardada.headers);
+    h.set("X-Sentinela-Offline", "1");
+    return new Response(await guardada.arrayBuffer(), { status: 200, headers: h });
+  }
+}
+
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;   // mapa e terceiros: direto na rede
+  if (url.pathname.startsWith("/api/")) { e.respondWith(api(e.request)); return; }
+  if (e.request.mode === "navigate") {
+    e.respondWith(fetch(e.request).then((r) => { caches.open(APP).then((c) => c.put("/index.html", r.clone())); return r; })
+      .catch(() => caches.match("/index.html")));
+    return;
+  }
+  e.respondWith(caches.match(e.request).then((g) => g || fetch(e.request).then((r) => {
+    if (r.ok && (url.pathname.startsWith("/assets/") || BASE.includes(url.pathname))) {
+      const copia = r.clone();
+      caches.open(APP).then((c) => c.put(e.request, copia));
+    }
+    return r;
+  })));
+});

@@ -777,6 +777,7 @@ class MarCosta(BaseModel):
     nivel: Nivel
     motivos: list[str]
     atualizado: datetime
+    velho_de: Optional[datetime] = None  # fonte fora: ultimo dado bom guardado no disco (memoria de crise)
 
 
 class TempoAgora(BaseModel):
@@ -841,6 +842,7 @@ class TempoCard(BaseModel):
     nivel: Nivel
     motivos: list[str]
     atualizado: datetime
+    velho_de: Optional[datetime] = None  # fonte fora: ultimo dado bom guardado no disco (memoria de crise)
 
 
 class Embarcacao(BaseModel):

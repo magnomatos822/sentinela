@@ -153,6 +153,8 @@ def test_simplificar_mantem_fechamento():
 
 
 def test_col_avisos_e_api(monkeypatch):
+    # o coletor usa o relogio real: congela no dia da fixture (o aviso vale ate 10/11 23:59)
+    monkeypatch.setattr(av, "datetime", type("DT", (datetime,), {"now": staticmethod(lambda tz=None: AGORA)}))
     servir_inmet(monkeypatch, [inmet_item(1, "Acumulado de Chuva", "Perigo Potencial", QUADRADO_FOR),
                                inmet_item(2, "Tempestade", "Perigo", QUADRADO_GO)])
     r = coletores.col_avisos()

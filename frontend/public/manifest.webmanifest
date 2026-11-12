@@ -1,0 +1,3 @@
+{"name": "Sentinela", "short_name": "Sentinela", "start_url": "/", "scope": "/", "display": "standalone",
+ "background_color": "#04070b", "theme_color": "#04070b", "lang": "pt-BR",
+ "icons": [{"src": "/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]}

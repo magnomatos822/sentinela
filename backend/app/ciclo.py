@@ -2,7 +2,7 @@
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from . import config
+from . import config, tendencias
 from .banco import db, gravar, ultimo_bom
 from .coletores import VETORES
 from .config import ROTULO, TIMEOUT, UA, VERDE
@@ -41,6 +41,7 @@ def coletar():
     # sem internet nenhuma: todas as fontes remotas caem; a conectividade ja marca vermelho
     anterior = ultimo_bom(con, "geral")
     gravar(con, "geral", R(geral, "nível geral"))
+    tendencias.registrar_casa(con)  # um valor por dia das fontes sem historico (reservatorios, combustivel, Cemaden)
     con.close()
     return res, geral, (anterior[1] if anterior else None)
 

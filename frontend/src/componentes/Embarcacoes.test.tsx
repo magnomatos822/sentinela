@@ -50,7 +50,7 @@ describe("Embarcações", () => {
     const { container } = render(<BlocoEmbarcacoes centro={{ lat: -23.98, lon: -46.3 }} />);
     await waitFor(() => expect(container.querySelector(".mapa-emb")?.getAttribute("aria-label")).toBe("Mapa de embarcações: 3 a até 30 km"));
     expect(pedidos[0]).toBe(urlEmbarcacoes({ lat: -23.98, lon: -46.3 }));
-    expect(container.querySelectorAll(".emb-icone").length).toBe(3);
+    await waitFor(() => expect(container.querySelectorAll(".emb-icone").length).toBe(3));   // marcadores chegam depois do mapa
     expect(container.querySelector(".emb-icone.socorro")).toBeTruthy();
     cleanup();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(dados({ navios: [], total: 0, por_categoria: {} })), { status: 200 })));

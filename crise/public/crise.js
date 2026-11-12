@@ -157,11 +157,14 @@ export async function iniciar(doc, buscar = (u) => fetch(u, { cache: "no-store" 
   const form = doc.getElementById("entrar");
   const msg = doc.getElementById("msg");
   const saida = doc.getElementById("retrato");
-  let pacote = null;
-  try {
-    const resp = await buscar("retrato.json");
-    if (resp.ok) pacote = await resp.json();
-  } catch { /* offline sem copia: a mensagem abaixo explica */ }
+  // no kit do pendrive (arquivo local) o retrato vem embutido em retrato.js: o navegador bloqueia fetch de file://
+  let pacote = (typeof window !== "undefined" && window.RETRATO) || null;
+  if (!pacote) {
+    try {
+      const resp = await buscar("retrato.json");
+      if (resp.ok) pacote = await resp.json();
+    } catch { /* offline sem copia: a mensagem abaixo explica */ }
+  }
   if (!pacote) msg.textContent = "Não foi possível carregar o retrato (sem internet e sem cópia guardada neste aparelho).";
   form.addEventListener("submit", async (e) => {
     e.preventDefault();

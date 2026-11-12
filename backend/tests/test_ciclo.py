@@ -1,6 +1,15 @@
+import pytest
 from app import ciclo
 from app.banco import db
 from app.util import R
+
+
+@pytest.fixture(autouse=True)
+def sem_registro_diario(monkeypatch):
+    """O registro diario das tendencias (app/tendencias.py) tem testes proprios; aqui nao busca dados reais."""
+    from app import tendencias
+    monkeypatch.setattr(tendencias, "registrar_casa", lambda con, hoje=None: {})
+
 
 
 def vetores(conectividade_nivel, economia_falha=False):

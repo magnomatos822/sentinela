@@ -2,7 +2,7 @@
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { decifrar, idade, render } from "../../crise/public/crise.js";
+import { decifrar, idade, iniciar, render } from "../../crise/public/crise.js";
 
 const pacote = JSON.parse(readFileSync(`${process.cwd()}/src/teste/retrato-cifrado.json`, "utf-8"));
 
@@ -27,5 +27,17 @@ describe("página de crise", () => {
     expect(raiz.textContent).toContain("Energia (Ceará): 101% da carga programada");
     expect(raiz.textContent).toContain("Fonte indisponível (TimeoutError) quando o retrato foi gerado.");
     expect(idade("2026-11-12T17:30:00Z", Date.parse("2026-11-12T18:00:00Z"))).toBe("há 30 min");
+  });
+
+  it("kit do pendrive: usa o retrato embutido (window.RETRATO) sem tentar baixar retrato.json", async () => {
+    document.body.innerHTML = '<form id="entrar"><input id="senha"><p id="msg"></p></form><div id="retrato" hidden></div>';
+    window.RETRATO = pacote;
+    const pedidos = [];
+    await iniciar(document, (u) => { pedidos.push(u); return Promise.reject(new Error("offline")); });
+    expect(pedidos).toEqual([]);
+    expect(document.getElementById("msg").textContent).toBe("");
+    delete window.RETRATO;
+    await iniciar(document, () => Promise.reject(new Error("offline")));
+    expect(document.getElementById("msg").textContent).toMatch(/^Não foi possível carregar o retrato/);
   });
 });

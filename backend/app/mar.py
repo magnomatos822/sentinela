@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from . import cache, local
 from .config import (AMARELO, JANELAS, MAR_AVANCO_MARE_FRACAO, MAR_AVANCO_ONDA_M, MAR_CACHE_S, MAR_LITORAL_KM,
                      MAR_MAX_FUTURO_H, MAR_RESSACA_M, MAR_SIZIGIA_DIAS, VERDE, VERMELHO)
-from .util import dist_km, get_json
+from .util import dist_km, get_json, reidratar_datas
 
 MARINHO = "https://marine-api.open-meteo.com/v1/marine"
 PREVISAO = "https://api.open-meteo.com/v1/forecast"
@@ -164,9 +164,16 @@ def avaliar(m, agora):
 def para_ponto(lat, lon, agora=None, janela="24h"):
     lat, lon = round(lat, 2), round(lon, 2)  # ~1 km para as fontes externas (AGENTS.md, regra 7)
     chave = ("mar", lat, lon, janela)
-    if agora is None:  # cache em memoria (app/cache.py); com relogio fixo calcula e grava para as proximas consultas
-        return cache.obter(chave, MAR_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)))
-    return cache.guardar(chave, MAR_CACHE_S, _calcular(lat, lon, janela, agora))
+    if agora is not None:  # relogio fixo: calcula e grava para as proximas consultas
+        return cache.guardar(chave, MAR_CACHE_S, _calcular(lat, lon, janela, agora), disco=True, velho_max=cache.SEMPRE)
+    # app/cache.py: memoria + disco (some reinicio); com a fonte fora, o ultimo bom vem com `velho_de` (memoria de crise).
+    # No disco as datas viram texto: reidratar devolve datetime para quem faz conta com elas.
+    v, meta = cache.obter_meta(chave, MAR_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)),
+                               disco=True, velho_max=cache.SEMPRE)
+    v = reidratar_datas(v)
+    if meta["velho"]:
+        v = {**v, "velho_de": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat()}
+    return v
 
 
 def _calcular(lat, lon, janela, agora):

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import ambiente, cache
 from .config import AMARELO, JANELAS, LIMIAR, TEMPO_AVALIA_H, TEMPO_CACHE_S, TEMPO_DIAS, TEMPO_GRANIZO, VERDE
-from .util import get_json, nivel_por
+from .util import get_json, nivel_por, reidratar_datas
 
 PREVISAO = "https://api.open-meteo.com/v1/forecast"
 ATUAL = ("temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,"
@@ -157,9 +157,16 @@ def avaliar(m, agora):
 def para_ponto(lat, lon, janela="24h", agora=None):
     lat, lon = round(lat, 2), round(lon, 2)  # ~1 km para a fonte externa (AGENTS.md, regra 7)
     chave = ("tempo", lat, lon, janela)
-    if agora is None:  # cache em memoria (app/cache.py); com relogio fixo calcula e grava para as proximas consultas
-        return cache.obter(chave, TEMPO_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)))
-    return cache.guardar(chave, TEMPO_CACHE_S, _calcular(lat, lon, janela, agora))
+    if agora is not None:  # relogio fixo: calcula e grava para as proximas consultas
+        return cache.guardar(chave, TEMPO_CACHE_S, _calcular(lat, lon, janela, agora), disco=True, velho_max=cache.SEMPRE)
+    # app/cache.py: memoria + disco (some reinicio); com a fonte fora, o ultimo bom vem com `velho_de` (memoria de crise).
+    # No disco as datas viram texto: reidratar devolve datetime para quem faz conta com elas.
+    v, meta = cache.obter_meta(chave, TEMPO_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)),
+                               disco=True, velho_max=cache.SEMPRE)
+    v = reidratar_datas(v)
+    if meta["velho"]:
+        v = {**v, "velho_de": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat()}
+    return v
 
 
 def _calcular(lat, lon, janela, agora):

@@ -1,7 +1,8 @@
 // Tempo e clima no ponto do usuario (GET /api/tempo): agora, graficos da janela, proximos dias e UV.
 import type { ReactNode } from "react";
 import { useJanela } from "../janela";
-import type { Detalhe, IconeTempo, TempoCard } from "../tipos";
+import type { Detalhe, IconeTempo, TempoCard, Tendencias } from "../tipos";
+import { BlocoClima } from "./Tendencias";
 import { Atencao, Bloco, BlocoUv, Reserva } from "./blocosAmbiente";
 import { Medida } from "./PainelMar";
 import { SerieTempo } from "./SerieTempo";
@@ -38,8 +39,8 @@ export function Icone({ tipo, noite = false, tamanho = 28 }: { tipo: IconeTempo 
   );
 }
 
-export function PainelTempo({ dados, erro, detalhes, padrao = false }: {
-  dados: TempoCard | null; erro: string | null; detalhes: Detalhe[]; padrao?: boolean;
+export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias = null }: {
+  dados: TempoCard | null; erro: string | null; detalhes: Detalhe[]; padrao?: boolean; tendencias?: Tendencias | null;
 }) {
   const { janela } = useJanela();
   if (!dados?.agora) return <Reserva erro={erro} detalhes={detalhes} oque="tempo" />;
@@ -103,6 +104,9 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false }: {
       )}
 
       <div className="amb-grade">
+        {tendencias?.clima || tendencias?.enso ? (
+          <Bloco titulo="Clima: últimos 24 meses e El Niño / La Niña" classe="largo"><BlocoClima t={tendencias} /></Bloco>
+        ) : null}
         <Bloco titulo="Radiação UV">
           {dados.uv ? <BlocoUv uv={dados.uv} amanha={dados.uv_amanha} /> : <div className="amb-na">Sem previsão de UV para este ponto.</div>}
         </Bloco>

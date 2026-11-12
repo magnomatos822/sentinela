@@ -2,7 +2,7 @@
 // "desde sua ultima visita". Tudo a partir dos cards ja calculados para a posicao do usuario.
 import type { Periodico } from "./api";
 import { servicosEmCrise } from "./servicos";
-import type { Avisos, Conectividade, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Avisos, Conectividade, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard, Tendencias } from "./tipos";
 
 export interface Cards {
   avisos?: Periodico<Avisos>;
@@ -13,6 +13,7 @@ export interface Cards {
   conectividade?: Periodico<Conectividade>;
   infra?: Periodico<InfraCard>;
   noticias?: Periodico<NoticiasCard>;
+  tendencias?: Periodico<Tendencias>;
 }
 
 /** Resposta sem a estrutura esperada (ex.: {} de um servidor com problema) conta como "sem dados", nao quebra a tela. */
@@ -22,6 +23,7 @@ export function validos(c: Cards): Cards {
     saude: (d: SaudeCard) => !!d.erros, riscos: (d: RiscosCard) => !!d.erros && Array.isArray(d.motivos),
     mar: (d: MarCosta) => Array.isArray(d.serie), conectividade: (d: Conectividade) => !!d.historico,
     infra: (d: InfraCard) => !!d.erros, noticias: (d: NoticiasCard) => !!d.erros && Array.isArray(d.linha),
+    tendencias: (d: Tendencias) => !!d.erros,
   };
   const saida: Cards = {};
   for (const k of Object.keys(c) as (keyof Cards)[]) {
@@ -234,12 +236,13 @@ export interface Fontes { ok: number; total: number; fora: string[] }
 const NOMES: Record<string, string> = {
   ar: "qualidade do ar (CAMS)", calor: "calor", mosquitos: "InfoDengue", respiratorios: "FluNet (OMS)", medicamentos: "BNAFAR",
   surtos: "surtos (OMS)", sismos: "sismos (USGS)", fogo: "incêndios (FIRMS)", rios: "rios (GloFAS)", desastres: "GDACS",
-  chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", cidade: "notícias da cidade", pais: "notícias do país",
+  chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", clima: "clima histórico (Open-Meteo)", enso: "El Niño (NOAA)", cidade: "notícias da cidade", pais: "notícias do país",
   mundo: "notícias do mundo",
 };
 const BLOCOS: Record<string, string[]> = {
   saude: ["ar", "calor", "mosquitos", "respiratorios", "medicamentos", "surtos"], riscos: ["sismos", "fogo", "rios", "desastres", "chuva"],
   infra: ["energia", "agua", "combustivel", "alimentos", "vias"], noticias: ["cidade", "pais", "mundo"],
+  tendencias: ["clima", "enso"],
 };
 const UNICAS: [keyof Cards, string][] = [["avisos", "avisos oficiais"], ["tempo", "previsão do tempo"], ["mar", "mar (Open-Meteo Marine)"], ["conectividade", "conectividade"]];
 
