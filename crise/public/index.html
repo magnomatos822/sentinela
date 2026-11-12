@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#04070b">
+<title>Sentinela · retrato de crise</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="app">
+  <header class="topo"><b>SENTINELA</b> · retrato de crise</header>
+  <form id="entrar" class="entrar" autocomplete="off">
+    <p>Os dados estão criptografados. Digite a senha do retrato de crise.</p>
+    <input id="senha" type="password" placeholder="senha" minlength="12" required autocomplete="current-password">
+    <button type="submit">abrir</button>
+    <p id="msg" class="msg" role="status"></p>
+  </form>
+  <div id="retrato" hidden></div>
+</main>
+<script type="module" src="inicio.js"></script>
+</body>
+</html>

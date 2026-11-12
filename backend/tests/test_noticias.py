@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import ambiente, coletores, noticias as n
+from app import cache, coletores, noticias as n
 from app.api import Monitor, create_app
 from app.config import VERDE
 
@@ -38,8 +38,8 @@ MUNDO = rss(("Millions join Spain's general strike as anger over housing grows",
 
 @pytest.fixture(autouse=True)
 def limpo(monkeypatch):
-    ambiente._cache.clear()
-    n._cache.clear()
+    cache.limpar(disco=True)
+    cache.limpar(disco=True)
     monkeypatch.setattr(n, "_agora", lambda: AGORA)
 
 
@@ -112,7 +112,7 @@ def test_falha_isolada_coletor_e_rota(monkeypatch):
     servir(monkeypatch, falha_mundo=True)
     r = n.para_ponto(*FORTALEZA)
     assert r["mundo"] is None and r["erros"]["mundo"] == "indisponível (RuntimeError)" and r["cidade"]["itens"]
-    ambiente._cache.clear()
+    cache.limpar(disco=True)
     servir(monkeypatch)
     monkeypatch.setattr(coletores, "CASA_LAT", FORTALEZA[0])
     monkeypatch.setattr(coletores, "CASA_LON", FORTALEZA[1])

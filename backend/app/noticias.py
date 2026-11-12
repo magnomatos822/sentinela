@@ -10,13 +10,11 @@ Classificacao por palavra inteira (texto sem acento, minusculo), com exclusoes (
 em varias fontes vira um item com a lista de fontes. Noticias sao informativas: o card fica sempre VERDE.
 """
 import re
-import threading
-import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import ambiente, local
+from . import ambiente, cache, local
 from .config import FEEDS, NOTICIAS_CACHE_S, NOTICIAS_HORAS, VERDE
 from .util import http_get, ler_feed, link_seguro, norm
 
@@ -68,19 +66,9 @@ _IGNORA = re.compile(r"\b(" + "|".join(re.escape(t) for t in IGNORAR) + r")\b")
 PARADAS = set("a o as os de da do das dos e em no na nos nas um uma para por com sem que se ao the of in on at to and for "
               "is are with from by after over as diz dizem says said apos sobre mais new".split())
 
-_trava = threading.Lock()
-_cache = {}  # url ou ("ibge", codigo) -> (expira, valor)
-
-
 def _guardado(chave, ttl, buscar):
-    with _trava:
-        c = _cache.get(chave)
-        if c and time.monotonic() < c[0]:
-            return c[1]
-    v = buscar()
-    with _trava:
-        _cache[chave] = (time.monotonic() + ttl, v)
-    return v
+    """Cache em memoria (app/cache.py); a memoria de crise e o card inteiro guardado por ambiente.consultar."""
+    return cache.obter(("noticias", chave), ttl, buscar)
 
 
 def _agora():

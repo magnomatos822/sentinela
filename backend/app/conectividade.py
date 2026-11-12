@@ -18,7 +18,7 @@ from .config import (AMARELO, CONECT_INTERVALO_S, CONECT_PERDA_AMARELO, CONECT_R
                      CONECT_TENTATIVAS, DNS_TESTE, ETICE_ASN, ETICE_COBERTURA, ETICE_HOSTS, ETICE_TRANSITO_POWER_MIN,
                      ETICE_VISIBILIDADE_MIN, HOSTS_TESTE, IODA, IODA_JANELA_H, IODA_REGIOES_CACHE_S, IODA_SINAIS, RIPESTAT,
                      VERDE, VERMELHO)
-from . import banco, local
+from . import banco, cache, local
 from .config import LIMIAR
 from .util import agora, get_json, nivel_por
 
@@ -136,36 +136,31 @@ def regional_um(tipo, codigo, nome):
     return {"nome": nome, "estado": geral, "erro": None, "sinais": sinais}
 
 
-_trava_reg = threading.Lock()
-_regioes_ioda = {}   # pais -> (expira, {diss_me do Natural Earth: codigo da regiao na IODA})
-_regional_cache = {}  # (lat, lon) arredondados -> (expira, resultado)
 
 
 def ioda_regiao(pais, ne):
     """Codigo da regiao na IODA para um estado do Natural Earth (a IODA guarda o mesmo numero em ne_region_id).
-    None se a IODA nao tiver a regiao ou nao responder (falha nao fica em cache)."""
-    with _trava_reg:
-        c = _regioes_ioda.get(pais)
-        if c and time.monotonic() < c[0]:
-            return c[1].get(str(ne))
-    try:
+    None se a IODA nao tiver a regiao ou nao responder. A lista muda raramente: fica no disco e serve ate com a IODA
+    fora do ar (app/cache.py)."""
+    def buscar():
         dados = get_json(f"{IODA}/entities/query?entityType=region&relatedTo=country/{pais}").get("data") or []
+        return {str((r.get("attrs") or {}).get("ne_region_id")): str(r["code"]) for r in dados
+                if (r.get("attrs") or {}).get("ne_region_id") and r.get("code")}
+    try:
+        mapa = cache.obter(("ioda_regioes", pais), IODA_REGIOES_CACHE_S, buscar, disco=True, velho_max=cache.SEMPRE,
+                           ttl_falha=300)
     except Exception:
         return None
-    mapa = {str((r.get("attrs") or {}).get("ne_region_id")): str(r["code"]) for r in dados
-            if (r.get("attrs") or {}).get("ne_region_id") and r.get("code")}
-    with _trava_reg:
-        _regioes_ioda[pais] = (time.monotonic() + IODA_REGIOES_CACHE_S, mapa)
     return mapa.get(str(ne))
 
 
 def regional_para(lat, lon):
     """Visao regional do ponto: seu estado/provincia (se a IODA o tiver) e seu pais, e se o Cinturao cobre o ponto."""
     lat, lon = round(lat, 2), round(lon, 2)
-    with _trava_reg:
-        c = _regional_cache.get((lat, lon))
-        if c and time.monotonic() < c[0]:
-            return c[1]
+    return cache.obter(("ioda_regional", lat, lon), CONECT_REGIONAL_CACHE_S, lambda: _regional(lat, lon))
+
+
+def _regional(lat, lon):
     p, r = local.pais(lat, lon), local.regiao(lat, lon)
     alvos, regiao_ioda = [], False
     if r:
@@ -183,25 +178,20 @@ def regional_para(lat, lon):
              "pais": p and {"codigo": p["codigo"], "nome": p["nome"]},
              "regiao": r and {"codigo": r["codigo"], "nome": r["nome"]}, "regiao_ioda": regiao_ioda,
              "cinturao_cobre": bool(r and r["codigo"] in ETICE_COBERTURA)}
-    with _trava_reg:
-        _regional_cache[(lat, lon)] = (time.monotonic() + CONECT_REGIONAL_CACHE_S, saida)
     return saida
 
 
 # --- Cinturao Digital (ETICE, AS28197): roteamento visto de fora --------------------------------
-_nomes_as = {}
-
-
 def nome_as(asn):
-    """Nome do dono do AS (RIPEstat), guardado para sempre; sem resposta vira "AS<n>"."""
-    if asn not in _nomes_as:
-        try:
-            holder = get_json(f"{RIPESTAT}/as-overview/data.json?resource=AS{asn}")["data"].get("holder") or ""
-            nome = holder.split(" - ")[1] if " - " in holder else holder  # "AS1 - NOME - RAZAO" -> "NOME"
-            _nomes_as[asn] = re.sub(r"\s+(LTDA|S\.?A\.?|EIRELI|ME)\.?$", "", nome.strip(), flags=re.I) or f"AS{asn}"
-        except Exception:
-            return f"AS{asn}"
-    return _nomes_as[asn]
+    """Nome do dono do AS (RIPEstat), no disco por 30 dias; sem resposta vira "AS<n>"."""
+    def buscar():
+        holder = get_json(f"{RIPESTAT}/as-overview/data.json?resource=AS{asn}")["data"].get("holder") or ""
+        nome = holder.split(" - ")[1] if " - " in holder else holder  # "AS1 - NOME - RAZAO" -> "NOME"
+        return re.sub(r"\s+(LTDA|S\.?A\.?|EIRELI|ME)\.?$", "", nome.strip(), flags=re.I) or f"AS{asn}"
+    try:
+        return cache.obter(("ripe_as", str(asn)), 30 * 86400, buscar, disco=True, velho_max=cache.SEMPRE)
+    except Exception:
+        return f"AS{asn}"
 
 
 def roteamento_etice():

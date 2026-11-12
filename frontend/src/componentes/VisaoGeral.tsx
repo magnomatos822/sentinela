@@ -1,9 +1,9 @@
 // Visao geral estrategica: por que o nivel (briefing + o que fazer), o que vem nas proximas 48 h, matriz de dominios
 // ordenada pela atencao (com historico de 7 dias), saude das fontes e o que mudou desde a ultima visita.
 import { useEffect, useRef } from "react";
-import { useHistorico } from "../api";
+import { useBackup, useHistorico } from "../api";
 import { distKm } from "../geo";
-import { ROTULO, cls, type Estado, type HistoricoNiveis, type Nivel, type Ponto } from "../tipos";
+import { ROTULO, cls, type Backup, type Estado, type HistoricoNiveis, type Nivel, type Ponto } from "../tipos";
 import { acoes, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
 import { ha } from "./PainelNoticias";
 
@@ -133,6 +133,32 @@ function Matriz({ lista, agora, ancora, hist }: { lista: Dominio[]; agora: numbe
   );
 }
 
+const CLASSE_HD: Record<string, string> = { ok: "n0", local: "n1", atrasado: "n1", vazio: "n1", sem_hd: "n2" };
+const CLASSE_DRIVE: Record<string, string> = { ok: "n0", atrasado: "n1", nao_configurado: "n1", sem_hd: "n1", erro: "n2" };
+const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
+
+/** Uma linha com o estado das copias de seguranca: a memoria de crise so vale se estiver fora deste computador. */
+export function Copias({ b }: { b: Backup }) {
+  const hd = b.hd.estado === "ok" ? `HD externo ${hm(b.hd.ultima_copia)}` : `HD externo: ${b.hd.mensagem}`;
+  const dr = b.drive.estado === "ok" ? `Google Drive ${hm(b.drive.ultimo_ok)}`
+    : b.drive.estado === "nao_configurado" ? "Google Drive não configurado (sh backup/configurar-drive.sh)"
+      : `Google Drive: ${b.drive.mensagem || b.drive.estado}${b.drive.ultimo_ok ? ` · último envio ${hm(b.drive.ultimo_ok)}` : ""}`;
+  return (
+    <div className="vg-copias" aria-label="Cópias de segurança">
+      <span className="fraco">Cópias de segurança:</span>
+      <span className={CLASSE_HD[b.hd.estado] ?? "nx"}><i className="led" />{hd}</span>
+      <span className={CLASSE_DRIVE[b.drive.estado] ?? "nx"}><i className="led" />{dr}</span>
+      {b.pagina && (
+        <span className={CLASSE_DRIVE[b.pagina.estado] ?? "nx"}><i className="led" />
+          {b.pagina.estado === "ok" ? <>{"Página de crise "}{b.pagina.endereco ? <a href={b.pagina.endereco} target="_blank" rel="noopener noreferrer">{hm(b.pagina.ultimo_ok)}</a> : hm(b.pagina.ultimo_ok)}</>
+            : b.pagina.estado === "nao_configurado" ? "Página de crise não configurada (FIREBASE_PROJETO e CRISE_SENHA)"
+              : `Página de crise: ${b.pagina.mensagem || b.pagina.estado}`}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora }: {
   estado: Estado; cards?: Cards; ponto?: Ponto | null; ancora?: (chave: string) => string | null;
 }) {
@@ -144,6 +170,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora }:
   const anterior = useRef<Vistos | null>(lerVistos());
   useEffect(() => gravarVistos(estado), [estado]);
   const { dados: brutoHist } = useHistorico();
+  const { dados: copias } = useBackup();
   const hist = brutoHist?.niveis && brutoHist.ponto ? brutoHist : null;
   const perto = hist && (!ponto || distKm(ponto, hist.ponto) <= HIST_RAIO_KM) ? hist : null;
   const agora = Date.now();
@@ -158,6 +185,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora }:
         <i className="led" />{`${f.ok} de ${f.total} fontes respondendo`}{f.fora.length ? ` · fora: ${f.fora.join(", ")}` : ""}
         {hist && !perto && <span className="fraco"> · histórico de 7 dias oculto: só existe para o ponto de coleta do servidor</span>}
       </div>
+      {copias?.hd && copias.drive && <Copias b={copias} />}
     </section>
   );
 }

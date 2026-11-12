@@ -2,11 +2,9 @@
 desastres do GDACS pela proximidade. Cada evento do GDACS traz ponto e retangulo da area afetada: conta como perto
 se o usuario esta dentro da area (secas, cheias extensas) ou a ate RISCOS_GDACS_KM do ponto.
 Chuva observada: estacoes do Cemaden no municipio do usuario (codigo IBGE; so Brasil)."""
-import threading
-import time
 from datetime import datetime, timedelta, timezone
 
-from . import ambiente, local
+from . import ambiente, cache, local
 from .config import (AMARELO, CHUVA_CACHE_S, CHUVA_CEMADEN_MM, CHUVA_ESTACAO_ATIVA_H, RISCOS_GDACS_KM,
                      RISCOS_MUNDO_LENTOS, VERMELHO)
 from .util import dist_km, get_json, http_get, ler_feed, link_seguro
@@ -89,22 +87,14 @@ def motivos_desastres(d):
 # --- chuva observada (Cemaden) -------------------------------------------------------------------
 CEMADEN = "https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf={uf}"
 ACUMULADOS = ("1h", "3h", "6h", "12h", "24h", "48h", "72h", "96h")
-_trava_chuva = threading.Lock()
-_estacoes_uf = {}  # uf -> (expira, lista)
-
-
 def _estacoes(uf):
     """Todas as estacoes da UF (a fonte so responde por UF; a posicao do usuario nao sai do servidor)."""
-    with _trava_chuva:
-        c = _estacoes_uf.get(uf)
-        if c and time.monotonic() < c[0]:
-            return c[1]
-    lista = get_json(CEMADEN.format(uf=uf))
-    if not isinstance(lista, list):
-        raise ValueError("resposta do Cemaden fora do formato")
-    with _trava_chuva:
-        _estacoes_uf[uf] = (time.monotonic() + CHUVA_CACHE_S, lista)
-    return lista
+    def buscar():
+        lista = get_json(CEMADEN.format(uf=uf))
+        if not isinstance(lista, list):
+            raise ValueError("resposta do Cemaden fora do formato")
+        return lista
+    return cache.obter(("cemaden", uf), CHUVA_CACHE_S, buscar)
 
 
 def _mm(v):

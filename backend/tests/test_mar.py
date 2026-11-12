@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import coletores, mar
+from app import cache, coletores, mar
 from app.api import Monitor, create_app
 from app.config import AMARELO, VERDE, VERMELHO
 
@@ -14,7 +14,7 @@ AGORA = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)  # 12:00 local
 
 @pytest.fixture(autouse=True)
 def limpo(monkeypatch):
-    mar._cache.clear()
+    cache.limpar(disco=True)
     monkeypatch.setattr(mar.local, "dist_costa_km", lambda lat, lon: 2.4)
 
 
@@ -124,7 +124,7 @@ def test_resumo_coletor_e_api(monkeypatch):
     j = c.get("/api/mar?lat=-3.7171&lon=-38.5359").json()
     assert j["litoral"] and len(j["serie"]) == 97 and j["sizigia"]["fase"] == "Lua nova" and j["janela"] == "24h"
     monkeypatch.setattr(mar, "get_json", lambda u: dados(com_mare=False)[0] if "marine" in u else d_vento)
-    mar._cache.clear()
+    cache.limpar(disco=True)
     j = c.get("/api/mar?lat=-15.79&lon=-47.88").json()
     assert j["litoral"] is False and j["serie"] == [] and j["nivel"] == VERDE
     assert coletores.col_mar()["nivel"] is None  # longe do mar: SEM DADOS, nao pesa no nivel geral

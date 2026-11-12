@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app import ambiente, riscos
+from app import cache, riscos
 from app.config import AMARELO, VERDE, VERMELHO
 
 AGORA = datetime(2026, 11, 11, 22, 45, tzinfo=timezone.utc)
@@ -24,8 +24,8 @@ ESTACOES = [estacao("Vila Pery", 2304400, "11/11/26 22:00", 7.48, 7.48),
 
 @pytest.fixture(autouse=True)
 def limpo(monkeypatch):
-    ambiente._cache.clear()
-    riscos._estacoes_uf.clear()
+    cache.limpar(disco=True)
+    cache.limpar(disco=True)
 
 
 def test_chuva_no_municipio_do_usuario(monkeypatch):

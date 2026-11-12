@@ -209,6 +209,7 @@ export interface BlocosAmbiente {
   motivos: string[];
   erros: Record<string, string>;
   atualizado: string;
+  velho_de?: string | null; // todas as fontes cairam: ultimo card bom guardado no disco (memoria de crise)
 }
 
 // UV (OMS) do dia, no card Tempo; informativo
@@ -675,4 +676,11 @@ export interface HistoricoNiveis {
   blocos: number;
   ponto: Ponto;
   niveis: Record<string, (0 | 1 | 2 | null)[]>;
+}
+
+/** Copias de seguranca: replica do Litestream no HD externo e espelho criptografado no Google Drive. */
+export interface Backup {
+  pagina?: { estado: string; mensagem: string; ultimo_ok: string | null; endereco: string | null };
+  hd: { estado: string; mensagem: string; externo: boolean; marca: boolean; ultima_copia: string | null; bancos: Record<string, string | null> };
+  drive: { estado: string; mensagem: string; ultimo_ok: string | null; ultima_tentativa: string | null };
 }

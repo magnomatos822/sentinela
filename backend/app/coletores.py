@@ -2,12 +2,12 @@
 import json
 import statistics
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from . import avisos, conectividade, infraestrutura, mar, noticias, riscos, saude, tempo
 from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, LAT, LIMIAR, LON, RADAR_KM,
                      RAIO_NM, VERDE)
-from .util import R, agora, dist_km, get_json, http_get, ler_feed, link_seguro, nivel_por, norm
+from .util import R, agora, dist_km, get_json, nivel_por
 
 
 def col_conectividade():

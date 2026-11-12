@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import avisos as av
+from app import cache, avisos as av
 from app import coletores
 from app.api import Monitor, create_app
 from app.config import AMARELO, VERDE, VERMELHO
@@ -24,7 +24,7 @@ def inmet_item(id_, descricao, sev, poligono, inicio="2026-11-10 00:01", fim="20
 
 @pytest.fixture(autouse=True)
 def cache_limpo():
-    av._cache.clear()
+    cache.limpar(disco=True)
 
 
 def servir_inmet(monkeypatch, hoje, futuro=()):

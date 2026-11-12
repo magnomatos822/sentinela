@@ -447,3 +447,6 @@ path.via{stroke:var(--c);fill:var(--c);stroke-linecap:round;opacity:.9}
 path.via.via-cong{opacity:.55}path.via.via-antiga{opacity:.6;stroke-dasharray:6 5}
 .emb-legenda i.l-via{display:inline-block;width:14px;height:4px;margin-right:6px;vertical-align:middle;background:var(--c);border:0}
 .tab-emb.via-nova .tab-nome,.tab-emb.via-alag .tab-nome{color:var(--c)}
+.vg-copias{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:6px;font:12px var(--mono);color:var(--tx);padding:8px 12px;
+border:1px dashed var(--linha)}
+.vg-copias span{display:inline-flex;align-items:center;gap:6px}

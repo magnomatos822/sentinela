@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Periodico } from "./api";
 import type { Conectividade } from "./tipos";
-import { VisaoGeral } from "./componentes/VisaoGeral";
+import { Copias, VisaoGeral } from "./componentes/VisaoGeral";
 import { avisos, aviso } from "./teste/avisos";
 import { infraCard, riscosCard, saudeCard } from "./teste/blocos";
 import { estadoTeste } from "./teste/dados";
@@ -107,5 +107,21 @@ describe("visão geral: tela", () => {
     const { container } = render(<VisaoGeral estado={estadoTeste()} cards={cards()} ponto={{ lat: 38.72, lon: -9.14 }} />);
     await waitFor(() => expect(screen.getByText(/histórico de 7 dias oculto/)).toBeTruthy());
     expect(container.querySelector(".vg-tira")).toBeNull();
+  });
+});
+
+describe("cópias de segurança", () => {
+  it("HD em dia, Drive não configurado e HD desconectado", () => {
+    const hd = { estado: "ok", mensagem: "", externo: true, marca: true, ultima_copia: "2026-11-12T15:00:00Z", bancos: {} };
+    const { container } = render(<Copias b={{ hd, drive: { estado: "nao_configurado", mensagem: "", ultimo_ok: null, ultima_tentativa: null } }} />);
+    const itens = [...container.querySelectorAll(".vg-copias > span:not(.fraco)")];
+    expect(itens[0].className).toBe("n0");
+    expect(itens[0].textContent).toMatch(/^HD externo \d\d\/\d\d/);
+    expect(itens[1].textContent).toBe("Google Drive não configurado (sh backup/configurar-drive.sh)");
+    cleanup();
+    render(<Copias b={{ hd: { ...hd, estado: "sem_hd", mensagem: "HD externo desconectado ou sem a marca SENTINELA_REPLICA" },
+      drive: { estado: "sem_hd", mensagem: "marca ausente", ultimo_ok: "2026-11-12T14:00:00Z", ultima_tentativa: null } }} />);
+    expect(screen.getByText("HD externo: HD externo desconectado ou sem a marca SENTINELA_REPLICA").className).toBe("n2");
+    expect(screen.getByText(/^Google Drive: marca ausente · último envio/)).toBeTruthy();
   });
 });

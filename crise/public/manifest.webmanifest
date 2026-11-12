@@ -1,0 +1,2 @@
+{"name": "Sentinela · retrato de crise", "short_name": "Sentinela", "start_url": "./", "display": "standalone",
+ "background_color": "#04070b", "theme_color": "#04070b", "icons": [{"src": "icone.svg", "sizes": "any", "type": "image/svg+xml"}]}

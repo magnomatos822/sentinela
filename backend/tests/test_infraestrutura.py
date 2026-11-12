@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import ambiente, coletores, conectividade as cn, infraestrutura as inf
+from app import cache, coletores, conectividade as cn, infraestrutura as inf
 from app.api import Monitor, create_app
 from app.config import AMARELO, VERDE, VERMELHO
 
@@ -13,8 +13,8 @@ FORTALEZA, RECIFE, LISBOA = (-3.72, -38.54), (-8.05, -34.90), (38.72, -9.14)
 
 @pytest.fixture(autouse=True)
 def limpo(monkeypatch):
-    ambiente._cache.clear()
-    inf._cache.clear()
+    cache.limpar(disco=True)
+    cache.limpar(disco=True)
     monkeypatch.setattr(inf, "_agora", lambda: AGORA)
     monkeypatch.setattr(inf.config, "TOMTOM_KEY", "")                 # vias inativas, salvo no teste delas
     monkeypatch.setattr(inf.local, "nome_municipio", lambda c: {"2304400": {"nome": "Fortaleza", "uf": "CE", "uf_nome": "Ceará"}}.get(
@@ -108,7 +108,7 @@ def test_energia_por_subsistema_queda_ear_baixo_e_fora(monkeypatch):
     m = inf.motivos_energia(e)
     assert m[0] == (VERMELHO, "carga de energia (Pará) em 64% da programada, queda repentina: possível apagão regional (ONS)")
     assert m[1] == (AMARELO, "energia armazenada no subsistema Norte em 22% (risco de racionamento, ONS)")
-    inf._cache.clear()
+    cache.limpar(disco=True)
     chamadas = usar(monkeypatch)
     e = inf.energia(*RECIFE)                                          # PE nao tem serie: subsistema NE
     assert (e["area"], e["area_nome"], e["por_subsistema"]) == ("NE", "Nordeste", True)
@@ -140,16 +140,17 @@ def test_agua_raio_agregado_e_medicao_antiga(monkeypatch):
 
 def test_agua_usa_copia_quando_a_ana_volta_vazia(monkeypatch):
     usar(monkeypatch)
-    inf.agua(*FORTALEZA)                                              # grava a copia em disco
-    inf._cache.clear()
+    inf.agua(*FORTALEZA)                                              # grava a copia em disco (memoria.db)
+    cache.limpar()                                                    # "reinicio": so a memoria some
     usar(monkeypatch, camadas={1: [], 0: [], 3: []})                 # servico sem dados (ja aconteceu)
+    real = cache.padrao._relogio
+    monkeypatch.setattr(cache.padrao, "_relogio", lambda: real() + 2 * 3600)   # passou do prazo de 1 h
     a = inf.agua(*FORTALEZA)
-    assert a["total"] == 3 and a["copia_de"] == AGORA.isoformat()
-    inf._cache.clear()
-    inf._arquivo_ana().unlink()
+    assert a["total"] == 3 and a["copia_de"] is not None and a["reservatorios"][0]["nome"] == "GRANDE"
+    cache.limpar(disco=True)                                          # sem copia nenhuma
     with pytest.raises(RuntimeError, match="nenhuma cópia"):
         inf.agua(*FORTALEZA)
-    inf._cache.clear()
+    cache.limpar(disco=True)
     usar(monkeypatch)
     assert inf.agua(-30.0, -51.2)["total"] == 0                      # Porto Alegre: nenhum reservatorio a 100 km
     assert inf.motivos_agua(inf.agua(-30.0, -51.2)) == []
@@ -265,7 +266,7 @@ def test_alimentos_area_do_estado_e_brasil(monkeypatch):
     a = inf.alimentos(*FORTALEZA)
     assert (a["area"], a["propria"], a["ultimo"]["variacao"], a["acumulado_12m"]) == ("Fortaleza (CE)", True, 0.95, 5.51)
     assert "/n7/2301/" in urls[0] and [m["mes"] for m in a["meses"]] == ["202609", "202610"]
-    inf._cache.clear()
+    cache.limpar(disco=True)
     assert inf.alimentos(-9.65, -35.73)["propria"] is False and "/n1/all/" in urls[-1]   # Maceio (AL): sem area, Brasil
     assert inf.alimentos(*LISBOA) == {"cobertura": False}
 
@@ -290,18 +291,26 @@ def test_servicos_perto_cache_reserva_e_erro(monkeypatch):
     assert r["proximos"]["farmacia"][0]["nome"] == "Farmácia B"
     assert "kumi" in urls[1] and "around%3A3000%2C-3.72%2C-38.54" in urls[0]          # reserva; area arredondada
 
-    threads = []
-    monkeypatch.setattr(inf.threading, "Thread", lambda target, **kw: threads.append(target) or type("T", (), {"start": lambda self: None})())
+    import time as _t
+
+    def esperar(cond):
+        for _ in range(100):
+            if cond():
+                return True
+            _t.sleep(0.02)
+        return False
+    cache.limpar(disco=True)
     p = inf.servicos_ponto(-3.7171, -38.5359)
-    assert p["pendente"] is True and p["contagem"] == {} and len(threads) == 1
-    assert inf.servicos_ponto(-3.7171, -38.5359)["pendente"] is True and len(threads) == 1   # nao dispara de novo
-    threads[0]()                                                                     # a thread termina
+    assert p["pendente"] is True and p["contagem"] == {}                     # busca em segundo plano (cache.agendar)
+    assert esperar(lambda: not inf.servicos_ponto(-3.7171, -38.5359)["pendente"])
     p = inf.servicos_ponto(-3.7171, -38.5359)
-    assert p["pendente"] is False and p["erro"] is None and p["contagem"]["farmacia"] == 1
-    inf._cache.clear()
+    assert p["erro"] is None and p["contagem"]["farmacia"] == 1
+    cache.limpar()                                                           # "reinicio": vem do disco, na hora
+    assert inf.servicos_ponto(-3.7171, -38.5359)["contagem"]["farmacia"] == 1
+    cache.limpar(disco=True)
     monkeypatch.setattr(inf, "get_json", lambda u, timeout=None: (_ for _ in ()).throw(TimeoutError()))
     inf.servicos_ponto(-3.7171, -38.5359)
-    threads[-1]()
+    assert esperar(lambda: inf.servicos_ponto(-3.7171, -38.5359)["erro"])
     p = inf.servicos_ponto(-3.7171, -38.5359)
     assert p["erro"] == "OpenStreetMap indisponível (TimeoutError)" and p["pendente"] is False
     assert inf.servicos_ponto(0.0, -30.0) == {"raio_km": 3.0, "contagem": {}, "proximos": {}, "erro": None, "pendente": False}  # alto-mar
@@ -337,14 +346,14 @@ def test_vias_novas_sentidos_alagamento_e_chave(monkeypatch):
     assert (a["de"], a["dois_sentidos"], a["nova"], a["km"]) == ("Rua A", True, True, 0.7)
     assert next(x for x in v["lista"] if x["de"] == "Obra G")["nova"] is False
     assert inf.motivos_vias(v) == [(AMARELO, "3 vias interditadas nas últimas 6 h a até 10 km (TomTom)")]
-    inf._cache.clear()
+    cache.limpar(disco=True)
     resp["incidents"] = [incidente(11, "Av Beira Mar", "Rua Z", 0.5, [(-3.73, -38.52)])]
     v = inf.vias(-3.7171, -38.5359)
     assert v["alagamentos"] == 1 and v["lista"][0]["tipo"] == "alagamento"
     assert inf.motivos_vias(v) == [(AMARELO, "alagamento reportado a 2 km (Av Beira Mar; TomTom)")]
     c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
     monkeypatch.setattr(inf, "get_json", lambda u: (_ for _ in ()).throw(OSError("SEGREDO")))
-    ambiente._cache.clear()
-    inf._cache.clear()
+    cache.limpar(disco=True)
+    cache.limpar(disco=True)
     j = c.get("/api/infraestrutura?lat=38.72&lon=-9.14").json()                        # Lisboa: vias e global
     assert j["erros"]["vias"] == "indisponível (OSError)" and "SEGREDO" not in str(j)

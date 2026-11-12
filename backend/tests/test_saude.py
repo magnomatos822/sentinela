@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import ambiente, riscos, saude, tempo
+from app import cache, ambiente, riscos, saude, tempo
 from app.api import Monitor, create_app
 from app.config import AMARELO, VERMELHO
 
@@ -13,8 +13,8 @@ FORTALEZA, LISBOA = (-3.7319, -38.5267), (38.72, -9.14)
 
 @pytest.fixture(autouse=True)
 def limpo():
-    ambiente._cache.clear()
-    tempo._cache.clear()
+    cache.limpar(disco=True)
+    cache.limpar(disco=True)
 
 
 def semana(se, nivel=1, casos=90.0, ini_ms=1793491200000):
@@ -166,7 +166,7 @@ def test_card_integrado_isola_falhas_e_rota(monkeypatch):
     assert r["fumaca"]["provavel"] and r["nivel"] == AMARELO and r["calor"]["risco"] == 1
     assert r["mosquitos"]["doencas"][0]["nivel_nome"] == "baixo"
     assert saude.resumo(r) == "Ar bom (AQI 40) · fumaça provável · calor moderado · dengue baixo"
-    ambiente._cache.clear()
+    cache.limpar(disco=True)
     monkeypatch.setattr(riscos, "para_ponto", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
     r = saude.para_ponto(*FORTALEZA)
     assert "incendios" in r["erros"] and r["fumaca"]["provavel"] is False and not r["tudo_falhou"]

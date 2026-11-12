@@ -8,12 +8,10 @@ A mare do modelo e aproximada (resolucao horaria, horarios refinados por interpo
 vale a tabua oficial (no Brasil, a da Marinha/DHN).
 """
 import math
-import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import local
+from . import cache, local
 from .config import (AMARELO, JANELAS, MAR_AVANCO_MARE_FRACAO, MAR_AVANCO_ONDA_M, MAR_CACHE_S, MAR_LITORAL_KM,
                      MAR_MAX_FUTURO_H, MAR_RESSACA_M, MAR_SIZIGIA_DIAS, VERDE, VERMELHO)
 from .util import dist_km, get_json
@@ -26,8 +24,6 @@ CAMPOS_MAR = ("wave_height,wave_direction,wave_period,swell_wave_height,swell_wa
 LUA_NOVA_REF = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)  # lua nova de referencia
 MES_SINODICO = 29.530588853
 
-_trava = threading.Lock()
-_cache = {}
 
 
 # --- astronomia e mare -------------------------------------------------------------------------
@@ -167,17 +163,17 @@ def avaliar(m, agora):
 
 def para_ponto(lat, lon, agora=None, janela="24h"):
     lat, lon = round(lat, 2), round(lon, 2)  # ~1 km para as fontes externas (AGENTS.md, regra 7)
-    with _trava:
-        c = _cache.get((lat, lon, janela))
-        if c and time.monotonic() < c[0] and agora is None:
-            return c[1]
-    agora = agora or datetime.now(timezone.utc)
+    chave = ("mar", lat, lon, janela)
+    if agora is None:  # cache em memoria (app/cache.py); com relogio fixo calcula e grava para as proximas consultas
+        return cache.obter(chave, MAR_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)))
+    return cache.guardar(chave, MAR_CACHE_S, _calcular(lat, lon, janela, agora))
+
+
+def _calcular(lat, lon, janela, agora):
     d_mar, d_vento = buscar(lat, lon, janela)
     m = montar(lat, lon, d_mar, d_vento, agora, janela)
     nivel, motivos = avaliar(m, agora)
     saida = {"lat": lat, "lon": lon, "janela": janela, **m, "nivel": nivel, "motivos": motivos, "atualizado": agora}
-    with _trava:
-        _cache[(lat, lon, janela)] = (time.monotonic() + MAR_CACHE_S, saida)
     return saida
 
 

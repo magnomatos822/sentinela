@@ -10,6 +10,9 @@ services:
       DB_PATH: /data/sentinela.db
     volumes:
       - sentinela-data:/data
+      - ${HD_EXTERNO_DIR:-./backup/replica-local}:/replica:ro   # so leitura: estado da replica em /api/backup
+      - backup-status:/status:ro
+      - pagina-status:/status-pagina:ro
     expose:
       - "8000"            # so na rede interna do compose; quem fala com a internet e o frontend
     restart: unless-stopped
@@ -23,5 +26,50 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Replica em tempo real dos bancos (memoria de crise + leituras) para o HD externo (HD_EXTERNO_DIR no .env).
+  # Sem HD configurado, replica em backup/replica-local (no mesmo disco: so protege contra corrupcao, nao contra perda).
+  litestream:
+    image: litestream/litestream:0.3.13
+    command: replicate -config /etc/litestream.yml
+    volumes:
+      - sentinela-data:/data
+      - ./backup/litestream.yml:/etc/litestream.yml:ro
+      - ${HD_EXTERNO_DIR:-./backup/replica-local}:/replica
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Espelho criptografado da replica do HD para o Google Drive a cada DRIVE_INTERVALO_S (padrao 600 s).
+  # Configure uma vez com: sh backup/configurar-drive.sh
+  rclone:
+    image: rclone/rclone:1.68
+    entrypoint: ["/bin/sh", "/scripts/espelho-drive.sh"]
+    environment:
+      DRIVE_INTERVALO_S: ${DRIVE_INTERVALO_S:-600}
+    volumes:
+      - ${HD_EXTERNO_DIR:-./backup/replica-local}:/replica:ro
+      - ./backup/rclone:/config/rclone
+      - ./backup/espelho-drive.sh:/scripts/espelho-drive.sh:ro
+      - backup-status:/status
+    restart: unless-stopped
+
+  # Retrato de crise criptografado publicado no Firebase Hosting (gratuito, sem cartao) a cada CRISE_INTERVALO_S.
+  # Sem FIREBASE_PROJETO ou sem a chave em backup/gcp/firebase-sa.json, so registra "nao configurado".
+  publicador:
+    build: ./crise
+    environment:
+      FIREBASE_PROJETO: ${FIREBASE_PROJETO:-}
+      CRISE_INTERVALO_S: ${CRISE_INTERVALO_S:-900}
+    volumes:
+      - ./backup/gcp:/cred:ro
+      - pagina-status:/status
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   sentinela-data:
+  backup-status:
+  pagina-status:

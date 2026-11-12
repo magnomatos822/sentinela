@@ -10,17 +10,13 @@ agua:    reservatorios monitorados pela ANA (SAR: Nordeste/semiarido, usinas do 
 """
 import csv
 import io
-import json
 import math
 import re
 import urllib.parse
-import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-from . import ambiente, config, local
+from . import ambiente, cache, config, local
 from .config import (AMARELO, ANA_CACHE_S, VIAS_CACHE_S, VIAS_NOVAS_H, VIAS_NOVAS_MIN, VIAS_RAIO_KM, ANP_ALTA_PCT, ANP_PAGINA, ANP_SEMANAS, IPCA_MESES, OSM_CACHE_S, OSM_RAIO_M, ANA_MEDICAO_VELHA_DIAS, ANA_RAIO_KM, ANA_VOLUME_BAIXO_PCT, INFRA_CACHE_S,
                      JANELAS, ONS_CARGA_QUEDA, ONS_CARGA_QUEDA_H, ONS_CARGA_RAZAO, ONS_EAR_BAIXA_PCT, ONS_EAR_CACHE_S,
                      ONS_PARADO_H, VERDE, VERMELHO)
@@ -48,23 +44,16 @@ NOME_UF = {"AC": "Acre", "AL": "Alagoas", "AM": "Amazonas", "AP": "Amapá", "BA"
            "RR": "Roraima", "RS": "Rio Grande do Sul", "SC": "Santa Catarina", "SE": "Sergipe", "SP": "São Paulo",
            "TO": "Tocantins"}
 
-_trava = threading.Lock()
-_cache = {}  # chave -> (expira, valor): carga por area, CSV de EAR por ano, camadas do SAR
+DIA = 86400
 
 
 def _agora():
     return datetime.now(timezone.utc)
 
 
-def _guardado(chave, ttl, buscar):
-    with _trava:
-        c = _cache.get(chave)
-        if c and time.monotonic() < c[0]:
-            return c[1]
-    v = buscar()
-    with _trava:
-        _cache[chave] = (time.monotonic() + ttl, v)
-    return v
+def _guardado(chave, ttl, buscar, **kw):
+    """app/cache.py: memoria; com disco=True sobrevive ao reinicio e, com velho_max, vira memoria de crise."""
+    return cache.obter(chave, ttl, buscar, **kw)
 
 
 def _t(iso):
@@ -76,7 +65,7 @@ def _carga(tipo, area, ini, fim):
     """[(t UTC, MW)] com valor > 0 (pontos futuros da verificada vem zerados)."""
     campo = "val_cargaglobal" if tipo == "cargaverificada" else "val_cargaglobalprogramada"
     url = ONS_CARGA.format(tipo=tipo, ini=ini, fim=fim, area=area)
-    linhas = _guardado(("ons", url), INFRA_CACHE_S, lambda: get_json(url))
+    linhas = _guardado(("ons_carga", url), INFRA_CACHE_S, lambda: get_json(url))
     pontos = []
     for x in linhas or []:
         v = x.get(campo)
@@ -100,7 +89,8 @@ def queda_carga(razoes):
 
 def _ear_csv(ano):
     url = ONS_EAR.format(ano=ano)
-    texto = _guardado(("ear", ano), ONS_EAR_CACHE_S, lambda: http_get(url).decode("utf-8-sig", "replace"))
+    texto = _guardado(("ons_ear", ano), ONS_EAR_CACHE_S, lambda: http_get(url).decode("utf-8-sig", "replace"),
+                      disco=True, velho_max=7 * DIA)
     return list(csv.DictReader(io.StringIO(texto), delimiter=";"))
 
 
@@ -183,10 +173,6 @@ def motivos_energia(e):
 
 
 # --- agua (ANA / SAR) ----------------------------------------------------------------------------
-def _arquivo_ana():
-    return Path(config.DB_PATH).parent / "ana_sar.json"
-
-
 def _data_br(texto):
     texto = (texto or "").strip()
     for fmt, n in (("%d/%m/%Y", 10), ("%Y-%m-%d", 10)):
@@ -220,35 +206,25 @@ def _camada(camada):
     return lista
 
 
-def _ler_copia():
-    try:
-        return json.loads(_arquivo_ana().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+def _camada_viva(camada):
+    lista = _camada(camada)
+    if not lista:
+        raise RuntimeError("ANA devolveu a camada vazia")  # ja aconteceu: o cache serve a ultima copia boa
+    return lista
 
 
-def _baixar_reservatorios():
-    """{camada: {"em": iso, "lista": [...], "copia": bool}}. Camada que falhar ou vier vazia usa a copia em disco."""
-    with ThreadPoolExecutor(len(ANA_CAMADAS)) as ex:
-        futuros = {c: ex.submit(_camada, c) for c in ANA_CAMADAS}
-    copia, saida, mudou = _ler_copia(), {}, False
-    agora = _agora().isoformat()
-    for c, f in futuros.items():
+def _reservatorios():
+    """{camada: {"em": iso, "lista": [...], "copia": bool}}. Camada fora do ar ou vazia: ultima copia boa (disco, sem
+    prazo; a data de cada medicao segue visivel). Nenhuma camada com dado: erro."""
+    saida = {}
+    for c in ANA_CAMADAS:
         try:
-            lista = f.result()
+            lista, meta = cache.obter_meta(("ana", c), ANA_CACHE_S, lambda c=c: _camada_viva(c), disco=True,
+                                           velho_max=cache.SEMPRE, ttl_falha=600)
         except Exception:
-            lista = []
-        if lista:
-            saida[str(c)] = {"em": agora, "lista": lista, "copia": False}
-            copia[str(c)] = {"em": agora, "lista": lista}
-            mudou = True
-        elif str(c) in copia:
-            saida[str(c)] = {**copia[str(c)], "copia": True}
-    if mudou:
-        try:
-            _arquivo_ana().write_text(json.dumps(copia, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            pass  # sem disco gravavel: segue so com a memoria
+            continue
+        saida[str(c)] = {"em": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat(), "lista": lista,
+                         "copia": meta["velho"]}
     if not saida:
         raise RuntimeError("ANA sem dados no momento e nenhuma cópia guardada")
     return saida
@@ -257,7 +233,7 @@ def _baixar_reservatorios():
 def agua(lat, lon, janela="24h"):
     if not local.uf(lat, lon):
         return {"cobertura": False}
-    camadas = _guardado(("ana",), ANA_CACHE_S, _baixar_reservatorios)
+    camadas = _reservatorios()
     hoje = _agora().date()
     perto = []
     for c in camadas.values():
@@ -302,13 +278,13 @@ def _excel_data(v):
 
 def _resumos():
     """Links dos ANP_SEMANAS resumos semanais mais recentes (o nome do arquivo muda toda semana: lido da pagina)."""
-    html = _guardado(("anp", "pagina"), 86400, lambda: http_get(ANP_PAGINA).decode("utf-8", "replace"))
+    html = _guardado(("anp_pagina",), DIA, lambda: http_get(ANP_PAGINA).decode("utf-8", "replace"), disco=True, velho_max=14 * DIA)
     links = {m.group(1): f"{m.group(5)}-{m.group(6)}-{m.group(7)}" for m in _RESUMO.finditer(html)}
     return sorted(links.items(), key=lambda kv: kv[1], reverse=True)[:ANP_SEMANAS]
 
 
 def _tabela_anp(linhas, chaves):
-    """Linhas de uma aba -> {(chaves normalizadas..., produto): (preco medio, postos, data final)}."""
+    """Linhas de uma aba -> {"CHAVES|...|PRODUTO" normalizados: [preco medio, postos, data final]} (texto: vai para o disco)."""
     cab = next((i for i, l in enumerate(linhas) if "PRODUTO" in l), None)
     if cab is None:
         return {}
@@ -317,9 +293,9 @@ def _tabela_anp(linhas, chaves):
     saida = {}
     for l in linhas[cab + 1:]:
         try:
-            k = tuple(norm(l[col[c]]).upper() for c in chaves) + (norm(l[col["PRODUTO"]]).upper(),)
-            saida[k] = (float(l[col["PREÇO MÉDIO REVENDA"]]), int(float(l[col["NÚMERO DE POSTOS PESQUISADOS"]])),
-                        _excel_data(l[col["DATA FINAL"]]))
+            k = "|".join([norm(l[col[c]]).upper() for c in chaves] + [norm(l[col["PRODUTO"]]).upper()])
+            saida[k] = [float(l[col["PREÇO MÉDIO REVENDA"]]), int(float(l[col["NÚMERO DE POSTOS PESQUISADOS"]])),
+                        _excel_data(l[col["DATA FINAL"]])]
         except (KeyError, IndexError, ValueError):
             continue
     return saida
@@ -330,7 +306,7 @@ def _semana(url):
         abas = ler_xlsx(http_get(url))
         return {"mun": _tabela_anp(abas.get("MUNICIPIOS", []), ("ESTADO", "MUNICÍPIO")),
                 "uf": _tabela_anp(abas.get("ESTADOS", []), ("ESTADOS",))}
-    return _guardado(("anp", url), 7 * 86400, ler)  # o arquivo de uma semana nao muda
+    return _guardado(("anp_semana", url), 7 * DIA, ler, disco=True, velho_max=60 * DIA)  # o arquivo de uma semana nao muda
 
 
 def combustivel(lat, lon, janela="24h"):
@@ -343,8 +319,8 @@ def combustivel(lat, lon, janela="24h"):
     if not semanas:
         raise RuntimeError("ANP sem resumo semanal na página")
     ultima = semanas[0][1]
-    no_mun = any((uf, cidade, p) in ultima["mun"] for p, _, _ in PRODUTOS_ANP)
-    chave = (lambda p: (uf, cidade, p)) if no_mun else (lambda p: (uf, p))
+    no_mun = any(f"{uf}|{cidade}|{p}" in ultima["mun"] for p, _, _ in PRODUTOS_ANP)
+    chave = (lambda p: f"{uf}|{cidade}|{p}") if no_mun else (lambda p: f"{uf}|{p}")
     tab = "mun" if no_mun else "uf"
     produtos = []
     for p, nome, alerta in PRODUTOS_ANP:
@@ -384,7 +360,7 @@ def alimentos(lat, lon, janela="24h"):
         return {"cobertura": False}
     nivel, codigo = AREA_IPCA.get(uf, ("n1", "all"))
     url = SIDRA.format(nivel=nivel, codigo=codigo, n=IPCA_MESES)
-    linhas = _guardado(("sidra", url), 6 * 3600, lambda: get_json(url))[1:]
+    linhas = _guardado(("ibge_ipca", url), 6 * 3600, lambda: get_json(url), disco=True, velho_max=90 * DIA)[1:]
     meses, acum, area = {}, None, None
     for r in linhas:
         try:
@@ -411,34 +387,21 @@ TIPOS_OSM = [("supermercado", '["shop"="supermarket"]'), ("farmacia", '["amenity
              ("posto", '["amenity"="fuel"]'), ("hospital", '["amenity"="hospital"]')]
 
 
-_buscando = set()  # areas com consulta ao Overpass em andamento (thread)
-
-
 def servicos_ponto(lat, lon):
-    """Rota propria e sem espera: o Overpass leva dezenas de segundos (o nginx corta em 60 s). Sem cache, dispara a
-    consulta numa thread e responde `pendente`; o painel pergunta de novo em seguida. Falha fica 10 min no cache."""
+    """Rota propria e sem espera: o Overpass leva dezenas de segundos (o nginx corta em 60 s). Sem valor vigente, a
+    consulta roda em segundo plano (cache.agendar) e a resposta diz `pendente`; o resultado fica 1 dia no disco (some
+    reinicio) e, se o Overpass cair, a ultima lista boa serve por ate 30 dias. Falha fica 10 min guardada."""
     vazio = {"raio_km": OSM_RAIO_M / 1000, "contagem": {}, "proximos": {}, "erro": None, "pendente": False}
     if not local.pais(lat, lon) and not local.regiao(lat, lon):
         return vazio
     area = (round(lat, 2), round(lon, 2))
-    with _trava:
-        c = _cache.get(("osm", *area))
-        if c and time.monotonic() < c[0]:
-            return {**vazio, **c[1]}
-        if area in _buscando:
-            return {**vazio, "pendente": True}
-        _buscando.add(area)
-
-    def buscar():
-        try:
-            r, ttl = {**servicos(lat, lon), "erro": None}, OSM_CACHE_S
-        except Exception as e:
-            r, ttl = {"erro": f"OpenStreetMap indisponível ({type(e).__name__})"}, 600
-        with _trava:
-            _cache[("osm", *area)] = (time.monotonic() + ttl, r)
-            _buscando.discard(area)
-    threading.Thread(target=buscar, name="osm", daemon=True).start()
-    return {**vazio, "pendente": True}
+    v, meta = cache.agendar(("osm", *area), OSM_CACHE_S, lambda: servicos(lat, lon), disco=True, velho_max=30 * DIA,
+                            ttl_falha=600)
+    if v:
+        return {**vazio, **v, "pendente": meta.get("pendente", False) and not v}
+    if meta.get("pendente"):
+        return {**vazio, "pendente": True}
+    return {**vazio, "erro": f"OpenStreetMap indisponível ({meta.get('erro', 'erro')})"}
 
 
 def servicos(lat, lon, janela="24h"):
@@ -489,7 +452,7 @@ def vias(lat, lon, janela="24h"):
     dlo = d / max(0.2, math.cos(math.radians(la)))
     q = urllib.parse.urlencode({"key": config.TOMTOM_KEY, "bbox": f"{lo - dlo:.3f},{la - d:.3f},{lo + dlo:.3f},{la + d:.3f}",
                                 "fields": CAMPOS_TOMTOM, "language": "pt-PT", "timeValidityFilter": "present"})
-    bruto = _guardado(("vias", la, lo), VIAS_CACHE_S, lambda: get_json(TOMTOM.format(q=q)))
+    bruto = _guardado(("tomtom", la, lo), VIAS_CACHE_S, lambda: get_json(TOMTOM.format(q=q)))
     agora = _agora()
     lista = []
     for i in bruto.get("incidents") or []:

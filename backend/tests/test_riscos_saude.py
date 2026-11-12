@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import ambiente, coletores, config, conectividade as cn, riscos, saude, tempo
+from app import cache, ambiente, coletores, config, conectividade as cn, riscos, saude, tempo
 from app.api import Monitor, create_app
 from app.config import AMARELO, VERDE, VERMELHO
 
@@ -34,8 +34,8 @@ AGORA = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)
 
 @pytest.fixture(autouse=True)
 def limpo(monkeypatch):
-    ambiente._cache.clear()
-    tempo._cache.clear()
+    cache.limpar(disco=True)
+    cache.limpar(disco=True)
     monkeypatch.setattr(config, "FIRMS_MAP_KEY", "")
 
 
@@ -70,7 +70,7 @@ def test_surtos_do_seu_pais_e_recentes(monkeypatch):
 def test_cards_coletores_e_rotas(monkeypatch):
     monkeypatch.setattr(riscos, "http_get", lambda u: GDACS)
     monkeypatch.setattr(riscos, "get_json", lambda u: [])                              # Cemaden sem estacoes
-    riscos._estacoes_uf.clear()
+    cache.limpar(disco=True)
     monkeypatch.setattr(saude, "get_json", lambda u: [] if "info.dengue" in u else {"value": []} if "FLUMART" in u else {"estoque": []} if "bnafar" in u else OMS)
     monkeypatch.setattr(tempo, "get_json", lambda u: {"utc_offset_seconds": 0, "current": {}, "hourly": {"time": []}, "daily": {"time": []}})
     monkeypatch.setattr(ambiente, "get_json", lambda u: {"features": []} if "earthquake" in u else

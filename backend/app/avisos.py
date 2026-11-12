@@ -7,13 +7,12 @@ Tudo vira o mesmo formato. "Atinge voce" e geometrico: o ponto dentro do poligon
 """
 import json
 import math
-import threading
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
-from . import local
+from . import cache, local
 from .config import (AMARELO, AVISOS_CACHE_S, AVISOS_CAP_TEMPO_S, AVISOS_MAX_PONTOS, AVISOS_RAIO_CONTEXTO_KM, VERDE,
                      VERMELHO)
 from .util import get_json, http_get, link_seguro
@@ -29,19 +28,9 @@ GRAU_CAP = {"minor": 0, "unknown": 0, "moderate": 1, "severe": 2, "extreme": 3}
 GRAU_INMET = {"perigo potencial": 1, "perigo": 2, "grande perigo": 3}
 COR_GRAU = {0: "#8a9ba8", 1: "#ffd60a", 2: "#ff8c1a", 3: "#ff3b3b"}
 
-_trava = threading.Lock()
-_cache = {}  # chave -> (expira_em, valor)
-
-
 def _guardado(chave, ttl, gerar):
-    with _trava:
-        c = _cache.get(chave)
-        if c and time.monotonic() < c[0]:
-            return c[1]
-    valor = gerar()
-    with _trava:
-        _cache[chave] = (time.monotonic() + ttl, valor)
-    return valor
+    """Cache em memoria (app/cache.py). Aviso vencido nao vai para o disco: mostrar aviso velho engana."""
+    return cache.obter(("avisos", *chave), ttl, gerar)
 
 
 # --- geometria ---------------------------------------------------------------------------------

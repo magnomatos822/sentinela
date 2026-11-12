@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Avisos, Backup, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -205,4 +205,9 @@ export function useServicosPerto(p: Ponto | null, intervalo = 3_600_000) {
   const r = usePeriodico(url, (s) => getJson<ServicosPerto>(url, s), pendente ? 20_000 : intervalo);
   useEffect(() => setPendente(!!r.dados?.pendente), [r.dados]);
   return r;
+}
+
+/** Estado das copias de seguranca (HD externo e Google Drive), a cada minuto. */
+export function useBackup(intervalo = 60_000) {
+  return usePeriodico("/api/backup", (s) => getJson<Backup>("/api/backup", s), intervalo);
 }

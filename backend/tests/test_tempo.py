@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app import coletores, tempo
+from app import cache, coletores, tempo
 from app.api import Monitor, create_app
 from app.config import AMARELO, VERDE, VERMELHO
 
@@ -12,7 +12,7 @@ AGORA = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)  # 12:00 em UTC-3
 
 @pytest.fixture(autouse=True)
 def limpo():
-    tempo._cache.clear()
+    cache.limpar(disco=True)
 
 
 def previsao(offset_h=-3, fuso="America/Fortaleza", horas=216, temp=lambda i: 25 + 5 * ((i % 24) / 24),
@@ -109,7 +109,7 @@ def test_resumo_coletor_e_api(monkeypatch):
     monkeypatch.setattr(tempo, "datetime", type("DT", (datetime,), {"now": staticmethod(lambda tz=None: AGORA)}))
     assert tempo.resumo(tempo.para_ponto(-3.72, -38.54, agora=AGORA)) == \
         "29 °C (parcialmente nublado) · sensação 33 °C · hoje 24–31 °C · chuva 30%"
-    tempo._cache.clear()
+    cache.limpar(disco=True)
     r = coletores.col_clima()
     assert r["nivel"] == AMARELO and r["detalhes"][0]["t"].startswith("Chuva de até 60 mm")
     c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))

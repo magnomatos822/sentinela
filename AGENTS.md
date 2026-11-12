@@ -83,6 +83,32 @@ Regras:
   com a janela real no título. O backend recebe `janela=24h|7d` (`JANELAS` em `config.py`). Avisos e aeronaves
   não dependem da janela (vigente/ao vivo).
 
+### Cache e memória de crise (`backend/app/cache.py`)
+
+- Todo dado que vem de fora passa por `cache.obter(chave, ttl, buscar, ...)` — não crie cache próprio no módulo. A
+  chave é uma tupla cujo primeiro elemento é a fonte (aparece em `/api/cache`).
+- Memória: LRU de `CACHE_MAX_MEMORIA` entradas. Disco (`disco=True`): SQLite em `/data/memoria.db` (WAL,
+  `synchronous=FULL`, resiste a queda de energia), só valores que viram JSON — datas viram texto ISO; o que não vira
+  JSON fica só na memória e o erro vai para o log, nunca derruba quem pediu.
+- `velho_max` (segundos, `cache.SEMPRE` = sem prazo): com a fonte fora, devolve o último valor bom e a idade
+  (`obter_meta`). `ttl_falha`: falha guardada, sem martelar a fonte. Uma busca por vez por chave. `agendar`: busca em
+  segundo plano para fonte lenta (Overpass), a rota responde `pendente`.
+- Em disco hoje: cards de `ambiente.consultar` — saúde, riscos, infraestrutura, notícias —, ANA (sem prazo,
+  substituiu `ana_sar.json`), ANP, IPCA, nomes do IBGE, energia armazenada do ONS, regiões da IODA, nomes de AS e OSM.
+  Só memória: tempo, mar, avisos (aviso velho engana), carga do ONS, TomTom, Cemaden, notícias por feed (o card inteiro
+  vai ao disco).
+- Memória de crise: se todas as fontes de um card caem, `consultar` devolve o último card bom com `velho_de`, e o
+  painel avisa a data e a idade (`MemoriaCrise` em `Setor.tsx`).
+- Réplicas (M2, `backup/` e `backup/README.md` com a restauração): o container `litestream` replica `memoria.db` e
+  `sentinela.db` em tempo real para `HD_EXTERNO_DIR` (sem ele, `backup/replica-local`, no mesmo disco); o container
+  `rclone` espelha essa pasta, criptografada (remote `sentinela-cripto`), para o Google Drive a cada
+  `DRIVE_INTERVALO_S`. Só sincroniza com o arquivo-marca `SENTINELA_REPLICA` na pasta — HD desconectado nunca apaga o
+  Drive — e com `--max-delete`. O estado aparece em `/api/backup` e no rodapé da Visão geral. Credenciais em
+  `backup/rclone/`, fora do git.
+- Página de crise (F1, grátis e sem cartão): `/api/relatorio-crise` monta o retrato da casa (`app/crise.py`, o ponto do `.env`: avisos, motivos, saúde, serviços essenciais, onde se abastecer, tempo, marés, notícias de crise e telefones de emergência) e cifra com `CRISE_SENHA` (AES-256-GCM, PBKDF2-SHA256 com 600 mil iterações); o container `publicador` (`crise/`) publica a página estática `crise/public` (decifra no navegador com WebCrypto e funciona offline via service worker) no Firebase Hosting a cada `CRISE_INTERVALO_S`; o estado aparece em `/api/backup` (`pagina`). Nada vindo dos dados vira HTML na página. Próximas fases: histórico diário de 2 anos (M3) e PWA offline + kit do pendrive (M4).
+- Nos testes, `conftest` limpa a memória a cada teste e o disco já é um arquivo novo (`DB_PATH` temporário); para
+  "reiniciar" no meio de um teste use `cache.limpar()`, e para zerar tudo `cache.limpar(disco=True)`.
+
 ### Como um card obtém a localização
 
 - Frontend: `useLocal()` (`frontend/src/localizacao.tsx`) dentro do `<ProvedorLocalizacao>` que envolve o

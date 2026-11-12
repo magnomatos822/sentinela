@@ -417,6 +417,7 @@ class CardBlocos(BaseModel):
     motivos: list[str]
     erros: dict[str, str]          # bloco -> mensagem, quando a fonte falhou
     atualizado: datetime
+    velho_de: Optional[datetime] = None  # todas as fontes cairam: este e o ultimo card bom guardado (memoria de crise)
 
 
 class UvResumo(BaseModel):

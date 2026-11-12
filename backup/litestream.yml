@@ -1,0 +1,13 @@
+# Litestream: replica em tempo real os bancos do Sentinela para o HD externo (montado em /replica).
+# O rclone (backup/espelho-drive.sh) espelha essa pasta, criptografada, para o Google Drive.
+dbs:
+  - path: /data/memoria.db          # memoria de crise (app/cache.py)
+    replicas:
+      - type: file
+        path: /replica/sentinela/memoria
+        retention: 168h             # 7 dias de historico de alteracoes para restaurar um ponto no tempo
+  - path: /data/sentinela.db        # leituras de 15 min, historico de conectividade, snapshots de medicamentos
+    replicas:
+      - type: file
+        path: /replica/sentinela/leituras
+        retention: 168h

@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import banco, coletores, conectividade as cn, infraestrutura
+from app import cache, banco, coletores, conectividade as cn, infraestrutura
 from app.api import Monitor, create_app
 from app.config import AMARELO, VERDE, VERMELHO
 from app.util import agora
@@ -27,8 +27,7 @@ def conectar_roteiro(*resultados):
 
 @pytest.fixture(autouse=True)
 def caches_limpos(monkeypatch):
-    cn._regioes_ioda.clear()
-    cn._regional_cache.clear()
+    cache.limpar(disco=True)
     # o coletor tambem consulta energia/agua (testadas em test_infraestrutura.py): aqui, sem nada a dizer
     monkeypatch.setattr(infraestrutura, "para_ponto", lambda la, lo, janela="24h": {
         "nivel": VERDE, "motivos": [], "erros": {}, "energia": None, "agua": None})
@@ -66,7 +65,7 @@ def test_ioda_regiao_por_codigo_do_natural_earth_com_cache(monkeypatch):
     assert len(urls) == 1                                                   # lista do pais em cache
     monkeypatch.setattr(cn, "get_json", ioda_falsa(urls, quebrar=True))
     assert cn.ioda_regiao("PT", 746) is None                                 # IODA fora: sem regiao, sem cache
-    assert "PT" not in cn._regioes_ioda
+    assert not cache.padrao.tem(("ioda_regioes", "PT"))
 
 
 def test_regional_para_estado_pais_e_cobertura_do_cinturao(monkeypatch):
@@ -232,7 +231,7 @@ def test_medir_tudo_separa_etice(monkeypatch):
 
 
 def test_roteamento_etice_e_nomes(monkeypatch):
-    cn._nomes_as.clear()
+    cache.limpar(disco=True)
     def falsa(u):
         if "routing-status" in u:
             assert "resource=AS28197" in u

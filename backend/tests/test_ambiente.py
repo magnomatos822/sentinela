@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app import ambiente as amb
+from app import cache, ambiente as amb
 from app import config
 from app.config import AMARELO, VERDE, VERMELHO
 
@@ -47,7 +47,7 @@ def falsa(respostas):
 
 @pytest.fixture(autouse=True)
 def limpo(monkeypatch):
-    amb._cache.clear()
+    cache.limpar(disco=True)
     monkeypatch.setattr(config, "FIRMS_MAP_KEY", "")
 
 
@@ -238,4 +238,23 @@ def test_consultar_falha_isolada_cache_arredondamento_e_tudo_fora():
     amb.consultar("teste", -3.7171, -38.5359, "24h", {"a": ok, "b": quebra}, avaliar)
     assert chamadas["n"] == 1                                                          # cache por card, ponto e janela
     tudo = amb.consultar("outro", -3.72, -38.54, "24h", {"b": quebra, "c": quebra}, avaliar, opcionais=("c",))
-    assert tudo["tudo_falhou"] and ("outro", -3.72, -38.54, "24h") not in amb._cache
+    assert tudo["tudo_falhou"] and not cache.padrao.tem(("card", "outro", -3.72, -38.54, "24h"))
+
+
+def test_memoria_de_crise_devolve_o_ultimo_card_com_a_data(monkeypatch):
+    blocos_ok = {"a": lambda la, lo, j: {"v": 1}, "b": lambda la, lo, j: {"v": 2}}
+    r = amb.consultar("crise", -3.72, -38.54, "24h", blocos_ok, lambda r: (0, []))
+    assert r["velho_de"] is None and r["a"] == {"v": 1}
+    cache.limpar()                                                       # reinicio: so o disco sobra
+    real = cache.padrao._relogio
+    monkeypatch.setattr(cache.padrao, "_relogio", lambda: real() + 3 * 86400)   # 3 dias depois, prazo vencido
+
+    def cai(la, lo, j):
+        raise TimeoutError()
+    r = amb.consultar("crise", -3.72, -38.54, "24h", {"a": cai, "b": cai}, lambda r: (0, []))
+    assert r["a"] == {"v": 1} and r["velho_de"] is not None and r["tudo_falhou"] is False   # internet fora: ultimo card bom
+    parcial = amb.consultar("crise", -3.72, -38.54, "24h", {"a": cai, "b": lambda la, lo, j: {"v": 9}}, lambda r: (0, []))
+    assert parcial["b"] == {"v": 9} and parcial["velho_de"] is None      # uma fonte de pe: dado novo, sem memoria de crise
+    cache.limpar(disco=True)
+    nada = amb.consultar("crise", -3.72, -38.54, "24h", {"a": cai, "b": cai}, lambda r: (0, []))
+    assert nada["tudo_falhou"] is True and nada["velho_de"] is None      # sem nada guardado: diz que tudo falhou

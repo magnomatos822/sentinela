@@ -107,18 +107,20 @@ def uf(lat, lon):
 
 
 IBGE_MUNICIPIO = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios/{codigo}"
-_nomes = {}  # codigo IBGE -> {"nome", "uf", "uf_nome"} (nao muda: guardado para sempre)
 
 
 def nome_municipio(codigo):
-    """Nome oficial e UF do municipio pela API de localidades do IBGE (so o codigo sai do servidor)."""
-    codigo = str(codigo)
-    if codigo not in _nomes:
-        from .util import get_json
+    """Nome oficial e UF do municipio pela API de localidades do IBGE (so o codigo sai do servidor). Nao muda: fica no
+    disco (app/cache.py) e serve mesmo com o IBGE fora do ar."""
+    from . import cache
+    from .util import get_json
+
+    def buscar():
         d = get_json(IBGE_MUNICIPIO.format(codigo=codigo))
         uf = (((d.get("microrregiao") or {}).get("mesorregiao") or {}).get("UF") or {})
-        _nomes[codigo] = {"nome": d["nome"], "uf": uf.get("sigla"), "uf_nome": uf.get("nome")}
-    return _nomes[codigo]
+        return {"nome": d["nome"], "uf": uf.get("sigla"), "uf_nome": uf.get("nome")}
+    codigo = str(codigo)
+    return cache.obter(("ibge_municipio", codigo), 365 * 86400, buscar, disco=True, velho_max=cache.SEMPRE)
 
 
 def regiao(lat, lon):

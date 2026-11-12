@@ -1,0 +1,159 @@
+"""Retrato de crise: o essencial do painel para o ponto da casa (.env), criptografado para publicar num endereco
+publico (Firebase Hosting, plano gratuito) e para o kit do pendrive (M4).
+
+So o que ajuda a decidir numa crise, sem series longas: nivel e motivos, previsao dos proximos dias, avisos que
+atingem a casa, saude, riscos, mar, servicos essenciais (energia, agua, combustivel, alimentos, vias), estabelecimentos
+perto, noticias de crise da cidade e telefones de emergencia. Cada card e montado a parte: fonte fora vira "erro".
+
+Criptografia: AES-256-GCM com chave PBKDF2-SHA256 (CRISE_ITERACOES) da senha CRISE_SENHA; o mesmo formato e
+decifrado no navegador pelo WebCrypto (crise/crise.js). Sem a senha, o arquivo publicado e ilegivel.
+"""
+import base64
+import json
+import os
+from datetime import datetime, timezone
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+from . import avisos, cache, config, infraestrutura, local, mar, noticias, riscos, saude, tempo
+from .config import CASA_LAT, CASA_LON
+
+SENHA_MIN = 12
+EMERGENCIA = {  # telefones por pais (codigo ISO); demais: 112 (numero de emergencia GSM, funciona em quase todo o mundo)
+    "BR": [("SAMU", "192"), ("Bombeiros", "193"), ("Polícia Militar", "190"), ("Defesa Civil", "199"),
+           ("Polícia Rodoviária Federal", "191"), ("CVV (apoio emocional)", "188")],
+    "PT": [("Emergência", "112"), ("SNS 24 (saúde)", "808 24 24 24")],
+    "US": [("Emergency", "911")],
+}
+
+
+def _seguro(fn):
+    try:
+        return fn()
+    except Exception as e:
+        return {"erro": f"indisponível ({type(e).__name__})"}
+
+
+def _avisos(la, lo):
+    a = avisos.para_ponto(la, lo)
+    return {"cobertura": a.get("cobertura"), "fonte": a.get("fonte"),
+            "ativos": [{k: x.get(k) for k in ("evento", "severidade", "grau", "inicio", "fim", "riscos", "instrucoes")}
+                       for x in a.get("ativos") or [] if x.get("atinge")]}
+
+
+def _tempo(la, lo):
+    t = tempo.para_ponto(la, lo)
+    a = t["agora"]
+    return {"nivel": t["nivel"], "motivos": t["motivos"], "resumo": tempo.resumo(t),
+            "agora": {"temp": a["temp"], "sensacao": a["sensacao"], "condicao": a["condicao"]},
+            "dias": [{k: d.get(k) for k in ("dia", "condicao", "min", "max", "chuva", "chuva_prob", "rajada")} for d in t["dias"]]}
+
+
+def _saude(la, lo):
+    s = saude.para_ponto(la, lo)
+    med = s.get("medicamentos") or {}
+    dengue = next((d for d in (s.get("mosquitos") or {}).get("doencas", []) if d["chave"] == "dengue"), None)
+    return {"nivel": s["nivel"], "motivos": s["motivos"], "resumo": saude.resumo(s), "velho_de": s.get("velho_de"),
+            "recomendacoes": [{"grupo": r["grupo"], "texto": r["texto"]} for r in s.get("recomendacoes") or []],
+            "dengue": dengue and {"nivel": dengue["nivel_nome"], "casos_est": dengue["casos_est"], "semana": dengue["semana"]},
+            "farmacia": med.get("reporta") and {"produtos": med.get("produtos"), "variacao_pct": med.get("variacao_pct")}}
+
+
+def _riscos(la, lo):
+    r = riscos.para_ponto(la, lo)
+    return {"nivel": r["nivel"], "motivos": r["motivos"], "resumo": riscos.resumo(r), "velho_de": r.get("velho_de"),
+            "desastres": [{k: e.get(k) for k in ("tipo", "alerta", "km", "na_area")} for e in (r.get("desastres") or {}).get("perto", [])[:5]]}
+
+
+def _mar(la, lo):
+    m = mar.para_ponto(la, lo)
+    if not m["litoral"]:
+        return None
+    return {"nivel": m["nivel"], "motivos": m["motivos"], "resumo": mar.resumo(m),
+            "mares": [{"t": x["t"].isoformat() if hasattr(x["t"], "isoformat") else x["t"], "tipo": x["tipo"], "altura": x["altura"]}
+                      for x in m["proximas_mares"][:4]]}
+
+
+def _infra(la, lo):
+    i = infraestrutura.para_ponto(la, lo)
+    e, a, c, al, v = (i.get(k) or {} for k in ("energia", "agua", "combustivel", "alimentos", "vias"))
+    return {"nivel": i["nivel"], "motivos": i["motivos"], "resumo": infraestrutura.resumo(i), "velho_de": i.get("velho_de"),
+            "energia": e.get("cobertura") and {"area": e.get("area_nome"), "razao_pct": e.get("razao_pct"), "queda": e.get("queda"),
+                                               "armazenada_pct": (e.get("ear") or {}).get("pct")},
+            "agua": a.get("cobertura") and {"agregado_pct": a.get("agregado_pct"),
+                                            "reservatorios": [{"nome": r["nome"], "pct": r["pct"], "km": r["km"], "data": r["data"]}
+                                                              for r in (a.get("reservatorios") or [])[:6]]},
+            "combustivel": c.get("cobertura") and {"lugar": c.get("lugar"), "semana": c.get("semana"),
+                                                   "produtos": [{k: p[k] for k in ("nome", "preco", "variacao_pct")} for p in c.get("produtos") or []]},
+            "alimentos": al.get("cobertura") and {"area": al.get("area"), "ultimo": al.get("ultimo"), "acumulado_12m": al.get("acumulado_12m")},
+            "vias": v.get("ativo") and {"interdicoes_novas": v.get("interdicoes_novas"), "alagamentos": v.get("alagamentos"),
+                                        "lista": [{k: o.get(k) for k in ("tipo", "de", "para", "km", "nova")}
+                                                  for o in (v.get("lista") or []) if o.get("categoria") != 6][:8]}}
+
+
+def _noticias(la, lo):
+    n = noticias.para_ponto(la, lo)
+    item = lambda x: {"titulo": x["titulo"], "fonte": x["fonte"], "data": x["data"], "link": x["link"], "categorias": x["categorias"]}
+    c = n.get("cidade") or {}
+    return {"lugar": c.get("lugar"),
+            "cidade": [item(x) for x in c.get("itens", []) if x["categorias"]][:10],
+            "mundo": [item(x) for x in (n.get("mundo") or {}).get("itens", [])][:5]}
+
+
+def _servicos(la, lo):
+    """So o que ja estiver no cache: o retrato nao espera o Overpass (que pode levar minutos)."""
+    s = infraestrutura.servicos_ponto(la, lo)
+    return {"pendente": s.get("pendente"), "erro": s.get("erro"), "contagem": s.get("contagem"), "proximos": s.get("proximos")}
+
+
+def montar(estado=None, lat=None, lon=None):
+    la, lo = (lat, lon) if lat is not None else (CASA_LAT, CASA_LON)
+    pais = local.pais(la, lo) or {}
+    m = local.municipio(la, lo)
+    lugar = _seguro(lambda: local.nome_municipio(m["codigo"])) if m else {}
+    setores = [{"titulo": s.titulo, "nivel": s.nivel, "resumo": s.resumo} for s in (estado.setores if estado else [])]
+    cards = {"avisos": _seguro(lambda: _avisos(la, lo)), "tempo": _seguro(lambda: _tempo(la, lo)),
+             "saude": _seguro(lambda: _saude(la, lo)), "riscos": _seguro(lambda: _riscos(la, lo)),
+             "mar": _seguro(lambda: _mar(la, lo)), "infraestrutura": _seguro(lambda: _infra(la, lo))}
+    niveis = [c["nivel"] for c in cards.values() if isinstance(c, dict) and isinstance(c.get("nivel"), int)]
+    if any(a.get("grau", 0) >= 2 for a in (cards["avisos"] or {}).get("ativos", []) if isinstance(a, dict)):
+        niveis.append(2)
+    geral = estado.geral if estado and estado.geral is not None else (max(niveis) if niveis else None)
+    return {
+        "versao": 1, "gerado": datetime.now(timezone.utc).isoformat(),
+        "ponto": {"lat": round(la, 2), "lon": round(lo, 2)},
+        "lugar": f"{lugar['nome']} ({lugar['uf']})" if lugar.get("nome") else pais.get("nome"),
+        "geral": geral, "setores": setores, **cards, "noticias": _seguro(lambda: _noticias(la, lo)),
+        "servicos": _seguro(lambda: _servicos(la, lo)),
+        "emergencia": [{"nome": n, "numero": t} for n, t in EMERGENCIA.get(pais.get("codigo"), [("Emergência", "112")])],
+    }
+
+
+def _b64(b):
+    return base64.b64encode(b).decode()
+
+
+def cifrar(dados, senha, iteracoes=None):
+    """{"v", "kdf", "iter", "sal", "iv", "dados"} com AES-256-GCM (texto cifrado + etiqueta, como o WebCrypto espera)."""
+    if not senha or len(senha) < SENHA_MIN:
+        raise ValueError(f"CRISE_SENHA precisa de pelo menos {SENHA_MIN} caracteres")
+    iteracoes = iteracoes or config.CRISE_ITERACOES
+    sal, iv = os.urandom(16), os.urandom(12)
+    chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sal, iterations=iteracoes).derive(senha.encode("utf-8"))
+    claro = json.dumps(dados, ensure_ascii=False, default=str).encode("utf-8")
+    return {"v": 1, "kdf": "PBKDF2-SHA256", "iter": iteracoes, "sal": _b64(sal), "iv": _b64(iv),
+            "dados": _b64(AESGCM(chave).encrypt(iv, claro, None))}
+
+
+def decifrar(pacote, senha):
+    """Volta (para testes e para o kit do pendrive conferir o arquivo)."""
+    sal, iv = base64.b64decode(pacote["sal"]), base64.b64decode(pacote["iv"])
+    chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sal, iterations=pacote["iter"]).derive(senha.encode("utf-8"))
+    return json.loads(AESGCM(chave).decrypt(iv, base64.b64decode(pacote["dados"]), None))
+
+
+def pacote(estado=None):
+    """Retrato cifrado, guardado 5 min (a derivacao da chave custa ~0,5 s de CPU de proposito)."""
+    return cache.obter(("crise",), 300, lambda: cifrar(montar(estado), config.CRISE_SENHA))

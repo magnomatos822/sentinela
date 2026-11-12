@@ -5,11 +5,9 @@ vem da posicao. Agora + series horarias na janela pedida + proximos dias + UV (o
 O nivel olha as proximas TEMPO_AVALIA_H horas: chuva e neve do dia, rajada, calor, frio extremo e granizo.
 """
 import math
-import threading
-import time
 from datetime import datetime, timedelta, timezone
 
-from . import ambiente
+from . import ambiente, cache
 from .config import AMARELO, JANELAS, LIMIAR, TEMPO_AVALIA_H, TEMPO_CACHE_S, TEMPO_DIAS, TEMPO_GRANIZO, VERDE
 from .util import get_json, nivel_por
 
@@ -35,8 +33,6 @@ CONDICOES = {
     95: ("Trovoada", "trovoada"), 96: ("Trovoada com granizo", "trovoada"), 99: ("Trovoada com granizo forte", "trovoada"),
 }
 
-_trava = threading.Lock()
-_cache = {}
 
 
 def condicao(codigo):
@@ -160,16 +156,16 @@ def avaliar(m, agora):
 
 def para_ponto(lat, lon, janela="24h", agora=None):
     lat, lon = round(lat, 2), round(lon, 2)  # ~1 km para a fonte externa (AGENTS.md, regra 7)
-    with _trava:
-        c = _cache.get((lat, lon, janela))
-        if c and time.monotonic() < c[0] and agora is None:
-            return c[1]
-    agora = agora or datetime.now(timezone.utc)
+    chave = ("tempo", lat, lon, janela)
+    if agora is None:  # cache em memoria (app/cache.py); com relogio fixo calcula e grava para as proximas consultas
+        return cache.obter(chave, TEMPO_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)))
+    return cache.guardar(chave, TEMPO_CACHE_S, _calcular(lat, lon, janela, agora))
+
+
+def _calcular(lat, lon, janela, agora):
     m = montar(buscar(lat, lon, janela), agora, janela)
     nivel, motivos = avaliar(m, agora)
     saida = {"lat": lat, "lon": lon, "janela": janela, **m, "nivel": nivel, "motivos": motivos, "atualizado": agora}
-    with _trava:
-        _cache[(lat, lon, janela)] = (time.monotonic() + TEMPO_CACHE_S, saida)
     return saida
 
 

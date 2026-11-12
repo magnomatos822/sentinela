@@ -8,12 +8,10 @@ GloFAS), sismos (USGS) e focos de incendio (NASA FIRMS, com FIRMS_MAP_KEY). O ma
 import csv
 import io
 import math
-import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import config
+from . import cache, config
 from .config import (AMARELO, AMB_AQI, AMB_CACHE_S, AMB_FOGO_AGRUPAR_KM, AMB_FOGO_INCENDIOS, AMB_FOGO_PERTO_KM,
                      AR_MAX_FUTURO_H, JANELAS,
                      AMB_FOGO_DIAS, AMB_FOGO_RAIO_KM, AMB_RIO_FATOR, AMB_RIO_FUTURO_D, AMB_RIO_PASSADO_D,
@@ -57,8 +55,6 @@ CATEGORIAS_UV = [
     (99, "Extremo", "#b567a4", "Evite exposição nas horas de pico; pele desprotegida queima em minutos."),
 ]
 
-_trava = threading.Lock()
-_cache = {}
 
 
 def _categoria(tabela, valor):
@@ -326,30 +322,41 @@ def consolidar(motivos):
 
 
 # --- consulta de um card feito de blocos ---------------------------------------------------------
+class _TudoFalhou(Exception):
+    def __init__(self, saida):
+        super().__init__("todas as fontes do card falharam")
+        self.saida = saida
+
+
 def consultar(card, lat, lon, janela, blocos, avaliar, opcionais=()):
     """Roda os blocos {nome: fn(lat, lon, janela)} em paralelo; uma fonte fora so desliga o proprio bloco.
     `opcionais`: blocos que podem nao consultar nada (ex.: incendio sem chave) e nao contam como "tudo falhou".
-    Cache por card, ponto arredondado (~1 km, AGENTS.md regra 7) e janela."""
+    Cache por card, ponto arredondado (~1 km, AGENTS.md regra 7) e janela (app/cache.py). O card bom tambem vai para
+    o disco: se todas as fontes cairem (internet fora, crise), devolve o ultimo card guardado com `velho_de`."""
     lat, lon = round(lat, 2), round(lon, 2)
-    chave = (card, lat, lon, janela)
-    with _trava:
-        c = _cache.get(chave)
-        if c and time.monotonic() < c[0]:
-            return c[1]
-    with ThreadPoolExecutor(len(blocos)) as ex:
-        futuros = {nome: ex.submit(fn, lat, lon, janela) for nome, fn in blocos.items()}
-    r, erros = {}, {}
-    for nome, f in futuros.items():
-        try:
-            r[nome] = f.result()
-        except Exception as e:
-            r[nome], erros[nome] = None, f"indisponível ({type(e).__name__})"
-    nivel, motivos = avaliar(r)
-    saida = {**r, "lat": lat, "lon": lon, "janela": janela, "nivel": nivel, "motivos": motivos, "erros": erros,
-             "atualizado": datetime.now(timezone.utc).isoformat()}
-    consultados = [b for b in blocos if b not in opcionais]
-    saida["tudo_falhou"] = bool(consultados) and all(b in erros for b in consultados)
-    if not saida["tudo_falhou"]:  # nao guarda resposta sem nenhum dado
-        with _trava:
-            _cache[chave] = (time.monotonic() + AMB_CACHE_S, saida)
+
+    def calcular():
+        with ThreadPoolExecutor(len(blocos)) as ex:
+            futuros = {nome: ex.submit(fn, lat, lon, janela) for nome, fn in blocos.items()}
+        r, erros = {}, {}
+        for nome, f in futuros.items():
+            try:
+                r[nome] = f.result()
+            except Exception as e:
+                r[nome], erros[nome] = None, f"indisponível ({type(e).__name__})"
+        nivel, motivos = avaliar(r)
+        saida = {**r, "lat": lat, "lon": lon, "janela": janela, "nivel": nivel, "motivos": motivos, "erros": erros,
+                 "atualizado": datetime.now(timezone.utc).isoformat(), "velho_de": None}
+        consultados = [b for b in blocos if b not in opcionais]
+        saida["tudo_falhou"] = bool(consultados) and all(b in erros for b in consultados)
+        if saida["tudo_falhou"]:
+            raise _TudoFalhou(saida)  # nao guarda resposta sem nenhum dado
+        return saida
+    try:
+        saida, meta = cache.obter_meta(("card", card, lat, lon, janela), AMB_CACHE_S, calcular, disco=True,
+                                       velho_max=cache.SEMPRE)
+    except _TudoFalhou as e:
+        return e.saida
+    if meta["velho"]:
+        return {**saida, "velho_de": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat(), "tudo_falhou": False}
     return saida

@@ -12,6 +12,19 @@ import { Tag } from "./Tag";
 
 const PROPRIOS = ["conectividade", "avisos", "clima", "saude", "riscos", "mar", "noticias"]; // cards com painel proprio: a lista de texto vira reserva dentro dele
 
+/** Card servido da memoria de crise: todas as fontes cairam e este e o ultimo dado bom guardado. */
+export function MemoriaCrise({ velho }: { velho?: string | null }) {
+  if (!velho) return null;
+  const d = new Date(velho);
+  const horas = Math.round((Date.now() - d.getTime()) / 3_600_000);
+  return (
+    <div className="diagnostico n1" role="status"><i className="led" />
+      {`Fontes fora do ar: mostrando os últimos dados guardados, de ${d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
+        + (horas >= 1 ? ` (há ${horas < 48 ? `${horas} h` : `${Math.round(horas / 24)} dias`})` : "") + "."}
+    </div>
+  );
+}
+
 export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade, infra, noticias, padrao = false, ancora }: {
   setor: SetorT; avisos?: Periodico<Avisos>; tempo?: Periodico<TempoCard>; saude?: Periodico<SaudeCard>; riscos?: Periodico<RiscosCard>;
   mar?: Periodico<MarCosta>; conectividade?: Periodico<Conectividade>; infra?: Periodico<InfraCard>; noticias?: Periodico<NoticiasCard>; padrao?: boolean;
@@ -25,6 +38,7 @@ export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade,
         <Tag rotulo={setor.rotulo} />
       </h2>
       <p className="res">{setor.resumo}</p>
+      <MemoriaCrise velho={({ saude: saude?.dados, riscos: riscos?.dados, conectividade: infra?.dados, noticias: noticias?.dados } as Record<string, { velho_de?: string | null } | null | undefined>)[setor.chave]?.velho_de} />
       {setor.radar && <MapaAereo foto={setor.radar} />}
       {setor.chave === "conectividade" && (
         <PainelConectividade dados={conectividade?.dados ?? null} erro={conectividade?.erro ?? null} detalhes={setor.detalhes}
