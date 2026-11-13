@@ -34,6 +34,9 @@ HD_EXTERNO_DIR = os.environ.get("HD_EXTERNO_DIR") or ""                   # vazi
 BACKUP_ATRASO_MAX_S = 15 * 60          # copia mais velha que isso = atrasada (HD) ...
 DRIVE_ATRASO_MAX_S = 60 * 60           # ... e para o Google Drive (espelho a cada ~10 min)
 CRISE_SENHA = os.environ.get("CRISE_SENHA") or ""   # senha do retrato de crise (pagina publica criptografada); >= 12 caracteres
+VIGIA_SITE = os.environ.get("VIGIA_SITE") or ""   # site do Firebase do vigia na nuvem (R2); vazio = sem vigia
+if not __import__("re").fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", VIGIA_SITE):
+    VIGIA_SITE = ""                                  # so ID de site valido entra no endereco publicado
 CRISE_ITERACOES = 600_000            # PBKDF2-SHA256: custo de cada tentativa de adivinhar a senha
 CACHE_MAX_MEMORIA = 2000            # entradas do cache em memoria (sai a usada ha mais tempo); o disco fica em memoria.db
 UA = "SentinelaFortaleza/1.0 (uso pessoal)"

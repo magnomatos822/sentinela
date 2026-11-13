@@ -139,7 +139,13 @@ Regras:
   família), telefones de emergência, guias offline (`rua/guias.js`). Longe da casa (> 13 km) e com rede, busca pontos no
   Overpass com a área arredondada. A posição atual não vai ao servidor. Sal da criptografia fixo por instalação
   (`crise_sal` ao lado do banco): o celular pode "lembrar" a chave derivada (CryptoKey não exportável em IndexedDB), não a
-  senha. Próximo (R2, a aprovar): vigia no GitHub Actions publicando o diagnóstico com a casa sem luz.
+  senha. Vigia na nuvem (R2): `.github/workflows/vigia.yml` roda `python -m app.vigia` no GitHub Actions a cada 30 min
+  (`app/vigia.py`: energia, IODA, avisos, notícias da cidade e chuva no ponto da casa → `rua.diagnostico`), cifra com
+  `CRISE_SENHA` + `CRISE_SAL` (o mesmo sal de `/data/crise_sal`, que tem prioridade em `crise.sal_da_instalacao`) e publica
+  `vigia.json` num segundo site do Firebase (`vigia/firebase.json`, CORS liberado: o conteúdo é cifrado). `VIGIA_SITE` no
+  `.env` põe `vigia_url` no pacote e libera o endereço no CSP da página (`crise/publicar.sh`); a página usa o diagnóstico
+  mais novo entre casa e vigia (`escolherDiagnostico`) e guarda a última cópia cifrada no aparelho. Configuração em
+  `backup/README.md`.
 - Kit do pendrive: `./kit-crise.sh <pasta>` grava cópias consistentes dos dois bancos (backup do SQLite + integrity_check), a página de crise com o retrato embutido em `retrato.js` (abre por `file://`, sem internet), RESTAURAR.md, LEIA-ME.txt e SHA256SUMS.
 - Tempo e mar também vão ao disco (memória de crise com `velho_de`); as datas voltam a ser `datetime` na leitura (`util.reidratar_datas`), porque outros módulos fazem conta com elas.
 - Nos testes, `conftest` limpa a memória a cada teste e o disco já é um arquivo novo (`DB_PATH` temporário); para

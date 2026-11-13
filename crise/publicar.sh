@@ -15,6 +15,12 @@ while true; do
     status "nao_configurado" "defina FIREBASE_PROJETO e ponha a chave em backup/gcp/firebase-sa.json"
   else
     rm -rf /tmp/pub && cp -r /site/modelo /tmp/pub
+    # vigia na nuvem (R2): a pagina pode ler https://$VIGIA_SITE.web.app/vigia.json (so ID de site valido)
+    if echo "$VIGIA_SITE" | grep -Eq '^[a-z0-9][a-z0-9-]{1,62}$'; then
+      sed "s#connect-src 'self'#connect-src 'self' https://$VIGIA_SITE.web.app#" /site/firebase.modelo.json > /site/firebase.json
+    else
+      cp /site/firebase.modelo.json /site/firebase.json
+    fi
     if ! wget -q -T 60 -O /tmp/pub/retrato.json http://backend:8000/api/relatorio-crise; then
       status "erro" "backend nao entregou o retrato (CRISE_SENHA definida?)"
     elif cd /site && firebase deploy --only hosting --project "$FIREBASE_PROJETO" --non-interactive \

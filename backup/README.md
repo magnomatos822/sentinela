@@ -83,6 +83,52 @@ neste aparelho" se quiser abrir sem digitar numa emergência. A página mostra:
 Abra a página uma vez com internet: depois disso ela funciona sem rede. Salve os contatos da família na própria página
 (eles ficam só no aparelho).
 
+## Vigia na nuvem (Modo Rua com a casa sem luz)
+
+Num blecaute, o PC de casa para de publicar e o Modo Rua fica com o último dado. O vigia é um job grátis do GitHub
+Actions (`.github/workflows/vigia.yml`). A cada 30 min, ele confere:
+
+- energia (ONS);
+- internet da região (IODA);
+- avisos oficiais;
+- notícias de crise da cidade;
+- chuva forte prevista.
+
+O resultado é cifrado com a mesma senha e publicado num **segundo site** do seu projeto Firebase. A página do Modo Rua
+usa o diagnóstico mais novo entre o da casa e o do vigia, e diz de onde ele veio.
+
+Para configurar, uma vez:
+
+1. **Segundo site no Firebase.** No console do Firebase, abra "Hosting" e role até o fim da página. Clique em
+   "Adicionar outro site" e escolha um ID, por exemplo `sentinela-vigia-abc12`. O ID precisa ser único no mundo todo.
+2. **Arquivo `.env`.** Ponha `VIGIA_SITE=<o ID>` e rode `docker compose up -d --build backend publicador`. A página
+   passa a saber onde buscar o vigia.
+3. **Segredos no GitHub.** No repositório, abra "Settings" > "Secrets and variables" > "Actions".
+   - Aba **Secrets**, cada um com "New repository secret":
+     - `CASA_LAT` e `CASA_LON`: os mesmos valores do `.env`.
+     - `CRISE_SENHA`: a mesma senha do `.env`.
+     - `CRISE_SAL`: a saída de `docker compose exec backend base64 -w0 /data/crise_sal`. O sal não é segredo, mas sem
+       ele o celular não reaproveita a chave lembrada.
+     - `FIREBASE_SA_JSON`: o conteúdo inteiro de `backup/gcp/firebase-sa.json`. A mesma conta de serviço publica nos
+       dois sites.
+   - Aba **Variables**:
+     - `FIREBASE_PROJETO`: o mesmo do `.env`.
+     - `VIGIA_SITE`: o ID do passo 1.
+4. **Enviar o workflow.** Faça commit e push de `.github/workflows/vigia.yml`. Depois, em "Actions" > "vigia", clique
+   em "Run workflow" para o primeiro teste.
+5. **Conferir.** `https://<o ID>.web.app/vigia.json` deve abrir. É um arquivo cifrado, ilegível sem a senha.
+
+**Custos e limites**
+
+- **Repositório privado:** 2.000 min/mês grátis. A cada 30 min, com cerca de 1 min por execução, o vigia usa por volta
+  de 1.450 min.
+- **Repositório público:** minutos ilimitados. O código fica visível, mas os dados e as coordenadas ficam nos secrets
+  e no pacote cifrado. O log só mostra a situação e o número de itens.
+- **Atraso:** o GitHub pode atrasar o agendamento em alguns minutos. A página mostra a idade do dado.
+- **Repositório público sem nenhum commit por 60 dias:** o GitHub desliga o agendamento. Reative em "Actions".
+- **Troca de senha:** se trocar `CRISE_SENHA` ou apagar `/data/crise_sal`, atualize os secrets no GitHub. Até lá, a
+  página avisa "o vigia na nuvem usa outra senha ou outro sal".
+
 ## Kit do pendrive (quando você quiser)
 
 ```sh

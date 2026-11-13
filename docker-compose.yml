@@ -62,6 +62,7 @@ services:
     build: ./crise
     environment:
       FIREBASE_PROJETO: ${FIREBASE_PROJETO:-}
+      VIGIA_SITE: ${VIGIA_SITE:-}
       CRISE_INTERVALO_S: ${CRISE_INTERVALO_S:-900}
     volumes:
       - ./backup/gcp:/cred:ro

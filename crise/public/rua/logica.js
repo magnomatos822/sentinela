@@ -115,6 +115,14 @@ export function linkSms(numeros, texto) {
   return `sms:${lista}?&body=${encodeURIComponent(texto)}`;
 }
 
+/** Diagnostico mais novo entre o da casa (retrato) e o do vigia na nuvem. {d, gerado, origem: "casa"|"vigia"|null}. */
+export function escolherDiagnostico(rua, vigia) {
+  const casa = rua && rua.diagnostico ? { d: rua.diagnostico, gerado: rua.gerado, origem: "casa" } : null;
+  const nuvem = vigia && vigia.diagnostico && vigia.gerado ? { d: vigia.diagnostico, gerado: vigia.gerado, origem: "vigia" } : null;
+  if (casa && nuvem) return Date.parse(nuvem.gerado) > Date.parse(casa.gerado) ? nuvem : casa;
+  return casa || nuvem || { d: null, gerado: null, origem: null };
+}
+
 export function idadeMin(iso, agora = Date.now()) {
   return Math.max(0, Math.round((agora - Date.parse(iso)) / 60000));
 }

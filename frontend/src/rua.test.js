@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GUIAS, ORDEM } from "../../crise/public/rua/guias.js";
-import { chegada, distanciaKm, guiasPara, linkSms, luz, minutosAPe, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
+import { chegada, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, minutosAPe, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
 import { abrir, derivar, lerOverpass, render } from "../../crise/public/rua/rua.js";
 
 const FORTALEZA = { lat: -3.72, lon: -38.54 };
@@ -110,6 +110,21 @@ describe("Modo Rua: tela", () => {
     expect(guias[0].querySelector("summary").textContent).toBe("Apagão");
     expect(guias[0].open).toBe(true);
     expect(guias.find((g) => g.querySelector("summary").textContent.startsWith("Sem internet")).open).toBe(true);
+  });
+
+  it("vigia na nuvem: usa o diagnóstico mais novo e diz de onde vem", () => {
+    const casa = { gerado: "2026-11-13T09:00:00Z", diagnostico: { situacao: "normal", frase: "Nada.", itens: [], guias: [] } };
+    const vigia = { gerado: "2026-11-13T11:37:00Z", diagnostico: { situacao: "apagao_regional", frase: "Provável apagão regional.", itens: [], guias: ["apagao"] } };
+    expect(escolherDiagnostico(casa, vigia).origem).toBe("vigia");
+    expect(escolherDiagnostico({ ...casa, gerado: "2026-11-13T12:00:00Z" }, vigia).origem).toBe("casa");
+    expect(escolherDiagnostico(casa, null).origem).toBe("casa");
+    expect(escolherDiagnostico({}, null)).toEqual({ d: null, gerado: null, origem: null });
+    const raiz = document.createElement("div");
+    render({ r: { rua: casa }, vigia, pos: null, agora: Date.parse("2026-11-13T11:50:00Z") }, raiz);
+    expect(raiz.querySelector(".frase").textContent).toBe("Provável apagão regional.");
+    expect(raiz.textContent).toContain("Vigia na nuvem de 08:37 (há 13 min)");
+    expect(raiz.textContent).toContain("o Sentinela da casa parou de publicar (casa sem luz ou sem internet?). O diagnóstico acima vem do vigia na nuvem.");
+    expect(raiz.querySelector("details.guia.destaque summary").textContent).toBe("Apagão");
   });
 
   it("lê pontos do Overpass (busca perto de você longe de casa)", () => {

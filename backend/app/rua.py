@@ -14,7 +14,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from . import avisos, cache, conectividade, infraestrutura, local, noticias, tempo
-from .config import AMARELO, RUA_CHUVA_FORTE_MMH, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO
+from .config import VIGIA_SITE, AMARELO, RUA_CHUVA_FORTE_MMH, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO
 from .util import get_json
 
 TIPOS_SEGUROS = [("policia", '["amenity"="police"]'), ("bombeiros", '["amenity"="fire_station"]'),
@@ -197,4 +197,6 @@ def montar(lat, lon):
                        cidade=(noti or {}).get("cidade") if noti and not (noti.get("erros") or {}).get("cidade") else None,
                        serie=(t or {}).get("serie"))
     return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "pontos": pontos(lat, lon),
-            "gerado": datetime.now(timezone.utc).isoformat()}
+            "gerado": datetime.now(timezone.utc).isoformat(),
+            # vigia na nuvem: a pagina busca este endereco e usa o diagnostico mais novo (casa sem luz = so o vigia)
+            "vigia_url": f"https://{VIGIA_SITE}.web.app/vigia.json" if VIGIA_SITE else None}

@@ -2,13 +2,13 @@
 // diagnostico, pontos seguros), decifra no aparelho e faz as contas com o GPS e a bussola do proprio celular.
 // A posicao atual nao vai para o servidor; so Overpass recebe a area arredondada (~1 km) quando voce esta longe de casa.
 // Nada vindo dos dados vira HTML: tudo e textContent.
-import { chegada, distanciaKm, duracao, guiasPara, idadeMin, linkSms, luz, pontoCardeal, pontosEssenciais, rumo, textoSms } from "./logica.js";
+import { chegada, distanciaKm, duracao, escolherDiagnostico, guiasPara, idadeMin, linkSms, luz, pontoCardeal, pontosEssenciais, rumo, textoSms } from "./logica.js";
 import { GUIAS, ORDEM } from "./guias.js";
 
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const NOMES_TIPO = { policia: "Polícia", bombeiros: "Bombeiros", hospital: "Hospital", upa: "Clínica/UPA", farmacia: "Farmácia",
   posto: "Posto", estacao: "Estação", terminal: "Terminal" };
-const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto" };
+const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", vigia: "rua-vigia" };
 const LONGE_DO_PACOTE_KM = 13;   // o pacote cobre 15 km da casa; alem disso busca perto de voce (com rede)
 
 // --- armazenamento local (tudo opcional: sem ele a pagina funciona) ------------------------------------------
@@ -78,8 +78,9 @@ export function render(e, raiz) {
   const rua = (r && r.rua) || {};
   raiz.textContent = "";
 
-  // 1. o que esta acontecendo
-  const d = rua.diagnostico;
+  // 1. o que esta acontecendo: o mais novo entre a casa e o vigia na nuvem (que segue com a casa sem luz)
+  const escolha = escolherDiagnostico(rua, e.vigia);
+  const d = escolha.d;
   const nivelDiag = d && d.itens && d.itens.length ? Math.max(...d.itens.map((i) => i.nivel)) : 0;
   const s1 = secao(raiz, "O que está acontecendo", `n${nivelDiag}`);
   if (!d) s1.appendChild(el("p", "fraco", "Sem diagnóstico no pacote: o Sentinela da casa ainda não publicou o Modo Rua."));
@@ -98,11 +99,18 @@ export function render(e, raiz) {
     if (ul.children.length) s1.appendChild(ul);
     if (d.fontes_fora && d.fontes_fora.length) s1.appendChild(el("p", "fraco", `Não foi possível conferir: ${d.fontes_fora.join(", ")}.`));
   }
+  if (escolha.origem === "vigia") {
+    const min = idadeMin(escolha.gerado, agora);
+    s1.appendChild(el("p", min > 75 ? "alerta" : "fraco", `Vigia na nuvem de ${hora(Date.parse(escolha.gerado))} (há ${duracao(min)})`
+      + (min > 75 ? ": o vigia também está atrasado. Estes são os últimos dados conhecidos." : "")));
+  }
   if (rua.gerado) {
     const min = idadeMin(rua.gerado, agora);
     s1.appendChild(el("p", min > 60 ? "alerta" : "fraco", `Dados da casa de ${hora(Date.parse(rua.gerado))} (há ${duracao(min)})`
-      + (min > 60 ? ": o Sentinela da casa parou de publicar (casa sem luz ou sem internet?). Estes são os últimos dados conhecidos." : "")));
+      + (min > 60 ? ": o Sentinela da casa parou de publicar (casa sem luz ou sem internet?)."
+        + (escolha.origem === "vigia" ? " O diagnóstico acima vem do vigia na nuvem." : " Estes são os últimos dados conhecidos.") : "")));
   }
+  if (e.vigiaErro) s1.appendChild(el("p", "fraco", e.vigiaErro));
   if (!online) s1.appendChild(el("p", "alerta", "Sem internet agora: usando o que está guardado neste aparelho."));
 
   // 2. luz
@@ -246,25 +254,41 @@ async function pacoteRetrato() {
 
 export async function iniciar(doc = document) {
   const raiz = doc.getElementById("rua"), form = doc.getElementById("entrar"), msg = doc.getElementById("msg");
-  const estado = { r: null, pos: null, direcao: null, online: navigator.onLine, perto: ler(ARMAZEM.perto) || null };
-  let pacote;
+  const estado = { r: null, pos: null, direcao: null, online: navigator.onLine, perto: ler(ARMAZEM.perto) || null, vigia: null, vigiaErro: null };
+  let pacote, chave = null;
   const desenhar = () => { if (estado.r) render({ ...estado, agora: Date.now() }, raiz); };
 
   try { pacote = await pacoteRetrato(); } catch { msg.textContent = "Não consegui baixar os dados (sem internet e nada guardado ainda)."; }
   if (pacote) {
     const guardada = await chaveGuardada(pacote.sal);
     if (guardada) {
-      try { estado.r = await abrir(pacote, guardada); } catch { /* senha trocada: pede de novo */ }
+      try { estado.r = await abrir(pacote, guardada); chave = guardada; } catch { /* senha trocada: pede de novo */ }
     }
   }
-  const mostrar = () => { form.hidden = true; raiz.hidden = false; desenhar(); };
+  // vigia na nuvem: mesmo sal e mesma senha = mesma chave; sem rede, a ultima copia (cifrada) guardada no aparelho
+  const atualizarVigia = async () => {
+    const url = estado.r && estado.r.rua && estado.r.rua.vigia_url;
+    if (!chave || (!url && !ler(ARMAZEM.vigia))) return;
+    let p = null;
+    if (url && /^https:\/\/[a-z0-9-]+\.web\.app\/vigia\.json$/.test(url) && navigator.onLine) {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+      try { const resp = await fetch(url, { cache: "no-cache", signal: ctl.signal }); if (resp.ok) { p = await resp.json(); gravar(ARMAZEM.vigia, p); } } catch { /* fora */ }
+      clearTimeout(t);
+    }
+    p = p || ler(ARMAZEM.vigia);
+    if (!p) return;
+    try { estado.vigia = await abrir(p, chave); estado.vigiaErro = null; }
+    catch { estado.vigiaErro = "O vigia na nuvem usa outra senha ou outro sal (confira CRISE_SENHA e CRISE_SAL no GitHub)."; }
+    desenhar();
+  };
+  const mostrar = () => { form.hidden = true; raiz.hidden = false; desenhar(); atualizarVigia(); };
   if (estado.r) mostrar();
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     if (!pacote) return;
     msg.textContent = "Abrindo…";
     try {
-      const chave = await derivar(doc.getElementById("senha").value, pacote);
+      chave = await derivar(doc.getElementById("senha").value, pacote);
       estado.r = await abrir(pacote, chave);
       if (doc.getElementById("lembrar").checked) await guardarChave(pacote.sal, chave);
       doc.getElementById("senha").value = "";
@@ -319,4 +343,6 @@ export async function iniciar(doc = document) {
   window.addEventListener("online", () => { estado.online = true; desenhar(); });
   window.addEventListener("offline", () => { estado.online = false; desenhar(); });
   setInterval(desenhar, 30000);   // contagem do por do sol
+  setInterval(atualizarVigia, 10 * 60000);
+  window.addEventListener("online", atualizarVigia);
 }

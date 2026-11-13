@@ -138,7 +138,14 @@ def _b64(b):
 
 def sal_da_instalacao():
     """Sal aleatorio criado uma vez e guardado ao lado do banco: com o mesmo sal, o celular pode lembrar a chave ja
-    derivada (CryptoKey nao exportavel) em vez da senha. O IV continua novo a cada pacote."""
+    derivada (CryptoKey nao exportavel) em vez da senha. O IV continua novo a cada pacote. CRISE_SAL (base64) no
+    ambiente tem prioridade: e como o vigia no GitHub usa o mesmo sal da casa."""
+    do_ambiente = os.environ.get("CRISE_SAL", "").strip()
+    if do_ambiente:
+        sal = base64.b64decode(do_ambiente)
+        if len(sal) != 16:
+            raise ValueError("CRISE_SAL precisa ter 16 bytes em base64")
+        return sal
     caminho = os.path.join(os.path.dirname(config.DB_PATH) or ".", "crise_sal")
     try:
         with open(caminho, "rb") as f:

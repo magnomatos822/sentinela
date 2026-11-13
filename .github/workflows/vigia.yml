@@ -1,0 +1,69 @@
+# Vigia na nuvem do Sentinela (R2): a cada 30 min confere energia (ONS), internet da regiao (IODA), avisos, noticias
+# de crise e chuva no ponto da casa, cifra com a senha do retrato de crise e publica vigia.json num segundo site do
+# Firebase Hosting. Continua funcionando com a casa sem luz. Passo a passo em backup/README.md ("Vigia na nuvem").
+#
+# Secrets (Settings > Secrets and variables > Actions > Secrets): CASA_LAT, CASA_LON, CRISE_SENHA, CRISE_SAL,
+# FIREBASE_SA_JSON. Variaveis (aba Variables): FIREBASE_PROJETO, VIGIA_SITE.
+name: vigia
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"     # fora da hora cheia: o GitHub atrasa menos os agendamentos
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vigia
+  cancel-in-progress: true
+
+jobs:
+  vigia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Dependencias
+        run: pip install -r backend/requirements.txt
+
+      - name: Diagnostico cifrado
+        working-directory: backend
+        env:
+          CASA_LAT: ${{ secrets.CASA_LAT }}
+          CASA_LON: ${{ secrets.CASA_LON }}
+          CRISE_SENHA: ${{ secrets.CRISE_SENHA }}
+          CRISE_SAL: ${{ secrets.CRISE_SAL }}
+          DB_PATH: ${{ runner.temp }}/vigia/sentinela.db
+        run: |
+          mkdir -p "$RUNNER_TEMP/vigia"
+          python -m app.vigia --saida ../vigia/site
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Publicar no Firebase
+        working-directory: vigia
+        env:
+          FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SA_JSON }}
+          FIREBASE_PROJETO: ${{ vars.FIREBASE_PROJETO }}
+          VIGIA_SITE: ${{ vars.VIGIA_SITE }}
+        run: |
+          echo "$VIGIA_SITE" | grep -Eq '^[a-z0-9][a-z0-9-]{1,62}$' || { echo "VIGIA_SITE invalido"; exit 1; }
+          umask 077
+          printf '%s' "$FIREBASE_SA_JSON" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          sed "s/__VIGIA_SITE__/$VIGIA_SITE/" firebase.json > firebase.gerado.json
+          npx -y firebase-tools@15.34.1 deploy --only hosting --project "$FIREBASE_PROJETO" \
+            --config firebase.gerado.json --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
