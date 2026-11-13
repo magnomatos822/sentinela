@@ -1,6 +1,7 @@
 // Offline: a pagina fica guardada no aparelho; o retrato tenta a rede e, sem ela, usa a ultima copia guardada.
-const VERSAO = "crise-v1";
-const BASE = ["./", "index.html", "inicio.js", "crise.js", "estilo.css", "manifest.webmanifest", "icone.svg"];
+const VERSAO = "crise-v2";
+const BASE = ["./", "index.html", "inicio.js", "crise.js", "estilo.css", "manifest.webmanifest", "icone.svg",
+  "rua/", "rua/index.html", "rua/inicio.js", "rua/rua.js", "rua/logica.js", "rua/guias.js", "rua/rua.css", "rua/manifest.webmanifest"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

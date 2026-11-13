@@ -82,6 +82,19 @@ Regras:
   (reservatórios, combustível, chuva Cemaden) gravadas um valor por dia em `historico_diario` pelo ciclo de 15 min
   (`tendencias.registrar_casa`, só o ponto do `.env`, 2 anos). Aparece no card Tempo ("Clima: últimos 24 meses") e
   na Visão geral (pequenos múltiplos).
+- Fonte municipal: Observatório de Riscos Climáticos da Prefeitura de Fortaleza (`app/observatorio.py`, componentes em
+  `frontend/src/componentes/Observatorio.tsx`). Cobertura por código IBGE em `OBS_COBERTURA_IBGE` (como `ETICE_COBERTURA`);
+  fora dela os blocos voltam `{"cobertura": false}` sem consultar nada e o painel não mostra o bloco (a regra genérica é a
+  alternativa). Páginas HTML lidas de forma tolerante (`ForaDoFormato` desliga só o bloco; disco com `OBS_VELHO_S` = 12 h),
+  testadas contra cópias reais aparadas em `backend/tests/fixtures/observatorio` — ao mudar o layout do site, atualize as
+  fixtures. Usos: **Saúde** `calor_oficial` = nível do Protocolo de Calor e Saúde (1 Monitoramento … 5 Resposta ampliada, UTCI,
+  vale para o município todo; Alerta → amarelo, Emergência/Resposta ampliada → vermelho, 1–2 informativo) substitui a regra
+  genérica de calor (o frio genérico continua) e as recomendações citam o texto do protocolo; **Tempo** `/api/municipal` =
+  estação municipal ativa mais próxima a ≤ `OBS_ESTACAO_KM` (10 km), leitura do holograma ≤ 3 h, posição casada pelo id do
+  painel de calor; **Riscos** `chuva_municipal` (mesmos limiares 60/100 mm do Cemaden, estações ≤ 10 km), `ocorrencias` da
+  Defesa Civil (sazonalidade por mês e totais, base com atraso explícito) e `recursos` (limpeza de canais e lagoas) como
+  contexto. Os quatro blocos são `opcionais` no `consultar` e só contam em "saúde das fontes" onde cobrem. Nos testes, o
+  `conftest` corta a rede de `observatorio.http_get`.
 - Gráficos de tempo usam `frontend/src/componentes/SerieTempo.tsx`: passado apagado, linha "agora", previsão
   viva, fuso do navegador. Janelas por tipo de dado: previsão = "agora + o que vem" (com contexto do passado);
   eventos = "o que aconteceu" (recente em destaque). Cards novos seguem o mesmo componente.
@@ -101,7 +114,7 @@ Regras:
   (`obter_meta`). `ttl_falha`: falha guardada, sem martelar a fonte. Uma busca por vez por chave. `agendar`: busca em
   segundo plano para fonte lenta (Overpass), a rota responde `pendente`.
 - Em disco hoje: cards de `ambiente.consultar` — saúde, riscos, infraestrutura, notícias —, ANA (sem prazo,
-  substituiu `ana_sar.json`), ANP, IPCA, nomes do IBGE, energia armazenada do ONS, regiões da IODA, nomes de AS e OSM.
+  substituiu `ana_sar.json`), ANP, IPCA, nomes do IBGE, energia armazenada do ONS, regiões da IODA, nomes de AS e OSM, páginas do Observatório municipal (painel de calor, estações, holograma, ocorrências, recursos hídricos; `velho_max` de 12 h).
   Só memória: avisos (aviso velho engana), carga do ONS, TomTom, Cemaden, notícias por feed (o card inteiro
   vai ao disco).
 - Memória de crise: se todas as fontes de um card caem, `consultar` devolve o último card bom com `velho_de`, e o
@@ -113,6 +126,20 @@ Regras:
   Drive — e com `--max-delete`. O estado aparece em `/api/backup` e no rodapé da Visão geral. Credenciais em
   `backup/rclone/`, fora do git.
 - Página de crise (F1, grátis e sem cartão): `/api/relatorio-crise` monta o retrato da casa (`app/crise.py`, o ponto do `.env`: avisos, motivos, saúde, serviços essenciais, onde se abastecer, tempo, marés, notícias de crise e telefones de emergência) e cifra com `CRISE_SENHA` (AES-256-GCM, PBKDF2-SHA256 com 600 mil iterações); o container `publicador` (`crise/`) publica a página estática `crise/public` (decifra no navegador com WebCrypto e funciona offline via service worker) no Firebase Hosting a cada `CRISE_INTERVALO_S`; o estado aparece em `/api/backup` (`pagina`). Nada vindo dos dados vira HTML na página. - Offline no aparelho (M4): o painel é PWA (`frontend/public/sw.js`, `manifest.webmanifest`); o service worker guarda o app e as últimas respostas de `GET /api/*` e, sem servidor, devolve a cópia com `X-Sentinela-Offline` — o painel mostra "Sem conexão… dados guardados neste aparelho (de HH:MM)" (`useOffline` em `api.ts`). Peças do mapa Esri não são guardadas (termos de uso). Service worker só funciona em https ou localhost: celular pela rede local em http não fica offline (use a página de crise do Firebase, que é https).
+- Modo Rua (R1, fora de casa: blecaute, greve de transporte, anoitecer longe de casa): página estática em JS puro
+  `crise/public/rua/` (Firebase `https://<projeto>.web.app/rua/`, com GPS e offline; local em `/crise/rua/`, nginx com
+  `crise/public` montado e `/crise/retrato.json` → `/api/relatorio-crise`). Lê a parte `rua` do retrato cifrado
+  (`app/rua.py`: `casa` exata só dentro do pacote, `diagnostico` por regra fixa — energia ONS + internet IODA = "provável
+  apagão regional", avisos que atingem a casa, notícias de crise da cidade em 12 h, nova categoria `transporte` que só
+  vale para a cidade (`SO_LOCAL`), chuva ≥ 10 mm/h em 3 h — e `pontos` seguros do OSM a 15 km da casa: polícia, bombeiros,
+  hospital, clínica, farmácia, posto, estação, terminal; Overpass por caixa + regex, ~50 s, em segundo plano, disco sem
+  prazo). No aparelho (`rua/logica.js`, testado em `frontend/src/rua.test.js`): distância e seta até a casa (bússola
+  opcional), pôr do sol por fórmula (±3 min do Open-Meteo, sem rede), tempo a pé × escurecer, pontos mais perto (um de
+  cada tipo a ≤ 5 km, duplicados ponto/área removidos), SMS "estou bem / preciso de ajuda" com a posição (4 casas, para a
+  família), telefones de emergência, guias offline (`rua/guias.js`). Longe da casa (> 13 km) e com rede, busca pontos no
+  Overpass com a área arredondada. A posição atual não vai ao servidor. Sal da criptografia fixo por instalação
+  (`crise_sal` ao lado do banco): o celular pode "lembrar" a chave derivada (CryptoKey não exportável em IndexedDB), não a
+  senha. Próximo (R2, a aprovar): vigia no GitHub Actions publicando o diagnóstico com a casa sem luz.
 - Kit do pendrive: `./kit-crise.sh <pasta>` grava cópias consistentes dos dois bancos (backup do SQLite + integrity_check), a página de crise com o retrato embutido em `retrato.js` (abre por `file://`, sem internet), RESTAURAR.md, LEIA-ME.txt e SHA256SUMS.
 - Tempo e mar também vão ao disco (memória de crise com `velho_de`); as datas voltam a ser `datetime` na leitura (`util.reidratar_datas`), porque outros módulos fazem conta com elas.
 - Nos testes, `conftest` limpa a memória a cada teste e o disco já é um arquivo novo (`DB_PATH` temporário); para

@@ -380,7 +380,7 @@ background:var(--c);border:0}
 @media (max-width:620px){.tab-emb{grid-template-columns:1fr auto}}
 /* Noticias: chips de categoria (texto + cor), filtros, lista */
 .cat-n-conflito{--c:#ff8a3d}.cat-n-saude{--c:#b48cff}.cat-n-clima{--c:#3ee6ff}.cat-n-infraestrutura{--c:#e6d36a}
-.cat-n-abastecimento{--c:#7bd88f}.cat-n-ciber{--c:#ff7ab6}.cat-n-social{--c:#8aa0ab}
+.cat-n-abastecimento{--c:#7bd88f}.cat-n-ciber{--c:#ff7ab6}.cat-n-social{--c:#8aa0ab}.cat-n-transporte{--c:#f0a35e}
 .not-chip{display:inline-block;font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:1px 6px;margin-right:6px;
 border:1px solid var(--c);color:var(--c);vertical-align:1px;white-space:nowrap}
 .not-filtros{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
@@ -503,3 +503,5 @@ display:grid;grid-template-columns:repeat(5,1fr);gap:3px;list-style:none;margin:
 .obs-barra i{display:block;width:100%;max-width:22px;background:var(--mu);opacity:.55;border-radius:3px 3px 0 0;min-height:2px}
 .obs-barra span{font:10px var(--mono);color:var(--mu)}
 .obs-barra.atual i{background:var(--cy);opacity:1}.obs-barra.atual span{color:var(--cy)}
+.modo-rua{display:block;padding:10px;border:1px solid var(--v1);color:var(--v1);font:700 11.5px var(--mono);letter-spacing:.08em;text-align:center;text-transform:uppercase}
+.modo-rua:hover{background:rgba(255,194,61,.08);text-decoration:none}

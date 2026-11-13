@@ -7,6 +7,12 @@ from app.api import Monitor, create_app
 FORTALEZA = (-3.72, -38.54)
 
 
+@pytest.fixture(autouse=True)
+def rua_sem_rede(monkeypatch):
+    """A parte do Modo Rua tem testes proprios (test_rua.py); aqui ela nao consulta IODA nem Overpass."""
+    monkeypatch.setattr(crise.rua, "montar", lambda la, lo: {"casa": {"lat": la, "lon": lo}, "diagnostico": None, "pontos": None})
+
+
 def test_cifrar_e_decifrar_ida_e_volta():
     dados = {"lugar": "Fortaleza (CE)", "acentos": "ção ñ €", "n": [1, 2]}
     p = crise.cifrar(dados, "senha-forte-123", iteracoes=1000)
@@ -18,6 +24,14 @@ def test_cifrar_e_decifrar_ida_e_volta():
     assert crise.cifrar(dados, "senha-forte-123", iteracoes=1000)["sal"] != p["sal"]   # sal e iv novos a cada vez
     with pytest.raises(ValueError, match="12 caracteres"):
         crise.cifrar(dados, "curta")
+
+
+def test_sal_da_instalacao_e_estavel_e_o_iv_muda():
+    s1 = crise.sal_da_instalacao()
+    assert len(s1) == 16 and crise.sal_da_instalacao() == s1                    # guardado ao lado do banco (temporario)
+    a = crise.cifrar({"x": 1}, "senha-forte-123", iteracoes=1000, sal=s1)
+    b = crise.cifrar({"x": 1}, "senha-forte-123", iteracoes=1000, sal=s1)
+    assert a["sal"] == b["sal"] and a["iv"] != b["iv"] and a["dados"] != b["dados"]
 
 
 def test_montar_isola_falhas_e_traz_emergencia(monkeypatch):

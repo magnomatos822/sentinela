@@ -69,6 +69,20 @@ Para configurar, uma vez:
 
 Para trocar a senha, mude `CRISE_SENHA` e rode `docker compose up -d`. A próxima publicação já usa a senha nova.
 
+## Modo Rua (no celular, fora de casa)
+
+Abra `https://<projeto>.web.app/rua/` no celular e adicione à tela inicial. Use a mesma `CRISE_SENHA` e marque "lembrar
+neste aparelho" se quiser abrir sem digitar numa emergência. A página mostra:
+
+- o que está acontecendo (apagão regional, greve de transporte, avisos, chuva forte);
+- quanto falta para escurecer;
+- a distância e a direção até em casa;
+- os pontos seguros mais perto;
+- os botões de SMS para a família e os guias do que fazer.
+
+Abra a página uma vez com internet: depois disso ela funciona sem rede. Salve os contatos da família na própria página
+(eles ficam só no aparelho).
+
 ## Kit do pendrive (quando você quiser)
 
 ```sh

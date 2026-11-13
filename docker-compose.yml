@@ -21,6 +21,8 @@ services:
     build: ./frontend
     ports:
       - "${PORTA:-8080}:80"
+    volumes:
+      - ./crise/public:/usr/share/nginx/crise:ro   # pagina de crise e Modo Rua em /crise/ (o Firebase serve a mesma)
     depends_on:
       backend:
         condition: service_healthy

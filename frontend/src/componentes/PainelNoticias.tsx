@@ -6,7 +6,7 @@ import { Bloco, Reserva } from "./blocosAmbiente";
 
 export const CATEGORIAS: Record<string, string> = {
   conflito: "conflito/segurança", saude: "saúde/epidemia", clima: "clima/desastre", infraestrutura: "infraestrutura",
-  abastecimento: "abastecimento", ciber: "ciber", social: "agitação social",
+  abastecimento: "abastecimento", ciber: "ciber", social: "agitação social", transporte: "transporte parado",
 };
 const ORDEM = Object.keys(CATEGORIAS);
 

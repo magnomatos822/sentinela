@@ -71,6 +71,8 @@ export function Lateral({ estado, aba }: { estado: Estado; aba: string }) {
             ativo={aba === idAba(s.codigo)} />
         ))}
       </div>
+      {/* Modo Rua: pagina leve para o celular fora de casa (crise/public/rua/); no Firebase (https) tem GPS e offline */}
+      <a className="modo-rua" href="/crise/rua/">Estou fora de casa · Modo Rua</a>
       <div className={`status ${cls(estado.rede)}`}>
         <span className="dot" />
         {REDE[String(estado.rede)]}

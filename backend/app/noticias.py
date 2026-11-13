@@ -51,10 +51,16 @@ CATEGORIAS = {
     "ciber": ["ciberataque", "ciberataques", "cyberattack", "cyber attack", "ataque hacker", "ransomware",
               "vazamento de dados", "data breach", "hackers", "malware", "spyware",
               "programa espiao"],
+    # transporte publico parado: so a cidade importa (o Modo Rua usa); no mundo nao vira "sinal de crise"
+    "transporte": ["greve de onibus", "greve dos onibus", "greve dos rodoviarios", "greve de rodoviarios",
+                   "paralisacao dos rodoviarios", "paralisacao de onibus", "paralisacao dos onibus", "greve do metro",
+                   "greve no metro", "paralisacao do metro", "greve dos metroviarios", "sem onibus", "frota reduzida",
+                   "onibus parados", "greve do transporte", "greve no transporte", "paralisacao do transporte"],
     "social": ["greve geral", "general strike", "toque de recolher", "curfew", "protesto", "protestos", "protest",
                "protests", "manifestacao", "manifestacoes", "estado de emergencia", "state of emergency",
                "calamidade", "calamidade publica", "evacuacao", "evacuation", "lei marcial", "martial law"],
 }
+SO_LOCAL = {"transporte"}  # categorias que nao fazem uma manchete internacional entrar na lista do mundo
 EXCLUSOES = ["fim do surto", "fim da epidemia", "ends outbreak", "end of outbreak", "end to ebola", "outbreak over",
              "last patient", "ultimo paciente", "countdown to end", "simulado", "drill", "filme", "serie de tv",
              "jogo", "game review"]
@@ -180,7 +186,7 @@ def mundo(lat, lon, janela="24h"):
     falhas = [f for _, f in res if f]
     if len(falhas) == len(FEEDS):
         raise RuntimeError("nenhum feed internacional respondeu")
-    crise = agrupar([it for itens, _ in res for it in itens if it["categorias"]])
+    crise = agrupar([it for itens, _ in res for it in itens if set(it["categorias"]) - SO_LOCAL])
     crise.sort(key=lambda x: x["data"] or "", reverse=True)
     crise.sort(key=lambda x: -len(x["fontes"]))             # mais fontes primeiro
     return {"itens": crise[:25], "falhas": falhas}

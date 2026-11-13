@@ -207,6 +207,12 @@ ANP_ALTA_PCT = 10                     # gasolina, diesel ou GLP subindo isso em 
 IPCA_MESES = 6                        # meses de variacao do IPCA de alimentos mostrados
 OSM_RAIO_M = 3000                     # estabelecimentos essenciais (OpenStreetMap) a ate isso do usuario
 OSM_CACHE_S = 86400
+
+# Modo Rua (app/rua.py): o essencial para quem esta fora de casa, publicado cifrado junto do retrato de crise.
+RUA_PONTOS_RAIO_M = 15000             # pontos seguros (OSM) em volta da casa guardados no celular para uso offline
+RUA_PONTOS_CACHE_S = 7 * 86400        # mudam devagar; o Overpass e lento (consulta em segundo plano)
+RUA_CHUVA_FORTE_MMH = 10              # chuva prevista >= isso por hora nas proximas 3 h entra no diagnostico
+RUA_NOTICIAS_H = 12                   # noticias de crise da cidade mais novas que isso entram no diagnostico
 TOMTOM_KEY = os.environ.get("TOMTOM_KEY") or ""   # vias (TomTom Traffic Incidents, chave gratuita); vazio = bloco inativo
 VIAS_RAIO_KM = 10                     # ocorrencias de transito a ate isso do usuario
 VIAS_NOVAS_H = 6                      # interdicao que comecou ha ate isso conta como nova...

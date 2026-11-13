@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<title>Sentinela · Modo Rua</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="rua.css">
+</head>
+<body>
+<main>
+  <header class="topo"><b>SENTINELA</b> · modo rua</header>
+  <form id="entrar" class="entrar" autocomplete="off">
+    <p>Os dados da casa estão criptografados. Digite a senha do retrato de crise.</p>
+    <input id="senha" type="password" placeholder="senha" minlength="12" required autocomplete="current-password">
+    <label class="lembrar"><input id="lembrar" type="checkbox"> lembrar neste aparelho</label>
+    <p class="fraco">Guarda só a chave já derivada, que não pode ser lida nem copiada por esta página. Quem pegar este celular desbloqueado verá os dados da casa.</p>
+    <button type="submit">abrir</button>
+    <p id="msg" class="msg" role="status"></p>
+  </form>
+  <div id="rua" hidden></div>
+</main>
+<script type="module" src="inicio.js"></script>
+</body>
+</html>

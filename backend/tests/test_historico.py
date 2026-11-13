@@ -36,5 +36,6 @@ def test_rota():
     con.close()
     c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
     j = c.get("/api/historico").json()
-    assert j["bloco_h"] == 3 and j["niveis"]["saude"][-1] == 1 and "noticias" in j["niveis"] and "lat" in j["ponto"]
+    # 5 min atras cai no bloco anterior logo depois da virada (09:00, 12:00...): olha os dois ultimos
+    assert j["bloco_h"] == 3 and 1 in j["niveis"]["saude"][-2:] and "noticias" in j["niveis"] and "lat" in j["ponto"]
     assert c.get("/api/historico?dias=99").status_code == 422

@@ -1,0 +1,120 @@
+// Modo Rua: contas feitas no aparelho, sem internet e sem mandar a posicao para ninguem. Funcoes puras (testadas em
+// frontend/src/rua.test.js): distancia, rumo, por do sol, tempo a pe, pontos mais perto, guias e texto do SMS.
+
+const RAD = Math.PI / 180;
+export const PASSO_KMH = 4.5;
+
+/** Distancia em km (haversine). */
+export function distanciaKm(a, b) {
+  const dLat = (b.lat - a.lat) * RAD, dLon = (b.lon - a.lon) * RAD;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Rumo inicial de a para b, em graus a partir do norte (0..360). */
+export function rumo(a, b) {
+  const y = Math.sin((b.lon - a.lon) * RAD) * Math.cos(b.lat * RAD);
+  const x = Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos((b.lon - a.lon) * RAD);
+  return (Math.atan2(y, x) / RAD + 360) % 360;
+}
+
+const PONTOS = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
+/** 0 -> "N", 45 -> "NE", 90 -> "L" (leste), ... */
+export const pontoCardeal = (graus) => PONTOS[Math.round((((graus % 360) + 360) % 360) / 45) % 8];
+
+/** Nascer e por do sol (equacao do nascer do sol, refracao de -0,833 grau) para o dia UTC de `ms`. Polo: null. */
+function solDoDia(lat, lon, ms) {
+  const d = new Date(ms);
+  const jd = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 86400000 + 2440587.5;
+  const n = Math.ceil(jd - 2451545.0 + 0.0008);
+  const j = n - lon / 360;
+  const m = (357.5291 + 0.98560028 * j) % 360;
+  const c = 1.9148 * Math.sin(m * RAD) + 0.02 * Math.sin(2 * m * RAD) + 0.0003 * Math.sin(3 * m * RAD);
+  const l = (m + c + 180 + 102.9372) % 360;
+  const transito = 2451545.0 + j + 0.0053 * Math.sin(m * RAD) - 0.0069 * Math.sin(2 * l * RAD);
+  const dec = Math.asin(Math.sin(l * RAD) * Math.sin(23.4397 * RAD));
+  const cosw = (Math.sin(-0.833 * RAD) - Math.sin(lat * RAD) * Math.sin(dec)) / (Math.cos(lat * RAD) * Math.cos(dec));
+  if (cosw < -1 || cosw > 1) return null;
+  const w = Math.acos(cosw) / RAD;
+  const ms_ = (jj) => (jj - 2440587.5) * 86400000;
+  return { nascer: ms_(transito - w / 360), por: ms_(transito + w / 360) };
+}
+
+/** Situacao da luz agora: {dia, porMs (proximo por do sol de dia, ultimo de noite), nascerMs (proximo nascer)}. */
+export function luz(lat, lon, agora = Date.now()) {
+  const dias = [-1, 0, 1].map((k) => solDoDia(lat, lon, agora + k * 86400000)).filter(Boolean);
+  if (!dias.length) return null;
+  const nasceres = dias.map((d) => d.nascer), pores = dias.map((d) => d.por);
+  const ultimoNascer = Math.max(...nasceres.filter((t) => t <= agora), -Infinity);
+  const ultimoPor = Math.max(...pores.filter((t) => t <= agora), -Infinity);
+  const proximoPor = Math.min(...pores.filter((t) => t > agora), Infinity);
+  const proximoNascer = Math.min(...nasceres.filter((t) => t > agora), Infinity);
+  const dia = ultimoNascer > ultimoPor;
+  return { dia, porMs: dia ? proximoPor : ultimoPor, nascerMs: proximoNascer };
+}
+
+/** Minutos a pe ate a distancia (linha reta x 1,3: ruas nao sao retas). */
+export const minutosAPe = (km) => Math.round(((km * 1.3) / PASSO_KMH) * 60);
+
+export function duracao(min) {
+  const m = Math.max(0, Math.round(min));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Frase da casa: chegada a pe comparada com o por do sol. */
+export function chegada(km, l, agora = Date.now()) {
+  const min = minutosAPe(km);
+  if (!l) return `a pé: cerca de ${duracao(min)}`;
+  if (!l.dia) return `a pé: cerca de ${duracao(min)}, já está escuro`;
+  const folga = (l.porMs - agora) / 60000 - min;
+  return folga >= 0 ? `a pé: cerca de ${duracao(min)}, chega ${duracao(folga)} antes de escurecer`
+    : `a pé: cerca de ${duracao(min)}, chega ${duracao(-folga)} depois de escurecer`;
+}
+
+/** Os `n` pontos mais perto da posicao, com distancia e rumo (tipos opcionais). */
+export function maisPerto(pontos, pos, n = 8, tipos = null) {
+  return (pontos || [])
+    .filter((p) => !tipos || tipos.includes(p.tipo))
+    .map((p) => ({ ...p, km: distanciaKm(pos, p), graus: rumo(pos, p) }))
+    .sort((a, b) => a.km - b.km)
+    .slice(0, n);
+}
+
+/** Um de cada tipo primeiro (o mais perto de cada, se a ate `raioTipoKm`), depois o resto por distancia. */
+export function pontosEssenciais(pontos, pos, n = 8, raioTipoKm = 5) {
+  const todos = [];
+  for (const p of maisPerto(pontos, pos, Infinity)) {   // o OSM cadastra o mesmo lugar como ponto e como area
+    if (!p.nome || !todos.some((q) => q.tipo === p.tipo && q.nome === p.nome && distanciaKm(p, q) < 0.15)) todos.push(p);
+  }
+  const vistos = new Set(), primeiro = [];
+  for (const p of todos) if (p.km <= raioTipoKm && !vistos.has(p.tipo)) { vistos.add(p.tipo); primeiro.push(p); }
+  const resto = todos.filter((p) => !primeiro.includes(p));
+  return [...primeiro, ...resto].slice(0, n).sort((a, b) => a.km - b.km);
+}
+
+/** Guias a mostrar primeiro: os do diagnostico, depois anoitecer (se escuro ou escurecendo em 1 h), sem duplicar. */
+export function guiasPara(diag, l, agora = Date.now(), semRede = false) {
+  const g = [...((diag && diag.guias) || [])];
+  if (l && (!l.dia || l.porMs - agora < 3600_000)) g.push("anoitecer");
+  if (semRede) g.push("sem_sinal");
+  return [...new Set(g)];
+}
+
+/** Texto do SMS (posicao com 4 casas, ~10 m: e para a familia, nao para um servico de terceiros). */
+export function textoSms(tipo, pos, agora = Date.now()) {
+  const h = new Date(agora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const inicio = tipo === "ajuda" ? "PRECISO DE AJUDA." : "Estou bem.";
+  if (!pos) return `${inicio} (${h}, sem localização no momento)`;
+  const ll = `${pos.lat.toFixed(4)},${pos.lon.toFixed(4)}`;
+  return `${inicio} Minha posição às ${h}: ${ll} https://maps.google.com/?q=${ll}`;
+}
+
+/** Link sms: para varios numeros ("?&body=" funciona no Android e no iPhone). */
+export function linkSms(numeros, texto) {
+  const lista = (numeros || []).map((n) => String(n).replace(/[^0-9+]/g, "")).filter(Boolean).join(",");
+  return `sms:${lista}?&body=${encodeURIComponent(texto)}`;
+}
+
+export function idadeMin(iso, agora = Date.now()) {
+  return Math.max(0, Math.round((agora - Date.parse(iso)) / 60000));
+}

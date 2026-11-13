@@ -4,7 +4,7 @@
     "ignore": ["firebase.json", "**/.*"],
     "headers": [
       {"source": "**", "headers": [{"key": "X-Robots-Tag", "value": "noindex, nofollow"},
-        {"key": "Content-Security-Policy", "value": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'"},
+        {"key": "Content-Security-Policy", "value": "default-src 'self'; connect-src 'self' https://overpass-api.de; img-src 'self' data:; style-src 'self'; script-src 'self'"},
         {"key": "Referrer-Policy", "value": "no-referrer"}]},
       {"source": "/retrato.json", "headers": [{"key": "Cache-Control", "value": "no-cache"}]},
       {"source": "/sw.js", "headers": [{"key": "Cache-Control", "value": "no-cache"}]}

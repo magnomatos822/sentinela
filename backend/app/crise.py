@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
-from . import avisos, cache, config, infraestrutura, local, mar, noticias, riscos, saude, tempo
+from . import avisos, cache, config, infraestrutura, local, mar, noticias, riscos, rua, saude, tempo
 from .config import CASA_LAT, CASA_LON
 
 SENHA_MIN = 12
@@ -127,6 +127,7 @@ def montar(estado=None, lat=None, lon=None):
         "lugar": f"{lugar['nome']} ({lugar['uf']})" if lugar.get("nome") else pais.get("nome"),
         "geral": geral, "setores": setores, **cards, "noticias": _seguro(lambda: _noticias(la, lo)),
         "servicos": _seguro(lambda: _servicos(la, lo)),
+        "rua": _seguro(lambda: rua.montar(la, lo)),   # Modo Rua (crise/public/rua/): casa, diagnostico, pontos seguros
         "emergencia": [{"nome": n, "numero": t} for n, t in EMERGENCIA.get(pais.get("codigo"), [("Emergência", "112")])],
     }
 
@@ -135,12 +136,34 @@ def _b64(b):
     return base64.b64encode(b).decode()
 
 
-def cifrar(dados, senha, iteracoes=None):
-    """{"v", "kdf", "iter", "sal", "iv", "dados"} com AES-256-GCM (texto cifrado + etiqueta, como o WebCrypto espera)."""
+def sal_da_instalacao():
+    """Sal aleatorio criado uma vez e guardado ao lado do banco: com o mesmo sal, o celular pode lembrar a chave ja
+    derivada (CryptoKey nao exportavel) em vez da senha. O IV continua novo a cada pacote."""
+    caminho = os.path.join(os.path.dirname(config.DB_PATH) or ".", "crise_sal")
+    try:
+        with open(caminho, "rb") as f:
+            sal = f.read()
+        if len(sal) == 16:
+            return sal
+    except OSError:
+        pass
+    sal = os.urandom(16)
+    try:
+        with open(caminho + ".tmp", "wb") as f:
+            f.write(sal)
+        os.replace(caminho + ".tmp", caminho)
+    except OSError:
+        pass  # sem disco gravavel: sal novo a cada vez (o celular so nao consegue lembrar a chave)
+    return sal
+
+
+def cifrar(dados, senha, iteracoes=None, sal=None):
+    """{"v", "kdf", "iter", "sal", "iv", "dados"} com AES-256-GCM (texto cifrado + etiqueta, como o WebCrypto espera).
+    Sem `sal`, um aleatorio (testes); a publicacao usa o sal da instalacao."""
     if not senha or len(senha) < SENHA_MIN:
         raise ValueError(f"CRISE_SENHA precisa de pelo menos {SENHA_MIN} caracteres")
     iteracoes = iteracoes or config.CRISE_ITERACOES
-    sal, iv = os.urandom(16), os.urandom(12)
+    sal, iv = sal or os.urandom(16), os.urandom(12)
     chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sal, iterations=iteracoes).derive(senha.encode("utf-8"))
     claro = json.dumps(dados, ensure_ascii=False, default=str).encode("utf-8")
     return {"v": 1, "kdf": "PBKDF2-SHA256", "iter": iteracoes, "sal": _b64(sal), "iv": _b64(iv),
@@ -156,4 +179,4 @@ def decifrar(pacote, senha):
 
 def pacote(estado=None):
     """Retrato cifrado, guardado 5 min (a derivacao da chave custa ~0,5 s de CPU de proposito)."""
-    return cache.obter(("crise",), 300, lambda: cifrar(montar(estado), config.CRISE_SENHA))
+    return cache.obter(("crise",), 300, lambda: cifrar(montar(estado), config.CRISE_SENHA, sal=sal_da_instalacao()))
