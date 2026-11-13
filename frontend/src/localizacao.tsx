@@ -6,7 +6,7 @@ import { useLocalizacao, type Localizacao } from "./useLocalizacao";
 export interface LocalUsuario {
   lat: number;
   lon: number;
-  fonte: "usuario" | "padrao"; // padrao = CASA_LAT/LON do .env
+  fonte: "usuario" | "padrao"; // padrao = posicao aproximada do servidor (reserva quando nao ha ponto)
   pais: { codigo: string; nome: string } | null;
 }
 

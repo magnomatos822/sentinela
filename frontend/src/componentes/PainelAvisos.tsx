@@ -110,7 +110,7 @@ export function PainelAvisos({ dados, erro, detalhes }: { dados: Avisos | null; 
     );
   }
   const onde = dados.pais?.nome ?? "local sem país identificado";
-  const origem = loc.fonte === "navegador" ? "sua localização" : "posição padrão do .env";
+  const origem = loc.fonte === "lugar" ? "o lugar escolhido" : loc.fonte === "navegador" ? "sua localização" : "a posição aproximada";
   if (!dados.cobertura) {
     return (
       <div className="av-vazio n-x">

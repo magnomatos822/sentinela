@@ -60,9 +60,37 @@ describe("Painel", () => {
     expect(fetch).toHaveBeenCalledWith("/api/local", expect.anything());
     expect(container.querySelector(".marca")?.textContent).toBe("SENTINELA //BR");
     expect(container.querySelector(".loc-val")?.textContent).toBe("Brasil");
-    expect(screen.getByText("-3.717, -38.536 · posição padrão do .env")).toBeTruthy();
+    expect(screen.getByText("-3.717, -38.536 · posição aproximada (permita a localização)")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/\.env/);                  // detalhe de instalacao nao aparece
     fireEvent.click(screen.getByText("◎ Usar minha localização")); // jsdom nao tem geolocalizacao
     expect(screen.getByText("localização do navegador só funciona em https ou localhost")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+
+  it("ver outro lugar: busca, escolhe, mostra a faixa e volta", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      urls.push(url);
+      if (url.startsWith("/api/buscar-lugar")) return new Response(JSON.stringify({ lugares: [{ nome: "Recife, Pernambuco, Brasil", lat: -8.05849, lon: -34.88482 }] }));
+      if (url.startsWith("/api/local")) return new Response(JSON.stringify({ lat: -8.0585, lon: -34.8848, fonte: "usuario", pais: { codigo: "BR", nome: "Brasil" } }));
+      return new Response("", { status: 404 });
+    }));
+    const { container } = render(<Painel leitura={ok} />);
+    await act(async () => {});
+    expect(container.querySelector(".faixa-lugar")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Ver outro lugar"), { target: { value: "Recife" } });
+    fireEvent.submit(container.querySelector(".loc-busca")!);
+    await act(async () => {});
+    expect(urls).toContain("/api/buscar-lugar?q=Recife");
+    fireEvent.click(screen.getByText("Recife, Pernambuco, Brasil"));
+    await act(async () => {});
+    expect(container.querySelector(".faixa-lugar")?.textContent).toMatch(/^Vendo Recife, Pernambuco: não é a sua localização/);
+    expect(container.querySelector(".loc-val")?.textContent).toBe("Recife, Pernambuco");
+    expect(urls.some((u) => u.startsWith("/api/tempo?lat=-8.0585&lon=-34.8848"))).toBe(true);   // os cards seguem o lugar
+    fireEvent.click(screen.getByText("Voltar para a minha"));
+    await act(async () => {});
+    expect(container.querySelector(".faixa-lugar")).toBeNull();
+    expect(container.querySelector(".loc-recentes button")?.textContent).toBe("Recife");
     vi.unstubAllGlobals();
   });
 

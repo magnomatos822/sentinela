@@ -50,7 +50,7 @@ describe("PainelAvisos", () => {
     await act(async () => {});
     expect(screen.getByText("Nenhum aviso ativo na sua localização nem nos arredores.")).toBeTruthy();
     expect(screen.getByText("Nenhum aviso do seu país no agregador da WMO agora.")).toBeTruthy();
-    expect(screen.getByText(/Fonte WMO · Japão · para posição padrão do \.env · baixando mais 12 aviso\(s\) da WMO/)).toBeTruthy();
+    expect(screen.getByText(/Fonte WMO · Japão · para a posição aproximada · baixando mais 12 aviso\(s\) da WMO/)).toBeTruthy();
     cleanup();
     montar(avisos({ cobertura: false, fonte: null, pais: null }));
     expect(screen.getByText("Nenhuma fonte de avisos meteorológicos cobre local sem país identificado.")).toBeTruthy();

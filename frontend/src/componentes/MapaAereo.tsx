@@ -86,8 +86,8 @@ function Controle({ navegador }: { navegador: boolean }) {
     <div className="mapa-ctl">
       <span className="sub">
         {navegador
-          ? "Centro: sua localização (navegador)"
-          : "Centro: posição padrão do .env · ative sua localização na barra lateral"}
+          ? "Centro: o ponto escolhido na barra lateral"
+          : "Centro: posição aproximada · ative sua localização ou escolha um lugar na barra lateral"}
       </span>
     </div>
   );
@@ -144,7 +144,7 @@ export function MapaAereo({ foto }: { foto: Radar }) {
 
   return (
     <div className="mapa-bloco">
-      <Controle navegador={loc.fonte === "navegador"} />
+      <Controle navegador={loc.fonte !== "servidor"} />
       <div className="mapa" ref={div} role="region" aria-label={`Mapa: ${dados.ac.length} aeronave(s) a até ${dados.raio_km} km`} />
       <div className="legenda sub">
         <span><i className="l-vetor" /> direção nos próximos {MINUTOS_A_FRENTE} min</span>

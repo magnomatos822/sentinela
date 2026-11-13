@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { Lugar } from "./useLocalizacao";
 import type { Aeronaves, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
@@ -243,6 +244,13 @@ export function useTendencias(p: Ponto | null) {
 export function useEconomia(p: Ponto | null) {
   const url = urlPorPonto("/api/economia", p);
   return usePeriodico(url, (s) => getJson<EconomiaCard>(url, s), INTERVALO_AMBIENTE_MS);
+}
+
+/** "Ver outro lugar": busca por texto no backend (Nominatim/OSM, global, com cache). */
+export async function buscarLugares(texto: string, f: typeof fetch = fetch): Promise<Lugar[]> {
+  const r = await f(`/api/buscar-lugar?q=${encodeURIComponent(texto.trim())}`, { headers: { Accept: "application/json" } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return ((await r.json()).lugares ?? []).map((l: Lugar) => ({ nome: l.nome, lat: l.lat, lon: l.lon }));
 }
 
 /** Estacao meteorologica municipal mais proxima (fonte da prefeitura, so na cobertura), a cada 10 min. */

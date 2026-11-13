@@ -171,16 +171,18 @@ export function Copias({ b }: { b: Backup }) {
   );
 }
 
-export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora }: {
+export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora, lugar = "minha" }: {
   estado: Estado; cards?: Cards; ponto?: Ponto | null; ancora?: (chave: string) => string | null;
+  lugar?: string; // "minha" ou o nome do lugar escolhido: "desde sua ultima visita" e guardado por lugar
 }) {
   const link = ancora ?? ((k: string) => {
     const s = estado.setores.find((x) => x.chave === k);
     return s ? `#${idAba(s.codigo)}` : null;
   });
   const cards = validos(brutos);
-  const anterior = useRef<Vistos | null>(lerVistos());
-  useEffect(() => gravarVistos(estado), [estado]);
+  const anterior = useRef<{ lugar: string; v: Vistos | null }>({ lugar, v: lerVistos(lugar) });
+  if (anterior.current.lugar !== lugar) anterior.current = { lugar, v: lerVistos(lugar) };
+  useEffect(() => gravarVistos(estado, Date.now(), lugar), [estado, lugar]);
   const { dados: brutoHist } = useHistorico();
   const { dados: copias } = useBackup();
   const hist = brutoHist?.niveis && brutoHist.ponto ? brutoHist : null;
@@ -190,7 +192,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora }:
   return (
     <section className="visao" aria-labelledby="tit-visao">
       <h2 id="tit-visao"><span className="sec">SEC-00</span> Visão geral</h2>
-      <Briefing estado={estado} cards={cards} ancora={link} anterior={anterior.current} />
+      <Briefing estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} />
       <Proximas48 cards={cards} agora={agora} ancora={link} />
       {cards.tendencias?.dados && <TendenciasVisao t={cards.tendencias.dados} ancora={link} />}
       <Matriz lista={dominios(estado, cards)} agora={agora} ancora={link} hist={perto} />

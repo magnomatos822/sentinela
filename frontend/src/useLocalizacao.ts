@@ -1,35 +1,52 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Ponto } from "./tipos";
 
-const CHAVE = "sentinela.localizacao"; // "navegador" quando o usuario escolheu usar a posicao do navegador
+// Ponto efetivo do painel, nesta ordem:
+//   1. lugar escolhido pelo usuario ("ver outro lugar", lembrado neste navegador);
+//   2. a posicao do navegador (pedida ao abrir: e o padrao);
+//   3. nada (null): o backend usa a posicao aproximada configurada no servidor, so como reserva.
+const CHAVE_LUGAR = "sentinela.lugar";
+const CHAVE_RECENTES = "sentinela.lugares";
+const MAX_RECENTES = 5;
+
+export interface Lugar extends Ponto {
+  nome: string;
+}
 
 export interface Localizacao {
-  ponto: Ponto | null; // null = usar CASA_LAT/LON do backend
+  ponto: Ponto | null; // null = reserva do servidor
+  gps: Ponto | null; // a posicao do navegador, mesmo quando outro lugar esta escolhido
   precisaoM: number | null;
-  fonte: "casa" | "navegador";
+  fonte: "lugar" | "navegador" | "servidor";
+  lugar: Lugar | null;
+  recentes: Lugar[];
   disponivel: boolean; // geolocalizacao so existe em contexto seguro (https ou localhost)
   buscando: boolean;
   erro: string | null;
   usarNavegador: () => void;
-  usarCasa: () => void;
+  escolherLugar: (l: Lugar) => void;
+  voltarParaMinha: () => void;
 }
 
-function ler(): string | null {
+function ler<T>(chave: string): T | null {
   try {
-    return localStorage.getItem(CHAVE);
+    return JSON.parse(localStorage.getItem(chave) ?? "null") as T | null;
   } catch {
     return null;
   }
 }
 
-function gravar(v: string | null) {
+function gravar(chave: string, v: unknown) {
   try {
-    if (v) localStorage.setItem(CHAVE, v);
-    else localStorage.removeItem(CHAVE);
+    if (v == null) localStorage.removeItem(chave);
+    else localStorage.setItem(chave, JSON.stringify(v));
   } catch {
     /* modo privado: so nao lembra a escolha */
   }
 }
+
+const valido = (l: unknown): l is Lugar =>
+  !!l && typeof (l as Lugar).nome === "string" && Number.isFinite((l as Lugar).lat) && Number.isFinite((l as Lugar).lon);
 
 const MENSAGEM: Record<number, string> = {
   1: "permissão de localização negada",
@@ -39,10 +56,12 @@ const MENSAGEM: Record<number, string> = {
 
 export function useLocalizacao(geo: Geolocation | undefined = globalThis.navigator?.geolocation): Localizacao {
   const disponivel = Boolean(geo) && globalThis.isSecureContext !== false;
-  const [ponto, setPonto] = useState<Ponto | null>(null);
+  const [gps, setGps] = useState<Ponto | null>(null);
   const [precisaoM, setPrecisao] = useState<number | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [lugar, setLugar] = useState<Lugar | null>(() => { const l = ler<Lugar>(CHAVE_LUGAR); return valido(l) ? l : null; });
+  const [recentes, setRecentes] = useState<Lugar[]>(() => (ler<Lugar[]>(CHAVE_RECENTES) ?? []).filter(valido).slice(0, MAX_RECENTES));
 
   const pedir = useCallback(() => {
     if (!geo || !disponivel) {
@@ -52,11 +71,10 @@ export function useLocalizacao(geo: Geolocation | undefined = globalThis.navigat
     setBuscando(true);
     geo.getCurrentPosition(
       (p) => {
-        setPonto({ lat: p.coords.latitude, lon: p.coords.longitude });
+        setGps({ lat: p.coords.latitude, lon: p.coords.longitude });
         setPrecisao(p.coords.accuracy);
         setErro(null);
         setBuscando(false);
-        gravar("navegador");
       },
       (e) => {
         setErro(MENSAGEM[e.code] ?? e.message);
@@ -66,17 +84,29 @@ export function useLocalizacao(geo: Geolocation | undefined = globalThis.navigat
     );
   }, [geo, disponivel]);
 
-  // a escolha fica lembrada: se o usuario ja usou o navegador, pede de novo ao abrir
+  // por padrao, a posicao do usuario: pede ao abrir (o navegador lembra a permissao)
   useEffect(() => {
-    if (ler() === "navegador" && disponivel) pedir();
+    if (disponivel) pedir();
   }, [pedir, disponivel]);
 
-  const usarCasa = useCallback(() => {
-    gravar(null);
-    setPonto(null);
-    setPrecisao(null);
-    setErro(null);
+  const escolherLugar = useCallback((l: Lugar) => {
+    const novo = { nome: l.nome, lat: l.lat, lon: l.lon };
+    setLugar(novo);
+    gravar(CHAVE_LUGAR, novo);
+    setRecentes((r) => {
+      const lista = [novo, ...r.filter((x) => x.nome !== novo.nome)].slice(0, MAX_RECENTES);
+      gravar(CHAVE_RECENTES, lista);
+      return lista;
+    });
   }, []);
 
-  return { ponto, precisaoM, fonte: ponto ? "navegador" : "casa", disponivel, buscando, erro, usarNavegador: pedir, usarCasa };
+  const voltarParaMinha = useCallback(() => {
+    setLugar(null);
+    gravar(CHAVE_LUGAR, null);
+    if (!gps) pedir();
+  }, [gps, pedir]);
+
+  const ponto = lugar ? { lat: lugar.lat, lon: lugar.lon } : gps;
+  const fonte = lugar ? "lugar" : gps ? "navegador" : "servidor";
+  return { ponto, gps, precisaoM, fonte, lugar, recentes, disponivel, buscando, erro, usarNavegador: pedir, escolherLugar, voltarParaMinha };
 }

@@ -294,21 +294,23 @@ export function fontes(c: Cards): Fontes {
 }
 
 // --- V4: desde sua ultima visita -------------------------------------------------------------
+// por lugar: ver outra cidade nao pode gerar "mudancas" falsas em relacao a sua localizacao
 const CHAVE_VISTOS = "sentinela:vistos";
+const chaveVistos = (lugar: string) => (lugar === "minha" ? CHAVE_VISTOS : `${CHAVE_VISTOS}:${lugar}`);
 export interface Vistos { ts: number; niveis: Record<string, Nivel> }
 
-export function lerVistos(): Vistos | null {
+export function lerVistos(lugar = "minha"): Vistos | null {
   try {
-    const v = JSON.parse(localStorage.getItem(CHAVE_VISTOS) ?? "null");
+    const v = JSON.parse(localStorage.getItem(chaveVistos(lugar)) ?? "null");
     return v && typeof v.ts === "number" && v.niveis ? v : null;
   } catch {
     return null;
   }
 }
 
-export function gravarVistos(estado: Estado, agora = Date.now()) {
+export function gravarVistos(estado: Estado, agora = Date.now(), lugar = "minha") {
   try {
-    localStorage.setItem(CHAVE_VISTOS, JSON.stringify({ ts: agora, niveis: Object.fromEntries(estado.setores.map((s) => [s.chave, s.nivel])) }));
+    localStorage.setItem(chaveVistos(lugar), JSON.stringify({ ts: agora, niveis: Object.fromEntries(estado.setores.map((s) => [s.chave, s.nivel])) }));
   } catch { /* sem armazenamento: so nao lembra */ }
 }
 

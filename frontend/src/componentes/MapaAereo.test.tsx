@@ -78,10 +78,10 @@ describe("MapaAereo", () => {
     expect(container.querySelectorAll(".av-icone")).toHaveLength(4);
   });
 
-  it("sem a posicao do navegador o mapa diz que usa o .env e onde ativar", async () => {
+  it("sem a posicao do navegador o mapa diz que usa a posicao aproximada e onde ativar", async () => {
     montar();
     await act(async () => {});
-    expect(screen.getByText("Centro: posição padrão do .env · ative sua localização na barra lateral")).toBeTruthy();
+    expect(screen.getByText("Centro: posição aproximada · ative sua localização ou escolha um lugar na barra lateral")).toBeTruthy();
   });
 });
 
@@ -96,26 +96,42 @@ describe("localizacao e URL", () => {
     expect(urlAeronaves({ lat: -3.123456, lon: -38.987654 }, 30)).toBe("/api/aeronaves?raio_km=30&lat=-3.1235&lon=-38.9877");
   });
 
-  it("usa a posicao do navegador, lembra a escolha e volta para o .env", () => {
+  it("por padrao pede a posicao do navegador ao abrir", () => {
     const geo = {
       getCurrentPosition: vi.fn((ok: PositionCallback) =>
         ok({ coords: { latitude: -3.75, longitude: -38.5, accuracy: 120 } } as GeolocationPosition)),
     } as unknown as Geolocation;
     vi.stubGlobal("isSecureContext", true);
     const { result } = renderHook(() => useLocalizacao(geo));
-    expect(result.current.fonte).toBe("casa");
-    act(() => result.current.usarNavegador());
+    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);           // sem clique: e o padrao
+    expect(result.current.fonte).toBe("navegador");
     expect(result.current.ponto).toEqual({ lat: -3.75, lon: -38.5 });
     expect(result.current.precisaoM).toBe(120);
-    expect(localStorage.getItem("sentinela.localizacao")).toBe("navegador");
+  });
 
-    const segundo = renderHook(() => useLocalizacao(geo)); // reabrir: pede de novo sozinho
-    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(2);
-    expect(segundo.result.current.fonte).toBe("navegador");
+  it("ver outro lugar: troca o ponto, lembra, guarda recentes e volta para a minha", () => {
+    const geo = { getCurrentPosition: vi.fn((ok: PositionCallback) =>
+      ok({ coords: { latitude: -3.75, longitude: -38.5, accuracy: 50 } } as GeolocationPosition)) } as unknown as Geolocation;
+    vi.stubGlobal("isSecureContext", true);
+    const { result } = renderHook(() => useLocalizacao(geo));
+    act(() => result.current.escolherLugar({ nome: "Recife, Pernambuco, Brasil", lat: -8.05, lon: -34.88 }));
+    expect(result.current.fonte).toBe("lugar");
+    expect(result.current.ponto).toEqual({ lat: -8.05, lon: -34.88 });
+    expect(result.current.gps).toEqual({ lat: -3.75, lon: -38.5 });    // a sua posicao continua conhecida
+    act(() => result.current.escolherLugar({ nome: "Lisboa, Portugal", lat: 38.7, lon: -9.1 }));
+    act(() => result.current.escolherLugar({ nome: "Recife, Pernambuco, Brasil", lat: -8.05, lon: -34.88 }));
+    expect(result.current.recentes.map((l) => l.nome)).toEqual(["Recife, Pernambuco, Brasil", "Lisboa, Portugal"]);   // sem repetir
 
-    act(() => result.current.usarCasa());
-    expect(result.current.ponto).toBeNull();
-    expect(localStorage.getItem("sentinela.localizacao")).toBeNull();
+    const reaberto = renderHook(() => useLocalizacao(geo));            // reabrir: continua no lugar escolhido
+    expect(reaberto.result.current.lugar?.nome).toBe("Recife, Pernambuco, Brasil");
+    expect(reaberto.result.current.recentes).toHaveLength(2);
+
+    act(() => result.current.voltarParaMinha());
+    expect(result.current.fonte).toBe("navegador");
+    expect(result.current.ponto).toEqual({ lat: -3.75, lon: -38.5 });
+    expect(localStorage.getItem("sentinela.lugar")).toBeNull();
+    localStorage.setItem("sentinela.lugar", "{lixo");                  // armazenamento corrompido nao derruba
+    expect(renderHook(() => useLocalizacao(geo)).result.current.lugar).toBeNull();
   });
 
   it("permissao negada vira mensagem", () => {
@@ -123,8 +139,7 @@ describe("localizacao e URL", () => {
       erro({ code: 1, message: "denied" } as GeolocationPositionError)) } as unknown as Geolocation;
     vi.stubGlobal("isSecureContext", true);
     const { result } = renderHook(() => useLocalizacao(geo));
-    act(() => result.current.usarNavegador());
     expect(result.current.erro).toBe("permissão de localização negada");
-    expect(result.current.fonte).toBe("casa");
+    expect(result.current.fonte).toBe("servidor");
   });
 });

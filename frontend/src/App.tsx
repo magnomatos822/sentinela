@@ -70,9 +70,15 @@ function PainelConteudo({ leitura }: { leitura: Leitura }) {
             {`Sem conexão com o servidor do Sentinela: mostrando os dados guardados neste aparelho${offline !== "?" ? ` (de ${new Date(offline).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })})` : ""}.`}
           </div>
         )}
+        {loc.lugar && (
+          <div className="faixa-lugar" role="status">
+            <span>{`Vendo ${loc.lugar.nome.split(",").slice(0, 2).join(",")}: não é a sua localização. Níveis e alertas são de lá.`}</span>
+            <button type="button" onClick={loc.voltarParaMinha}>Voltar para a minha</button>
+          </div>
+        )}
         <SeletorJanela />
         <FaixaAmeaca nivel={estado.geral} />
-        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora}
+        {setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
           cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }} />}
         <footer>
           Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não

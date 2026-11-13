@@ -13,9 +13,13 @@ Regras:
 
 1. **Nunca fixe cidade, estado ou país no código.** Nada de "Fortaleza", "Ceará", coordenadas, fuso ou
    aeroporto embutidos em lógica, filtros ou textos. Valores do `.env` (`CASA_LAT`/`CASA_LON`) são só a
-   reserva quando o navegador não fornece a posição.
-2. **A posição vem do navegador** (Geolocation API, com permissão do usuário) e é enviada ao backend em
-   cada requisição que dela depende (`lat`, `lon`). Rotas do backend que usam localização aceitam esses
+   reserva quando não há posição do navegador nem lugar escolhido; o painel chama isso de "posição aproximada" e nunca
+   mostra ".env" ao usuário (é detalhe de instalação).
+2. **A posição vem do navegador** (Geolocation API, pedida ao abrir: é o padrão) **ou de um lugar escolhido pelo
+   usuário** ("ver outro lugar" na barra lateral: busca por texto em `/api/buscar-lugar`, `app/lugares.py`, Nominatim
+   com cache de 30 dias e no máximo 1 consulta/s; o lugar e até 5 recentes ficam só no navegador). Com outro lugar
+   escolhido, uma faixa no topo diz que não é a localização do usuário, e "desde sua última visita" é guardado por
+   lugar. O ponto efetivo é enviado ao backend em cada requisição que dele depende (`lat`, `lon`). Rotas do backend que usam localização aceitam esses
    parâmetros e só caem no `.env` quando eles faltam. Lembre que o navegador só libera geolocalização em
    `https://` ou `localhost`.
 3. **Fontes de dados: prefira cobertura global.** Uma fonte regional (ex.: INMET só cobre o Brasil; ETICE /
@@ -179,7 +183,8 @@ Regras:
 ### Como um card obtém a localização
 
 - Frontend: `useLocal()` (`frontend/src/localizacao.tsx`) dentro do `<ProvedorLocalizacao>` que envolve o
-  painel. Dá `ponto` (posição do navegador ou `null` = reserva do `.env`), `local` (ponto efetivo + país,
+  painel. Dá `ponto` (lugar escolhido, senão posição do navegador, senão `null` = reserva do servidor), `fonte`
+  (`lugar` | `navegador` | `servidor`), `lugar`, `recentes`, `escolherLugar`, `voltarParaMinha`, `local` (ponto efetivo + país,
   resolvido pelo backend) e as ações de usar/desligar o navegador. Não crie outro pedido de geolocalização.
 - Backend: `GET /api/local?lat&lon` devolve o país (`app/local.py`, fronteiras Natural Earth 1:50m em
   `app/dados/paises.json`, sem serviço externo). Ilhas muito pequenas (ex.: Fernando de Noronha) ficam

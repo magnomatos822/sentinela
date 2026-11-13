@@ -25,7 +25,7 @@ describe("PainelTempo", () => {
     expect(dias[1].textContent).toContain("chuva 18 mm · 80%");
     expect(dias[1].getAttribute("title")).toBe("Chuva moderada");
     expect(screen.getByText("Amanhã: máximo 9 (Muito alto)")).toBeTruthy();  // UV veio do card Saude
-    expect(screen.getByText(/\(sua posição\)/)).toBeTruthy();
+    expect(screen.queryByText(/posição aproximada/)).toBeNull();                  // com ponto escolhido, sem a ressalva
   });
 
   it("Agora sem graficos, sem chuva medida, posicao padrao e reserva", () => {
@@ -34,7 +34,7 @@ describe("PainelTempo", () => {
     const { container } = render(<ProvedorJanela><PainelTempo dados={seco} erro={null} detalhes={[]} padrao /></ProvedorJanela>);
     expect(container.querySelector(".serie")).toBeNull();
     expect(container.querySelector(".diagnostico")).toBeNull();
-    expect(screen.getByText(/posição padrão do \.env/)).toBeTruthy();
+    expect(screen.getByText(/posição aproximada: permita a localização/)).toBeTruthy();
     cleanup();
     localStorage.setItem("sentinela.janela", "7d");
     const r = render(<ProvedorJanela><PainelTempo dados={seco} erro={null} detalhes={[]} /></ProvedorJanela>);

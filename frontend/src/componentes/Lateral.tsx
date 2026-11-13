@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { buscarLugares } from "../api";
 import { useLocal } from "../localizacao";
 import { cls, type Estado, type Nivel } from "../tipos";
+import type { Lugar } from "../useLocalizacao";
 import { idAba } from "./VisaoGeral";
 
 const REDE: Record<string, string> = { "0": "REDE ONLINE", "1": "REDE INSTÁVEL", "2": "REDE OFFLINE", null: "REDE SEM DADOS" };
@@ -20,27 +22,71 @@ function Item({ id, codigo, nome, nivel, ativo }: { id: string; codigo: string; 
   );
 }
 
+/** Ver outro lugar: busca por texto (no backend, Nominatim/OSM, global) e lugares recentes. */
+function OutroLugar() {
+  const loc = useLocal();
+  const [texto, setTexto] = useState("");
+  const [achados, setAchados] = useState<Lugar[] | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const buscar = async (e: FormEvent) => {
+    e.preventDefault();
+    setMsg("buscando…");
+    setAchados(null);
+    try {
+      const l = await buscarLugares(texto);
+      setAchados(l);
+      setMsg(l.length ? null : "nada encontrado: tente cidade e estado ou país");
+    } catch {
+      setMsg("busca indisponível agora");
+    }
+  };
+  const escolher = (l: Lugar) => { loc.escolherLugar(l); setAchados(null); setTexto(""); setMsg(null); };
+  const recentes = loc.recentes.filter((r) => r.nome !== loc.lugar?.nome);
+  return (
+    <div className="loc-outro">
+      <form className="loc-busca" onSubmit={buscar} role="search">
+        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ver outro lugar…"
+          aria-label="Ver outro lugar" minLength={2} maxLength={120} required />
+        <button type="submit">buscar</button>
+      </form>
+      {msg && <div className="sub">{msg}</div>}
+      {achados && achados.length > 0 && (
+        <ul className="loc-lista">
+          {achados.map((l) => <li key={`${l.lat},${l.lon}`}><button type="button" onClick={() => escolher(l)}>{l.nome}</button></li>)}
+        </ul>
+      )}
+      {recentes.length > 0 && (
+        <div className="loc-recentes"><span className="sub">Recentes:</span>
+          {recentes.map((l) => <button key={l.nome} type="button" onClick={() => escolher(l)}>{l.nome.split(",")[0]}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SuaLocalizacao() {
   const loc = useLocal();
   // resposta malformada de /api/local (ex.: {} de uma copia antiga) nao pode derrubar o painel
   const local = loc.local && typeof loc.local.lat === "number" && typeof loc.local.lon === "number" ? loc.local : null;
-  const origem =
-    loc.fonte === "navegador"
-      ? `navegador${loc.precisaoM ? ` · ±${Math.round(loc.precisaoM)} m` : ""}`
-      : "posição padrão do .env";
+  const origem = loc.fonte === "lugar" ? "lugar escolhido"
+    : loc.fonte === "navegador" ? `navegador${loc.precisaoM ? ` · ±${Math.round(loc.precisaoM)} m` : ""}`
+      : "posição aproximada (permita a localização)";
+  const titulo = loc.fonte === "lugar" ? "Vendo outro lugar" : "Sua localização";
+  const nome = loc.lugar ? loc.lugar.nome.split(",").slice(0, 2).join(",") : local ? (local.pais ? local.pais.nome : "fora das fronteiras conhecidas") : "…";
   return (
-    <div className="loc">
-      <div className="sub">Sua localização</div>
-      <div className="loc-val">{local ? (local.pais ? local.pais.nome : "fora das fronteiras conhecidas") : "…"}</div>
+    <div className={`loc${loc.fonte === "lugar" ? " outro" : ""}`}>
+      <div className="sub">{titulo}</div>
+      <div className="loc-val">{nome}</div>
       {local && <div className="sub">{`${local.lat.toFixed(3)}, ${local.lon.toFixed(3)} · ${origem}`}</div>}
-      {loc.fonte === "navegador" ? (
-        <button type="button" onClick={loc.usarCasa}>Usar posição do .env</button>
-      ) : (
+      {loc.fonte === "lugar" ? (
+        <button type="button" onClick={loc.voltarParaMinha}>◎ Voltar para minha localização</button>
+      ) : loc.fonte === "servidor" ? (
         <button type="button" onClick={loc.usarNavegador} disabled={loc.buscando}>
           {loc.buscando ? "Localizando…" : "◎ Usar minha localização"}
         </button>
-      )}
-      {loc.erro && <div className="loc-erro">{loc.erro}</div>}
+      ) : null}
+      {loc.erro && loc.fonte !== "lugar" && <div className="loc-erro">{loc.erro}</div>}
+      <OutroLugar />
     </div>
   );
 }

@@ -12,7 +12,7 @@ from typing import Literal, Optional
 from fastapi import FastAPI, HTTPException, Query, Response
 
 from . import config
-from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, noticias, observatorio, riscos, saude, tempo, tendencias
+from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, noticias, lugares, observatorio, riscos, saude, tempo, tendencias
 from .coletores import VETORES
 from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
                      ROTULO)
@@ -198,6 +198,17 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         pagamento (maquininhas, imprensa, internet e energia); sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
         return economia.para_ponto(la, lo)
+
+    @app.get("/api/buscar-lugar")
+    def buscar_lugar(q: str = Query(..., min_length=2, max_length=lugares.TEXTO_MAX)):
+        """Lugares que casam com o texto (Nominatim/OSM, global), para "ver outro lugar" no painel. So o texto sai
+        do servidor; cache de 30 dias por texto; no maximo 1 consulta por segundo ao servico."""
+        try:
+            return {"lugares": lugares.buscar(q)}
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except Exception as e:
+            raise HTTPException(503, f"busca indisponível ({type(e).__name__})")
 
     @app.get("/api/municipal")
     def municipal_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
