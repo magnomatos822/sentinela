@@ -111,17 +111,16 @@ Para configurar, uma vez:
        ele o celular não reaproveita a chave lembrada.
      - `FIREBASE_SA_JSON`: o conteúdo inteiro de `backup/gcp/firebase-sa.json`. A mesma conta de serviço publica nos
        dois sites.
-   - Aba **Variables**:
-     - `FIREBASE_PROJETO`: o mesmo do `.env`.
-     - `VIGIA_SITE`: o ID do passo 1.
+   - Aba **Variables**: `VIGIA_SITE`, o ID do passo 1.
 4. **Enviar o workflow.** Faça commit e push de `.github/workflows/vigia.yml`. Depois, em "Actions" > "vigia", clique
    em "Run workflow" para o primeiro teste.
-5. **Conferir.** `https://<o ID>.web.app/vigia.json` deve abrir. É um arquivo cifrado, ilegível sem a senha.
+5. **Conferir.** `https://<o ID>.web.app/vigia.bin` deve baixar. É um arquivo cifrado, ilegível sem a senha.
 
 **Custos e limites**
 
-- **Repositório privado:** 2.000 min/mês grátis. A cada 30 min, com cerca de 1 min por execução, o vigia usa por volta
-  de 1.450 min.
+- **Repositório privado:** 2.000 min/mês grátis. O GitHub arredonda cada execução para 1 min; a cada 30 min, o vigia
+  usa por volta de 1.450 min. Ele roda só com Python e `cryptography`, publica pela API do Firebase (sem Node) e baixa
+  só a pasta `backend/app` do repositório.
 - **Repositório público:** minutos ilimitados. O código fica visível, mas os dados e as coordenadas ficam nos secrets
   e no pacote cifrado. O log só mostra a situação e o número de itens.
 - **Atraso:** o GitHub pode atrasar o agendamento em alguns minutos. A página mostra a idade do dado.

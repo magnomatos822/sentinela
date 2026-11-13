@@ -42,10 +42,10 @@ def test_principal_grava_vigia_cifrado_com_o_sal_da_casa(fontes, monkeypatch, tm
     monkeypatch.setattr(config, "CRISE_SENHA", "senha-forte-do-teste")
     monkeypatch.setattr(config, "CRISE_ITERACOES", 1000)
     assert vigia.principal(["--saida", str(tmp_path / "site")]) == 0
-    pacote = json.loads((tmp_path / "site" / "vigia.json").read_text())
-    assert pacote["sal"] == SAL                                      # mesmo sal: o celular reaproveita a chave lembrada
-    assert "Nordeste" not in json.dumps(pacote)
-    assert crise.decifrar(pacote, "senha-forte-do-teste")["diagnostico"]["situacao"] == "apagao_regional"
+    conteudo = (tmp_path / "site" / "vigia.bin").read_bytes()
+    assert conteudo[:4] == b"SNT2" and conteudo[8:24] == bytes(range(16))   # mesmo sal: o celular reaproveita a chave
+    assert b"Nordeste" not in conteudo
+    assert crise.decifrar_v2(conteudo, "senha-forte-do-teste")["diagnostico"]["situacao"] == "apagao_regional"
     saida = capsys.readouterr().out
     assert "situacao=apagao_regional" in saida and "-3.7" not in saida   # log sem coordenadas
 
@@ -53,6 +53,8 @@ def test_principal_grava_vigia_cifrado_com_o_sal_da_casa(fontes, monkeypatch, tm
 def test_principal_sem_configuracao(monkeypatch, tmp_path):
     monkeypatch.delenv("CASA_LAT", raising=False)
     assert vigia.principal(["--saida", str(tmp_path)]) == 2
+    with pytest.raises(SystemExit):
+        vigia.principal([])                                          # sem --saida nem --publicar
     monkeypatch.setenv("CASA_LAT", "-3.7")
     monkeypatch.setenv("CASA_LON", "-38.5")
     monkeypatch.setattr(config, "CRISE_SENHA", "")
@@ -75,6 +77,26 @@ def test_endereco_do_vigia_no_pacote(monkeypatch):
                 monkeypatch.setattr(mod, f, lambda *a, **k: None)
     monkeypatch.setattr(rua, "pontos", lambda la, lo: {"lista": []})
     monkeypatch.setattr(rua, "VIGIA_SITE", "sentinela-vigia")
-    assert rua.montar(-3.72, -38.54)["vigia_url"] == "https://sentinela-vigia.web.app/vigia.json"
+    assert rua.montar(-3.72, -38.54)["vigia_url"] == "https://sentinela-vigia.web.app/vigia.bin"
     monkeypatch.setattr(rua, "VIGIA_SITE", "")
     assert rua.montar(-3.72, -38.54)["vigia_url"] is None
+
+
+def test_publicar_pela_api_rest(fontes, monkeypatch, capsys):
+    monkeypatch.setenv("CASA_LAT", "-3.7171")
+    monkeypatch.setenv("CASA_LON", "-38.5359")
+    monkeypatch.setenv("CRISE_SAL", SAL)
+    monkeypatch.setenv("VIGIA_SITE", "sentinela-vigia")
+    monkeypatch.setenv("FIREBASE_SA_JSON", json.dumps({"client_email": "x@y"}))
+    monkeypatch.setattr(config, "CRISE_SENHA", "senha-forte-do-teste")
+    monkeypatch.setattr(config, "CRISE_ITERACOES", 1000)
+    chamadas = []
+    monkeypatch.setattr(vigia.firebase_hosting, "publicar",
+                        lambda site, arquivos, sa, cab: chamadas.append((site, list(arquivos), sa, cab)) or {"enviados": 1, "bytes_enviados": 500})
+    assert vigia.principal(["--publicar"]) == 0
+    site, nomes, sa, cab = chamadas[0]
+    assert (site, nomes, sa["client_email"]) == ("sentinela-vigia", ["/vigia.bin"], "x@y")
+    assert cab[0]["headers"]["Access-Control-Allow-Origin"] == "*"
+    assert "publicado (1 arquivo(s), 500 bytes enviados)" in capsys.readouterr().out
+    monkeypatch.setenv("VIGIA_SITE", "Site Invalido!")
+    assert vigia.principal(["--publicar"]) == 2

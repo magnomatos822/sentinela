@@ -1,11 +1,12 @@
 """Vigia na nuvem (R2): o diagnostico do Modo Rua gerado fora de casa, para valer quando a casa esta sem luz.
 
-Roda no GitHub Actions (.github/workflows/vigia.yml) a cada 30 min, sem Docker e sem o banco da casa:
-    python -m app.vigia --saida ../vigia-site
+Roda no GitHub Actions (.github/workflows/vigia.yml) a cada 30 min, sem Docker, sem Node e sem o banco da casa:
+    python -m app.vigia --publicar          # FIREBASE_SA_JSON e VIGIA_SITE no ambiente
+    python -m app.vigia --saida <pasta>     # so grava vigia.bin (teste)
 Confere so o que responde "o que aconteceu?" no ponto da casa: energia (ONS), internet regional (IODA), avisos
 oficiais que atingem a casa, noticias de crise da cidade e chuva forte prevista. Cifra com CRISE_SENHA e o sal da
-instalacao (CRISE_SAL, o mesmo de /data/crise_sal: o celular reaproveita a chave lembrada) e grava vigia.json, que o
-workflow publica num segundo site do Firebase Hosting. A pagina crise/public/rua/ usa o mais novo entre o retrato da
+instalacao (CRISE_SAL, o mesmo de /data/crise_sal: o celular reaproveita a chave lembrada) no formato v2 (gzip +
+AES-GCM, binario) e publica vigia.bin num segundo site do Firebase Hosting pela API REST (app/firebase_hosting.py). A pagina crise/public/rua/ usa o mais novo entre o retrato da
 casa e o vigia.
 
 Entrada pelo ambiente (secrets do GitHub): CASA_LAT, CASA_LON, CRISE_SENHA, CRISE_SAL (base64). Nada sai em log.
@@ -13,11 +14,15 @@ Entrada pelo ambiente (secrets do GitHub): CASA_LAT, CASA_LON, CRISE_SENHA, CRIS
 import argparse
 import json
 import os
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from . import avisos, config, conectividade, crise, infraestrutura, noticias, rua, tempo
+from . import avisos, config, conectividade, crise, firebase_hosting, infraestrutura, noticias, rua, tempo
+
+CABECALHOS = [{"glob": "**", "headers": {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache",
+                                          "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}}]
 
 
 def _seguro(fn):
@@ -48,8 +53,11 @@ def montar(lat, lon, agora=None):
 
 def principal(argv=None):
     p = argparse.ArgumentParser(description="Vigia na nuvem do Sentinela (diagnostico do Modo Rua, cifrado)")
-    p.add_argument("--saida", required=True, help="pasta publicada no segundo site do Firebase")
+    p.add_argument("--saida", help="grava vigia.bin nesta pasta")
+    p.add_argument("--publicar", action="store_true", help="publica no site VIGIA_SITE com FIREBASE_SA_JSON")
     args = p.parse_args(argv)
+    if not args.saida and not args.publicar:
+        p.error("use --saida e/ou --publicar")
     if not os.environ.get("CASA_LAT") or not os.environ.get("CASA_LON"):
         print("vigia: defina CASA_LAT e CASA_LON", file=sys.stderr)
         return 2
@@ -57,10 +65,18 @@ def principal(argv=None):
         print("vigia: defina CRISE_SENHA", file=sys.stderr)
         return 2
     dados = montar(config.CASA_LAT, config.CASA_LON)
-    pacote = crise.cifrar(dados, config.CRISE_SENHA, sal=crise.sal_da_instalacao())
-    os.makedirs(args.saida, exist_ok=True)
-    with open(os.path.join(args.saida, "vigia.json"), "w", encoding="utf-8") as f:
-        json.dump(pacote, f)
+    conteudo = crise.cifrar_v2(dados, config.CRISE_SENHA, sal=crise.sal_da_instalacao())
+    if args.saida:
+        os.makedirs(args.saida, exist_ok=True)
+        with open(os.path.join(args.saida, "vigia.bin"), "wb") as f:
+            f.write(conteudo)
+    if args.publicar:
+        site = os.environ.get("VIGIA_SITE", "")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", site) or not os.environ.get("FIREBASE_SA_JSON"):
+            print("vigia: defina VIGIA_SITE (ID valido) e FIREBASE_SA_JSON", file=sys.stderr)
+            return 2
+        r = firebase_hosting.publicar(site, {"/vigia.bin": conteudo}, json.loads(os.environ["FIREBASE_SA_JSON"]), CABECALHOS)
+        print(f"vigia: publicado ({r['enviados']} arquivo(s), {r['bytes_enviados']} bytes enviados)")
     d = dados["diagnostico"]
     # so o resumo, sem coordenadas nem texto de noticia: o log do Actions pode ser publico
     print(f"vigia: situacao={d['situacao']} itens={len(d['itens'])} fontes_fora={len(d['fontes_fora'])}")

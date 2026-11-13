@@ -705,6 +705,3 @@ backup/rclone/
 backup/replica-local/
 backup/gcp/
 
-# vigia na nuvem: gerados no GitHub Actions
-vigia/site/
-vigia/firebase.gerado.json

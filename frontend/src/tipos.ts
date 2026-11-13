@@ -776,7 +776,8 @@ export interface HistoricoNiveis {
 
 /** Copias de seguranca: replica do Litestream no HD externo e espelho criptografado no Google Drive. */
 export interface Backup {
-  pagina?: { estado: string; mensagem: string; ultimo_ok: string | null; endereco: string | null };
+  pagina?: { estado: string; mensagem: string; ultimo_ok: string | null; endereco: string | null;
+    tamanhos?: { estado: number; pontos: number; codigo: number; arquivos: number } | null }; // bytes publicados (fase T)
   hd: { estado: string; mensagem: string; externo: boolean; marca: boolean; ultima_copia: string | null; bancos: Record<string, string | null> };
   drive: { estado: string; mensagem: string; ultimo_ok: string | null; ultima_tentativa: string | null };
 }

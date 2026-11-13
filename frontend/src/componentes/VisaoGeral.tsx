@@ -139,6 +139,16 @@ const CLASSE_DRIVE: Record<string, string> = { ok: "n0", atrasado: "n1", nao_con
 const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
 
 /** Uma linha com o estado das copias de seguranca: a memoria de crise so vale se estiver fora deste computador. */
+const kb = (b: number) => `${(b / 1024).toFixed(b < 10240 ? 1 : 0).replace(".", ",")} KB`;
+
+/** Quanto o celular baixa (fase T): abertura sem mudanca ~0,3 KB por arquivo (304); com estado novo, so o estado. */
+export function custoPagina(t: { estado: number; pontos: number; codigo: number; arquivos: number }) {
+  return {
+    resumo: `Abrir o Modo Rua: ${kb(t.estado)} se houver novidade (sem novidade ~1 KB)`,
+    detalhe: `estado ${kb(t.estado)} a cada 15 min · pontos ${kb(t.pontos)} quando mudam · código ${kb(t.codigo)} só na 1ª vez e no que mudar (${t.arquivos} arquivos)`,
+  };
+}
+
 export function Copias({ b }: { b: Backup }) {
   const hd = b.hd.estado === "ok" ? `HD externo ${hm(b.hd.ultima_copia)}` : `HD externo: ${b.hd.mensagem}`;
   const dr = b.drive.estado === "ok" ? `Google Drive ${hm(b.drive.ultimo_ok)}`
@@ -156,6 +166,7 @@ export function Copias({ b }: { b: Backup }) {
               : `Página de crise: ${b.pagina.mensagem || b.pagina.estado}`}
         </span>
       )}
+      {b.pagina?.tamanhos && <span className="nx" title={custoPagina(b.pagina.tamanhos).detalhe}>{custoPagina(b.pagina.tamanhos).resumo}</span>}
     </div>
   );
 }

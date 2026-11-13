@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 
 from . import config
 from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, noticias, observatorio, riscos, saude, tempo, tendencias
@@ -215,6 +215,16 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         armazenada, alimentos e as series gravadas no ponto do .env. Informativo."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
         return tendencias.para_ponto(la, lo)
+
+    @app.get("/api/publicacao/{nome}")
+    def publicacao_crise(nome: str):
+        """Arquivos v2 da pagina de crise e do Modo Rua (fase T): estado.bin (muda a cada 15 min) e pontos.bin
+        (semanal). Comprimidos e cifrados; conteudo igual = mesmos bytes, para o Firebase responder 304."""
+        if nome not in ("estado.bin", "pontos.bin"):
+            raise HTTPException(404, "arquivo desconhecido")
+        if not config.CRISE_SENHA or len(config.CRISE_SENHA) < crise.SENHA_MIN:
+            raise HTTPException(503, f"defina CRISE_SENHA no .env (pelo menos {crise.SENHA_MIN} caracteres)")
+        return Response(crise.publicacao(monitor.estado)[nome], media_type="application/octet-stream")
 
     @app.get("/api/relatorio-crise")
     def relatorio_crise():

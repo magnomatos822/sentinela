@@ -2,15 +2,12 @@
 // PBKDF2-SHA256 + AES-256-GCM, o mesmo formato de backend/app/crise.py) e mostra. Nada vindo dos dados vira HTML:
 // tudo e textContent. Funciona offline depois de aberto uma vez (sw.js) e direto do pendrive (arquivo local).
 
-const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+import { abrir, cabecalho, derivar } from "./cofre.js";
 
+/** v2 (estado.bin, comprimido) ou v1 (retrato.json / kit do pendrive). */
 export async function decifrar(pacote, senha, c = globalThis.crypto) {
-  if (!pacote || pacote.v !== 1 || pacote.kdf !== "PBKDF2-SHA256") throw new Error("formato desconhecido");
-  const base = await c.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
-  const chave = await c.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(pacote.sal), iterations: pacote.iter },
-    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  const claro = await c.subtle.decrypt({ name: "AES-GCM", iv: b64(pacote.iv) }, chave, b64(pacote.dados));
-  return JSON.parse(new TextDecoder().decode(claro));
+  cabecalho(pacote);   // formato desconhecido falha antes de gastar a derivacao da chave
+  return abrir(pacote, await derivar(senha, pacote, c), c);
 }
 
 const NIVEL = ["VERDE", "AMARELO", "VERMELHO"];
@@ -153,16 +150,18 @@ export function render(r, raiz, agora = Date.now()) {
   raiz.appendChild(el("p", "fraco rodape", "Retrato publicado pelo Sentinela da sua casa. Confirme em fonte oficial antes de agir; em emergência, ligue para os números acima."));
 }
 
-export async function iniciar(doc, buscar = (u) => fetch(u, { cache: "no-store" })) {
+export async function iniciar(doc, buscar = (u) => fetch(u, { cache: "no-cache" })) {
   const form = doc.getElementById("entrar");
   const msg = doc.getElementById("msg");
   const saida = doc.getElementById("retrato");
   // no kit do pendrive (arquivo local) o retrato vem embutido em retrato.js: o navegador bloqueia fetch de file://
   let pacote = (typeof window !== "undefined" && window.RETRATO) || null;
-  if (!pacote) {
+  // v2 primeiro (estado.bin: ~85 % menor e 304 quando nada mudou); v1 so como reserva
+  for (const [nome, ler] of [["estado.bin", (r) => r.arrayBuffer()], ["retrato.json", (r) => r.json()]]) {
+    if (pacote) break;
     try {
-      const resp = await buscar("retrato.json");
-      if (resp.ok) pacote = await resp.json();
+      const resp = await buscar(nome);
+      if (resp.ok) pacote = await ler(resp);
     } catch { /* offline sem copia: a mensagem abaixo explica */ }
   }
   if (!pacote) msg.textContent = "Não foi possível carregar o retrato (sem internet e sem cópia guardada neste aparelho).";

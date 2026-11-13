@@ -199,4 +199,4 @@ def montar(lat, lon):
     return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "pontos": pontos(lat, lon),
             "gerado": datetime.now(timezone.utc).isoformat(),
             # vigia na nuvem: a pagina busca este endereco e usa o diagnostico mais novo (casa sem luz = so o vigia)
-            "vigia_url": f"https://{VIGIA_SITE}.web.app/vigia.json" if VIGIA_SITE else None}
+            "vigia_url": f"https://{VIGIA_SITE}.web.app/vigia.bin" if VIGIA_SITE else None}

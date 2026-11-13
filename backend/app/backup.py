@@ -57,7 +57,8 @@ def estado(agora=None):
     if fb.get("estado") == "ok" and fb_ok and agora - datetime.fromisoformat(fb_ok.replace("Z", "+00:00")).timestamp() > config.DRIVE_ATRASO_MAX_S:
         fb = {**fb, "estado": "atrasado", "mensagem": "última publicação há mais de 1 h"}
     return {"pagina": {"estado": fb.get("estado", "desconhecido"), "mensagem": fb.get("mensagem") or "", "ultimo_ok": fb_ok,
-                       "endereco": fb.get("endereco") or None},
+                       "endereco": fb.get("endereco") or None,
+                       "tamanhos": fb.get("tamanhos") if isinstance(fb.get("tamanhos"), dict) else None},
             "hd": {"estado": hd_estado, "mensagem": hd_msg, "externo": externo, "marca": marca, "ultima_copia": _iso(ult),
                    "bancos": bancos},
             "drive": {"estado": drive.get("estado", "desconhecido"), "mensagem": drive.get("mensagem") or "",

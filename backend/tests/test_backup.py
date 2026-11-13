@@ -49,5 +49,7 @@ def test_drive_atrasado_desconhecido_e_rota(tmp_path, monkeypatch):
     assert j["drive"] == {"estado": "nao_configurado", "mensagem": "rode backup/configurar-drive.sh", "ultimo_ok": None, "ultima_tentativa": None}
     assert j["pagina"]["estado"] == "desconhecido"
     (tmp_path / "c" / "status" / "firebase.json").write_text(json.dumps({"estado": "ok", "ultimo_ok": "2033-05-18T03:30:00Z",
-                                                                           "endereco": "https://x.web.app"}))
-    assert backup.estado(AGORA)["pagina"] == {"estado": "ok", "mensagem": "", "ultimo_ok": "2033-05-18T03:30:00Z", "endereco": "https://x.web.app"}
+                                                                           "endereco": "https://x.web.app",
+                                                                           "tamanhos": {"estado": 4100, "pontos": 21000, "codigo": 70000, "arquivos": 22}}))
+    assert backup.estado(AGORA)["pagina"] == {"estado": "ok", "mensagem": "", "ultimo_ok": "2033-05-18T03:30:00Z", "endereco": "https://x.web.app",
+                                              "tamanhos": {"estado": 4100, "pontos": 21000, "codigo": 70000, "arquivos": 22}}

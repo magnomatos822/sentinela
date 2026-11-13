@@ -4,8 +4,13 @@
 // Nada vindo dos dados vira HTML: tudo e textContent.
 import { chegada, distanciaKm, duracao, escolherDiagnostico, guiasPara, idadeMin, linkSms, luz, pontoCardeal, pontosEssenciais, rumo, textoSms } from "./logica.js";
 import { GUIAS, ORDEM } from "./guias.js";
+import { abrir, baixar, cabecalho, derivar, eBinario } from "../cofre.js";
 
-const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export { abrir, derivar };
+
+// guardar o vigia (binario, ~1 KB) no localStorage, que so aceita texto
+const paraTexto = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const deTexto = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 const NOMES_TIPO = { policia: "Polícia", bombeiros: "Bombeiros", hospital: "Hospital", upa: "Clínica/UPA", farmacia: "Farmácia",
   posto: "Posto", estacao: "Estação", terminal: "Terminal" };
 const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", vigia: "rua-vigia" };
@@ -36,16 +41,13 @@ export async function esquecerChaves() {
   try { const db = await banco(); db.transaction("chaves", "readwrite").objectStore("chaves").clear(); } catch { /* nada */ }
 }
 
-// --- cripto (mesmo formato de backend/app/crise.py) --------------------------------------------------------------
-export async function derivar(senha, pacote, c = globalThis.crypto) {
-  const base = await c.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);
-  return c.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(pacote.sal), iterations: pacote.iter },
-    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);   // nao exportavel: nem esta pagina le a chave
-}
-export async function abrir(pacote, chave, c = globalThis.crypto) {
-  if (!pacote || pacote.v !== 1 || pacote.kdf !== "PBKDF2-SHA256") throw new Error("formato desconhecido");
-  const claro = await c.subtle.decrypt({ name: "AES-GCM", iv: b64(pacote.iv) }, chave, b64(pacote.dados));
-  return JSON.parse(new TextDecoder().decode(claro));
+/** Estado (v2, muda a cada 15 min) + pontos seguros (v2, semanal) aplicados sobre ele; pontos fora nao impede abrir. */
+export async function abrirTudo(pacotes, chave, c = globalThis.crypto) {
+  const r = await abrir(pacotes.estado, chave, c);
+  if (pacotes.pontos && r.rua) {
+    try { r.rua.pontos = (await abrir(pacotes.pontos, chave, c)).pontos; } catch { /* sem pontos: segue */ }
+  }
+  return r;
 }
 
 // --- DOM ---------------------------------------------------------------------------------------------------------
@@ -245,11 +247,16 @@ async function buscarPerto(pos) {
 }
 
 // --- inicio ----------------------------------------------------------------------------------------------------
-async function pacoteRetrato() {
-  if (globalThis.RETRATO) return globalThis.RETRATO;                  // kit do pendrive (file://)
-  const r = await fetch("../retrato.json", { cache: "no-cache" });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
+/** v2 (estado.bin + pontos.bin: comprimidos, 304 quando nada mudou); sem eles, o retrato v1. */
+export async function pacotesRetrato(fetch_ = globalThis.fetch) {
+  if (globalThis.RETRATO) return { estado: globalThis.RETRATO, pontos: null };   // kit do pendrive (file://)
+  try {
+    const estado = await baixar("../", "estado.bin", fetch_);
+    const pontos = await baixar("../", "pontos.bin", fetch_).catch(() => null);
+    return { estado, pontos };
+  } catch {
+    return { estado: await baixar("../", "retrato.json", fetch_), pontos: null };
+  }
 }
 
 export async function iniciar(doc = document) {
@@ -258,11 +265,11 @@ export async function iniciar(doc = document) {
   let pacote, chave = null;
   const desenhar = () => { if (estado.r) render({ ...estado, agora: Date.now() }, raiz); };
 
-  try { pacote = await pacoteRetrato(); } catch { msg.textContent = "Não consegui baixar os dados (sem internet e nada guardado ainda)."; }
+  try { pacote = await pacotesRetrato(); } catch { msg.textContent = "Não consegui baixar os dados (sem internet e nada guardado ainda)."; }
   if (pacote) {
-    const guardada = await chaveGuardada(pacote.sal);
+    const guardada = await chaveGuardada(cabecalho(pacote.estado).sal);
     if (guardada) {
-      try { estado.r = await abrir(pacote, guardada); chave = guardada; } catch { /* senha trocada: pede de novo */ }
+      try { estado.r = await abrirTudo(pacote, guardada); chave = guardada; } catch { /* senha trocada: pede de novo */ }
     }
   }
   // vigia na nuvem: mesmo sal e mesma senha = mesma chave; sem rede, a ultima copia (cifrada) guardada no aparelho
@@ -270,12 +277,18 @@ export async function iniciar(doc = document) {
     const url = estado.r && estado.r.rua && estado.r.rua.vigia_url;
     if (!chave || (!url && !ler(ARMAZEM.vigia))) return;
     let p = null;
-    if (url && /^https:\/\/[a-z0-9-]+\.web\.app\/vigia\.json$/.test(url) && navigator.onLine) {
+    if (url && /^https:\/\/[a-z0-9-]+\.web\.app\/vigia\.(bin|json)$/.test(url) && navigator.onLine) {
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
-      try { const resp = await fetch(url, { cache: "no-cache", signal: ctl.signal }); if (resp.ok) { p = await resp.json(); gravar(ARMAZEM.vigia, p); } } catch { /* fora */ }
+      try {
+        const resp = await fetch(url, { cache: "no-cache", signal: ctl.signal });
+        if (resp.ok) {
+          p = url.endsWith(".bin") ? await resp.arrayBuffer() : await resp.json();
+          gravar(ARMAZEM.vigia, eBinario(p) ? { bin: paraTexto(p) } : p);
+        }
+      } catch { /* fora */ }
       clearTimeout(t);
     }
-    p = p || ler(ARMAZEM.vigia);
+    if (!p) { const g = ler(ARMAZEM.vigia); p = g && g.bin ? deTexto(g.bin) : g; }
     if (!p) return;
     try { estado.vigia = await abrir(p, chave); estado.vigiaErro = null; }
     catch { estado.vigiaErro = "O vigia na nuvem usa outra senha ou outro sal (confira CRISE_SENHA e CRISE_SAL no GitHub)."; }
@@ -288,9 +301,9 @@ export async function iniciar(doc = document) {
     if (!pacote) return;
     msg.textContent = "Abrindo…";
     try {
-      chave = await derivar(doc.getElementById("senha").value, pacote);
-      estado.r = await abrir(pacote, chave);
-      if (doc.getElementById("lembrar").checked) await guardarChave(pacote.sal, chave);
+      chave = await derivar(doc.getElementById("senha").value, pacote.estado);
+      estado.r = await abrirTudo(pacote, chave);
+      if (doc.getElementById("lembrar").checked) await guardarChave(cabecalho(pacote.estado).sal, chave);
       doc.getElementById("senha").value = "";
       mostrar();
     } catch { msg.textContent = "Senha errada ou dados corrompidos."; }

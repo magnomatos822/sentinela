@@ -9,8 +9,12 @@ Criptografia: AES-256-GCM com chave PBKDF2-SHA256 (CRISE_ITERACOES) da senha CRI
 decifrado no navegador pelo WebCrypto (crise/crise.js). Sem a senha, o arquivo publicado e ilegivel.
 """
 import base64
+import gzip
+import hashlib
 import json
 import os
+import struct
+import threading
 from datetime import datetime, timezone
 
 from cryptography.hazmat.primitives import hashes
@@ -182,6 +186,73 @@ def decifrar(pacote, senha):
     sal, iv = base64.b64decode(pacote["sal"]), base64.b64decode(pacote["iv"])
     chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sal, iterations=pacote["iter"]).derive(senha.encode("utf-8"))
     return json.loads(AESGCM(chave).decrypt(iv, base64.b64decode(pacote["dados"]), None))
+
+
+# --- formato v2 (fase T): gzip -> AES-256-GCM, binario, deterministico por conteudo ------------------------------
+# Arquivo: b"SNT2" | iteracoes (uint32, big-endian) | sal (16) | iv (12) | cifra + etiqueta GCM.
+# Comprimir antes de cifrar corta ~85 % (cifra nao comprime e o base64 do v1 somava 33 %). Comprimir e seguro aqui:
+# ninguem injeta texto e observa o tamanho repetidas vezes (o ataque CRIME precisa disso).
+# Deterministico: conteudo igual -> exatamente os mesmos bytes (reaproveita a ultima cifra), entao o ETag do Firebase
+# nao muda e o celular recebe 304 (sem corpo). Guardado so na memoria: um reinicio cifra de novo uma vez.
+MAGICO = b"SNT2"
+_ultimos = {}
+_trava_ultimos = threading.Lock()
+
+
+def _canonico(dados):
+    return json.dumps(dados, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+
+
+def cifrar_v2(dados, senha, iteracoes=None, sal=None):
+    if not senha or len(senha) < SENHA_MIN:
+        raise ValueError(f"CRISE_SENHA precisa de pelo menos {SENHA_MIN} caracteres")
+    iteracoes = iteracoes or config.CRISE_ITERACOES
+    sal, iv = sal or os.urandom(16), os.urandom(12)
+    chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sal, iterations=iteracoes).derive(senha.encode("utf-8"))
+    claro = gzip.compress(_canonico(dados), compresslevel=9, mtime=0)
+    return MAGICO + struct.pack(">I", iteracoes) + sal + iv + AESGCM(chave).encrypt(iv, claro, None)
+
+
+def decifrar_v2(conteudo, senha):
+    if conteudo[:4] != MAGICO:
+        raise ValueError("formato desconhecido")
+    iteracoes = struct.unpack(">I", conteudo[4:8])[0]
+    sal, iv = conteudo[8:24], conteudo[24:36]
+    chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sal, iterations=iteracoes).derive(senha.encode("utf-8"))
+    return json.loads(gzip.decompress(AESGCM(chave).decrypt(iv, conteudo[36:], None)))
+
+
+def publicavel(nome, dados, senha=None, sal=None, iteracoes=None):
+    """Bytes v2 de `nome`; se o conteudo, a senha, o sal e o custo nao mudaram, os mesmos bytes da ultima vez."""
+    senha = senha if senha is not None else config.CRISE_SENHA
+    sal = sal or sal_da_instalacao()
+    iteracoes = iteracoes or config.CRISE_ITERACOES
+    assinatura = (hashlib.sha256(_canonico(dados)).hexdigest(), senha, sal, iteracoes)
+    with _trava_ultimos:
+        anterior = _ultimos.get(nome)
+        if anterior and anterior[0] == assinatura:
+            return anterior[1]
+    conteudo = cifrar_v2(dados, senha, iteracoes=iteracoes, sal=sal)
+    with _trava_ultimos:
+        _ultimos[nome] = (assinatura, conteudo)
+    return conteudo
+
+
+def separar(retrato):
+    """Retrato em arquivos por frequencia de mudanca: estado (15 min) e pontos seguros (semanal)."""
+    estado = json.loads(json.dumps(retrato, default=str))
+    rua_ = estado.get("rua") or {}
+    pontos = rua_.pop("pontos", None) if isinstance(rua_, dict) else None
+    estado["versao"] = 2
+    return {"estado.bin": estado, "pontos.bin": {"versao": 2, "pontos": pontos}}
+
+
+def publicacao(estado=None):
+    """{nome: bytes} prontos para o Firebase (montado e cifrado no maximo 1x a cada 5 min)."""
+    def montar_tudo():
+        partes = separar(montar(estado))
+        return {nome: publicavel(nome, dados) for nome, dados in partes.items()}
+    return cache.obter(("crise_v2",), 300, montar_tudo)
 
 
 def pacote(estado=None):

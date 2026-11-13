@@ -146,6 +146,31 @@ Regras:
   `.env` põe `vigia_url` no pacote e libera o endereço no CSP da página (`crise/publicar.sh`); a página usa o diagnóstico
   mais novo entre casa e vigia (`escolherDiagnostico`) e guarda a última cópia cifrada no aparelho. Configuração em
   `backup/README.md`.
+- Viagem de carro (R3, `crise/public/rua/viagem.html`, sem senha: só fontes públicas e o GPS): planeja com internet e
+  guarda o plano no aparelho (`localStorage`) para a estrada sem sinal. Fontes chamadas pelo navegador, todas com CORS:
+  Nominatim (só o texto digitado), OSRM com Valhalla de reserva (origem arredondada a 2 casas), Open-Meteo multi-ponto
+  na hora de passagem (pontos a cada `passoPara(km)` ≥ 30 km, no máximo 40; chuva ≥ 10 mm/h, rajada ≥ 60 km/h,
+  visibilidade < 1 km, trovoada), INMET com polígono × rota na janela de validade (fora do retângulo do Brasil: "fonte não
+  cobre"), Overpass por linha (`around` sobre pontos a cada 5 km, trechos de ~150 km, 3 tentativas — o servidor público
+  devolve 502 quando lotado). Trecho cuja consulta falhou fica "não conferido" e nunca entra em "km sem posto"
+  (`maiorTrechoSem(..., falhas)`). Escuro na estrada pelo pôr do sol calculado no aparelho, com "saia X min antes".
+  Na estrada: km percorrido (ponto mais perto da linha de 1 km), próximo posto/hospital/polícia à frente, alertas adiante,
+  SMS de saída. Lógica pura em `rua/viagem.js` (testes em `frontend/src/viagem.test.js` com respostas reais salvas em
+  `frontend/src/teste/viagem/`). Fora do escopo por exigirem chave numa página pública: TomTom (interdições) e FIRMS.
+- Economia de dados (fase T; o Firebase grátis transfere 360 MB/dia e o celular pode estar em dados móveis): o
+  publicador manda `estado.bin` (~4 KB, muda a cada 15 min) e `pontos.bin` (~21 KB, semanal), formato v2 de
+  `crise.cifrar_v2` (gzip → AES-256-GCM, binário: `SNT2` | iterações | sal | iv | cifra), vindos de
+  `/api/publicacao/{nome}`; antes era um `retrato.json` de 189 KB a cada abertura. `crise.publicavel` repete os mesmos
+  bytes quando o conteúdo não mudou (memória), então o ETag não muda e, com `Cache-Control: public, max-age=0,
+  must-revalidate, s-maxage=86400` (a CDN guarda, o deploy limpa), o celular recebe 304 sem corpo — com `no-cache` a CDN
+  do Firebase não guarda e nunca responde 304. `crise/publicar.sh` gera `manifesto.json` (hash de cada arquivo) e o
+  service worker (`crise/public/sw.js`) baixa só os arquivos cujo hash mudou; dados vão rede-primeiro com revalidação e
+  cópia offline. Decifragem no aparelho em `crise/public/cofre.js` (v2 e v1; `DecompressionStream`). Tamanhos publicados
+  aparecem no rodapé da Visão geral (`tamanhos` em `/api/backup`). O vigia publica pela API REST do Hosting em Python
+  (`app/firebase_hosting.py`: JWT da conta de serviço, populateFiles, envio só do hash novo, finalize, release), sem Node.
+  Regra para o mapa offline (R4b): nunca baixar sozinho; perguntar e avisar em dados móveis/economia de dados
+  (`navigator.connection`); conferir `mapa/info.json` (~200 B) antes de oferecer atualização (mais de 3 meses ou a pedido).
+  `/api/relatorio-crise` (v1) continua para o kit do pendrive.
 - Kit do pendrive: `./kit-crise.sh <pasta>` grava cópias consistentes dos dois bancos (backup do SQLite + integrity_check), a página de crise com o retrato embutido em `retrato.js` (abre por `file://`, sem internet), RESTAURAR.md, LEIA-ME.txt e SHA256SUMS.
 - Tempo e mar também vão ao disco (memória de crise com `velho_de`); as datas voltam a ser `datetime` na leitura (`util.reidratar_datas`), porque outros módulos fazem conta com elas.
 - Nos testes, `conftest` limpa a memória a cada teste e o disco já é um arquivo novo (`DB_PATH` temporário); para

@@ -29,3 +29,10 @@ a{color:var(--cy)}.tel-mini{font-size:14px}
 .guia{border-top:1px solid var(--linha);padding:6px 0}.guia summary{cursor:pointer;font-weight:700;padding:6px 0;min-height:40px}
 .guia.destaque summary{color:var(--v1)}.guia ol{padding-left:22px;margin:4px 0 8px}
 .fraco{color:var(--mu);font-size:14px}.alerta{color:var(--v1);font-weight:600}
+.topo a{color:var(--cy)}
+.opcoes{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.opcao{background:#02050a;color:var(--tx);font-weight:400;text-align:left}
+#saida{width:100%;margin:4px 0 8px}
+button.secundario{background:#02050a;color:var(--mu);width:100%;margin-top:6px}
+.atalho{display:block;margin:12px 0}
+.bloco > a.botao{display:block;margin:4px 0 6px}
