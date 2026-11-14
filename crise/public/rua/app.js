@@ -48,7 +48,12 @@ export async function iniciar(doc = document) {
     filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now() };
   aplicarTema(estado.tema, doc);
   const destino = destinoVoltar(location.pathname);
-  for (const a of doc.querySelectorAll("[data-voltar]")) { a.href = destino.href; a.textContent = destino.texto; }
+  for (const a of doc.querySelectorAll("[data-voltar]")) {
+    a.href = destino.href; a.textContent = destino.texto;
+    a.addEventListener("click", (ev) => {
+      if (history.length > 1) { ev.preventDefault(); history.back(); }
+    });
+  }
   let pacote = null, chave = null, viagem = null, u = idPessoal(), exigeLogin = false;
   if (!u && location.pathname.startsWith("/crise/")) {
     try { u = (await modoRuaDaConta()).id_publico; gravar(ARMAZEM.u, u); }
@@ -179,6 +184,7 @@ export async function iniciar(doc = document) {
     else if (acao === "tema") { estado.tema = valor; gravar(ARMAZEM.tema, valor === "auto" ? null : valor); aplicarTema(valor, doc); desenhar(true); }
     else if (acao === "esquecer") { await esquecerChaves(); estado.lembrada = false; desenhar(true); }
     else if (acao === "desvincular") { await esquecerChaves(); gravar(ARMAZEM.u, null); location.reload(); }
+    else if (acao === "voltar" && history.length > 1) history.back();
     else if (acao === "copiar") { try { await navigator.clipboard.writeText(valor); alvo.textContent = "Copiado"; } catch { /* sem area de transferencia */ } }
     else if (acao === "bussola") {
       try {

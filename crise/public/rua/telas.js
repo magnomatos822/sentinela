@@ -351,7 +351,9 @@ export function renderAjustes(e, raiz) {
 
   const o = grupo(raiz, "Mais");
   const ao = el("div", "acoes");
-  ao.appendChild(link("Retrato completo da casa", "../index.html", "bt fraco-bt"));
+  const voltar = link("Voltar ao painel", "#", "bt fraco-bt");
+  voltar.dataset.acao = "voltar";
+  ao.appendChild(voltar);
   o.appendChild(ao);
   const rua = (e.r && e.r.rua) || {};
   if (rua.gerado) o.appendChild(el("p", "fraco", `Dados da casa de ${new Date(rua.gerado).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`));

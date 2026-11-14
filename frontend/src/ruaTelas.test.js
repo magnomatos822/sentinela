@@ -125,7 +125,7 @@ describe("Modo Rua · Guias e Ajustes", () => {
     expect(raiz.querySelector(".form-contatos input").value).toBe("85 9999");
     expect(raiz.querySelector('.chip[aria-pressed="true"]').textContent).toBe("Escuro");
     expect(raiz.querySelector('[data-acao="esquecer"]')).toBeTruthy();
-    expect(raiz.querySelector('a[href="../index.html"]').textContent).toBe("Retrato completo da casa");
+    expect(raiz.querySelector('a[data-acao="voltar"]').textContent).toBe("Voltar ao painel");
   });
 });
 
