@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { infraCard, saudeCard } from "../teste/blocos";
 import { PainelConectividade } from "./PainelConectividade";
-import { BlocoAlimentos, BlocoCombustivel, BlocoServicos, BlocoVias, PainelInfra } from "./PainelInfra";
+import { BlocoAlimentos, BlocoCombustivel, BlocoRadar, BlocoServicos, BlocoVias, PainelInfra } from "./PainelInfra";
 import { servicosEmCrise } from "../servicos";
 import type { Combustivel, OcorrenciaVia } from "../tipos";
 import { waitFor } from "@testing-library/react";
@@ -133,5 +133,29 @@ describe("Vias e trânsito", () => {
     cleanup();
     render(<BlocoVias v={{ ativo: false }} centro={{ lat: 0, lon: 0 }} />);
     expect(screen.getByText(/^Inativo: defina TOMTOM_KEY/)).toBeTruthy();
+  });
+});
+
+describe("Quedas de internet (Cloudflare Radar)", () => {
+  const agora = Date.parse("2026-11-13T19:30:00Z");
+  const g = Array.from({ length: 6 }, (_, i) => ({ t: new Date(agora - (6 - i) * 3600_000).toISOString(), v: 0.8, normal: 0.82 }));
+  it("estado normal, operadoras e a sua internet em destaque", () => {
+    render(<ProvedorJanela><BlocoRadar agora={agora} r={{ ativo: true, cobertura: true, estado: "Ceará", limiar: 0.7, horas: 2,
+      estado_trafego: { razao: 0.97, horas_abaixo: 0, queda: false, desde: null, ultima_hora: g[5].t, pior_7d: 0.96, grafico: g },
+      operadoras: [{ asn: 28126, nome: "BRISANET SERVICOS DE TELECOMUNICACOES S.A", fatia: 20.6, casa: true, razao: 0.5, queda: true, horas_abaixo: 2, pior_7d: 0.5 },
+        { asn: 26599, nome: "TELEFÔNICA BRASIL S.A", fatia: 4.8, casa: false, razao: 1.01, queda: false, horas_abaixo: 0, pior_7d: 0.9 }],
+      alertas: [{ tipo: "queda", inicio: "2026-11-13T17:00:00Z", fim: null, ativa: true, causa: "POWER_OUTAGE", sua_operadora: true }] }} /></ProvedorJanela>);
+    expect(screen.getByText("97%")).toBeTruthy();
+    expect(screen.getByText(/^Brisanet .* \(sua internet\)$/)).toBeTruthy();
+    expect(screen.getByText("queda há 2 h")).toBeTruthy();
+    expect(screen.getByText(/Queda confirmada · corte de energia · desde .* · ativa/)).toBeTruthy();
+    expect(screen.getByText(/Amarelo com tráfego ≤ 70% do normal por 2 h/)).toBeTruthy();
+  });
+  it("sem token e fora de cobertura", () => {
+    render(<BlocoRadar agora={agora} r={{ ativo: false }} />);
+    expect(screen.getByText("Inativo: este servidor não tem o token do Cloudflare Radar.")).toBeTruthy();
+    cleanup();
+    render(<BlocoRadar agora={agora} r={{ ativo: true, cobertura: false }} />);
+    expect(screen.getByText(/Fonte não cobre sua região/)).toBeTruthy();
   });
 });

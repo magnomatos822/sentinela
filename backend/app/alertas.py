@@ -1,0 +1,122 @@
+"""Alertas por pessoa (U3): aviso no celular pelo ntfy quando o nivel da casa dela sobe.
+
+- Cada pessoa tem um topico proprio e aleatorio ("sentinela-<24+ caracteres>"): quem nao sabe o nome nao assina.
+  Ela instala o app ntfy (gratis, sem conta) e assina pelo link do painel. Pode trocar o topico a qualquer momento.
+- Dispara no ciclo de casas (app/casas.py) so quando o nivel geral da casa SOBE e chega ao minimo escolhido (amarelo
+  ou vermelho), e avisa uma vez quando volta ao normal.
+- A mensagem passa pelo servidor publico do ntfy: leva so o nome da casa (escolhido pela pessoa), o nivel e os
+  contextos afetados. Nada de coordenadas, endereco ou texto de fonte (que pode citar lugares).
+"""
+import base64
+import secrets
+import sqlite3
+import urllib.request
+from datetime import datetime, timezone
+
+from . import config
+from .config import AMARELO, ROTULO, TIMEOUT, UA, VERDE, VERMELHO
+
+NTFY = "https://ntfy.sh"
+NOMES = {"avisos": "Alertas oficiais", "clima": "Tempo", "mar": "Mar e costa", "riscos": "Riscos naturais", "saude": "Saúde",
+         "conectividade": "Conectividade e infraestrutura", "economia": "Economia"}
+
+
+def con(c=None):
+    c = c or sqlite3.connect(config.DB_PATH)
+    c.row_factory = sqlite3.Row
+    c.execute("""CREATE TABLE IF NOT EXISTS alertas(
+        usuario_id INTEGER PRIMARY KEY, topico TEXT UNIQUE NOT NULL, ativo INTEGER NOT NULL DEFAULT 1,
+        nivel_min INTEGER NOT NULL DEFAULT 1, ultimo_nivel INTEGER, ultimo_envio TEXT)""")
+    return c
+
+
+def novo_topico():
+    return f"sentinela-{secrets.token_urlsafe(18).replace('_', 'x').replace('-', 'y').lower()}"
+
+
+def obter(c, usuario_id):
+    r = c.execute("SELECT * FROM alertas WHERE usuario_id=?", (usuario_id,)).fetchone()
+    if not r:
+        return {"ativo": False, "topico": None, "nivel_min": AMARELO, "link": None}
+    return {"ativo": bool(r["ativo"]), "topico": r["topico"], "nivel_min": r["nivel_min"], "link": f"{NTFY}/{r['topico']}",
+            "ultimo_envio": r["ultimo_envio"]}
+
+
+def ativar(c, usuario_id, nivel_min=None):
+    if c.execute("SELECT 1 FROM alertas WHERE usuario_id=?", (usuario_id,)).fetchone():
+        c.execute("UPDATE alertas SET ativo=1 WHERE usuario_id=?", (usuario_id,))
+    else:
+        c.execute("INSERT INTO alertas(usuario_id, topico) VALUES(?,?)", (usuario_id, novo_topico()))
+    if nivel_min is not None:
+        definir_minimo(c, usuario_id, nivel_min)
+    c.commit()
+    return obter(c, usuario_id)
+
+
+def desativar(c, usuario_id):
+    c.execute("UPDATE alertas SET ativo=0 WHERE usuario_id=?", (usuario_id,))
+    c.commit()
+    return obter(c, usuario_id)
+
+
+def trocar_topico(c, usuario_id):
+    """O link antigo para de receber (ex.: foi compartilhado por engano)."""
+    c.execute("UPDATE alertas SET topico=? WHERE usuario_id=?", (novo_topico(), usuario_id))
+    c.commit()
+    return obter(c, usuario_id)
+
+
+def definir_minimo(c, usuario_id, nivel_min):
+    if nivel_min not in (AMARELO, VERMELHO):
+        raise ValueError("nível mínimo: 1 (amarelo) ou 2 (vermelho)")
+    c.execute("UPDATE alertas SET nivel_min=? WHERE usuario_id=?", (nivel_min, usuario_id))
+    c.commit()
+
+
+def enviar(topico, titulo, corpo, prioridade=3, etiquetas="warning", abrir=None):
+    """Publica no ntfy. Falha vira False (o ciclo segue)."""
+    # cabecalho HTTP so aceita latin-1: titulo com acento vai em RFC 2047 (UTF-8 em base64), que o ntfy entende
+    cab = {"Title": f"=?UTF-8?B?{base64.b64encode(titulo.encode('utf-8')).decode()}?=", "Priority": str(prioridade),
+           "Tags": etiquetas, "User-Agent": UA}
+    if abrir:
+        cab["Click"] = abrir
+    try:
+        req = urllib.request.Request(f"{NTFY}/{topico}", data=corpo.encode("utf-8"), headers=cab, method="POST")
+        urllib.request.urlopen(req, timeout=TIMEOUT).close()
+        return True
+    except Exception as e:
+        print(f"alertas: falha ao enviar ({type(e).__name__})")
+        return False
+
+
+def mensagem(nome_casa, geral, niveis):
+    """(titulo, corpo, prioridade, etiquetas) sem nada de localizacao alem do nome que a pessoa escolheu."""
+    if geral == VERDE:
+        return (f"Sentinela · {nome_casa}: normal", "O nível da sua casa voltou ao normal.", 2, "white_check_mark")
+    afetados = [NOMES.get(k, k) for k, v in niveis.items() if v == geral]
+    corpo = f"Nível {ROTULO[geral]} na sua casa" + (f": {', '.join(afetados)}." if afetados else ".") + " Abra o Sentinela para ver o motivo."
+    return (f"Sentinela · {nome_casa}: {ROTULO[geral]}", corpo, 5 if geral == VERMELHO else 4, "rotating_light" if geral == VERMELHO else "warning")
+
+
+def processar(c, resultados, enviar_fn=None):
+    """resultados = {usuario_id: {"geral", "niveis", "nome"}} do ciclo de casas. Avisa quem subiu de nivel (ate o
+    minimo escolhido) e quem voltou ao normal. Devolve a lista de usuarios avisados."""
+    con(c)
+    enviar_fn = enviar_fn or enviar
+    avisados = []
+    for uid, r in resultados.items():
+        geral = r.get("geral")
+        a = c.execute("SELECT * FROM alertas WHERE usuario_id=?", (uid,)).fetchone()
+        if not a or geral is None:
+            continue
+        anterior = a["ultimo_nivel"]
+        subiu = geral >= a["nivel_min"] and geral > (anterior if anterior is not None else VERDE)
+        normalizou = geral == VERDE and anterior is not None and anterior >= a["nivel_min"]
+        if a["ativo"] and (subiu or normalizou):
+            titulo, corpo, prio, tags = mensagem(r.get("nome") or "Casa", geral, r.get("niveis") or {})
+            if enviar_fn(a["topico"], titulo, corpo, prio, tags, config.SENTINELA_URL or None):
+                avisados.append(uid)
+                c.execute("UPDATE alertas SET ultimo_envio=? WHERE usuario_id=?", (datetime.now(timezone.utc).isoformat(), uid))
+        c.execute("UPDATE alertas SET ultimo_nivel=? WHERE usuario_id=?", (geral, uid))
+    c.commit()
+    return avisados

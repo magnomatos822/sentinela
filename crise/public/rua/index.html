@@ -2,27 +2,43 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
 <title>Sentinela · Modo Rua</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="../icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="rua.css">
 </head>
 <body>
-<main>
-  <header class="topo"><b>SENTINELA</b> · modo rua · <a href="viagem.html">viagem de carro</a></header>
-  <form id="entrar" class="entrar" autocomplete="off">
-    <p>Os dados da casa estão criptografados. Digite a senha do retrato de crise.</p>
-    <input id="senha" type="password" placeholder="senha" minlength="12" required autocomplete="current-password">
-    <label class="lembrar"><input id="lembrar" type="checkbox"> lembrar neste aparelho</label>
-    <p class="fraco">Guarda só a chave já derivada, que não pode ser lida nem copiada por esta página. Quem pegar este celular desbloqueado verá os dados da casa.</p>
-    <button type="submit">abrir</button>
+<form id="entrar" class="entrar" autocomplete="off">
+  <div class="entrar-cartao">
+    <a class="voltar-topo" data-voltar href="../index.html">‹ Retrato</a>
+    <p class="marca">SENTINELA</p>
+    <h1>Modo Rua</h1>
+    <p class="fraco">Os dados da sua casa estão protegidos. Digite a senha do seu Modo Rua.</p>
+    <input id="senha" type="password" placeholder="Senha" minlength="12" required autocomplete="current-password" aria-label="Senha">
+    <label class="lembrar"><input id="lembrar" type="checkbox"> Lembrar neste aparelho</label>
+    <button type="submit" class="bt cheio">Abrir</button>
     <p id="msg" class="msg" role="status"></p>
-  </form>
-  <div id="rua" hidden></div>
-</main>
+    <p class="fraco miudo">"Lembrar" guarda só a chave já derivada, que nem esta página consegue ler. Quem pegar o celular desbloqueado verá os dados da casa.</p>
+  </div>
+</form>
+<div id="app" hidden>
+  <header class="topo">
+    <a class="voltar-topo" data-voltar href="../index.html">‹ Retrato</a>
+    <a href="#ajustes" class="bt-icone" data-aba="ajustes" aria-label="Ajustes" data-icone="ajustes"></a>
+  </header>
+  <main id="tela" aria-live="polite"></main>
+  <a id="bt-sos" class="bt-sos" href="#sos" data-icone="sos">SOS · pedir ajuda</a>
+  <nav id="abas" class="abas" aria-label="Seções">
+    <a href="#agora" data-aba="agora" data-icone="ok">Agora</a>
+    <a href="#perto" data-aba="perto" data-icone="local">Perto</a>
+    <a href="#viagem" data-aba="viagem" data-icone="carro">Viagem</a>
+    <a href="#guias" data-aba="guias" data-icone="guias">Guias</a>
+  </nav>
+</div>
 <script type="module" src="inicio.js"></script>
 </body>
 </html>

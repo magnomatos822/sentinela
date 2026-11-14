@@ -16,7 +16,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import ambiente, cache, config, local
+from . import ambiente, cache, config, local, radar
 from .config import (AMARELO, ANA_CACHE_S, VIAS_CACHE_S, VIAS_NOVAS_H, VIAS_NOVAS_MIN, VIAS_RAIO_KM, ANP_ALTA_PCT, ANP_PAGINA, ANP_SEMANAS, IPCA_MESES, OSM_CACHE_S, OSM_RAIO_M, ANA_MEDICAO_VELHA_DIAS, ANA_RAIO_KM, ANA_VOLUME_BAIXO_PCT, INFRA_CACHE_S,
                      JANELAS, ONS_CARGA_QUEDA, ONS_CARGA_QUEDA_H, ONS_CARGA_RAZAO, ONS_EAR_BAIXA_PCT, ONS_EAR_CACHE_S,
                      ONS_PARADO_H, VERDE, VERMELHO)
@@ -510,14 +510,16 @@ def motivos_vias(v):
 # --- card ----------------------------------------------------------------------------------------
 def avaliar(r):
     return ambiente.consolidar(motivos_energia(r.get("energia")) + motivos_agua(r.get("agua"))
-                               + motivos_combustivel(r.get("combustivel")) + motivos_vias(r.get("vias")))
+                               + motivos_combustivel(r.get("combustivel")) + motivos_vias(r.get("vias"))
+                               + radar.motivos(r.get("radar")))
 
 
-BLOCOS = {"energia": energia, "agua": agua, "combustivel": combustivel, "alimentos": alimentos, "vias": vias}
+BLOCOS = {"energia": energia, "agua": agua, "combustivel": combustivel, "alimentos": alimentos, "vias": vias,
+          "radar": radar.trafego}   # queda de trafego de internet no estado e nas operadoras (Cloudflare Radar)
 
 
 def para_ponto(lat, lon, janela="24h"):
-    return ambiente.consultar("infra", lat, lon, janela, BLOCOS, avaliar, opcionais=("vias",))
+    return ambiente.consultar("infra", lat, lon, janela, BLOCOS, avaliar, opcionais=("vias", "radar"))
 
 
 def resumo(r):

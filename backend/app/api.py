@@ -9,10 +9,13 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Query, Response
+import hmac
+
+from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 
 from . import config
-from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, noticias, lugares, observatorio, riscos, saude, tempo, tendencias
+from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, alertas, casas, contas, noticias, pacotes, lugares, observatorio, riscos, saude, tempo, tendencias
 from .coletores import VETORES
 from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
                      ROTULO)
@@ -95,6 +98,33 @@ class Monitor:
             parar.wait(self.intervalo_s)
 
 
+# rotas sem login (healthcheck do Docker, entrar e convite); o resto da API exige sessao
+LIVRES = {"/api/saude", "/api/conta/entrar", "/api/conta/eu", "/api/conta/sair"}
+LIVRES_PREFIXO = "/api/conta/convite/"
+ADMIN = ("/api/coletar", "/api/cache", "/api/backup", "/api/relatorio-crise", "/api/publicacao/", "/api/conta/convites",
+         "/api/conta/usuarios")
+INTERNOS = ("/api/relatorio-crise", "/api/publicacao/", "/api/pacote/")   # aceitam a chave interna (publicador, kit)
+
+
+def _https(request):
+    host = (request.headers.get("host") or "").split(":")[0]
+    publico = config.SENTINELA_URL.startswith("https://") and host and host in config.SENTINELA_URL
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https" or host.endswith(".ts.net") or bool(publico)
+
+
+def _mesma_origem(request):
+    """Protecao contra outro site disparar acoes com o cookie (CSRF): Origin, se vier, tem de ser este host."""
+    origem = request.headers.get("origin")
+    if not origem:
+        return True
+    host = request.headers.get("host") or ""
+    return origem.split("://", 1)[-1] == host
+
+
+def _ip(request):
+    return (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+
+
 def create_app(monitor=None, iniciar_laco=True, sonda=None):
     monitor = monitor or Monitor()
     sonda = sonda or conectividade.sonda
@@ -105,11 +135,164 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         if iniciar_laco:
             threading.Thread(target=monitor.laco, args=(parar,), name="coleta", daemon=True).start()
             threading.Thread(target=sonda.laco, args=(parar,), name="conectividade", daemon=True).start()
+            threading.Thread(target=casas.laco, args=(parar,), name="casas", daemon=True).start()
         yield
         parar.set()
 
-    app = FastAPI(title="Sentinela Fortaleza", version="2.0", lifespan=ciclo_de_vida)
+    app = FastAPI(title="Sentinela", version="2.0", lifespan=ciclo_de_vida)
     app.state.monitor = monitor
+
+    # --- contas (U1): toda a API exige login, salvo o que esta em LIVRES ------------------------------------
+    @app.middleware("http")
+    async def exigir_login(request: Request, chamar):
+        caminho = request.url.path
+        if not config.EXIGIR_LOGIN or not caminho.startswith("/api/") or caminho in LIVRES or caminho.startswith(LIVRES_PREFIXO):
+            return await chamar(request)
+        if caminho.startswith(INTERNOS) and config.SENTINELA_INTERNO and hmac.compare_digest(
+                request.headers.get("x-sentinela-interno", ""), config.SENTINELA_INTERNO):
+            return await chamar(request)     # publicador e kit do pendrive, na rede interna
+        c = contas.con()
+        try:
+            u = contas.usuario_da_sessao(c, request.cookies.get(contas.COOKIE))
+        finally:
+            c.close()
+        if not u:
+            return JSONResponse({"detail": "entre com sua conta"}, status_code=401)
+        if caminho.startswith(ADMIN) and not u["admin"]:
+            return JSONResponse({"detail": "só o administrador"}, status_code=403)
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _mesma_origem(request):
+            return JSONResponse({"detail": "origem não permitida"}, status_code=403)
+        request.state.usuario = u
+        return await chamar(request)
+
+    def _cookie(resposta, request, token):
+        resposta.set_cookie(contas.COOKIE, token, max_age=contas.SESSAO_DIAS * 86400, httponly=True, samesite="lax",
+                            secure=_https(request), path="/")
+
+    @app.post("/api/conta/entrar")
+    def conta_entrar(request: Request, response: Response, login: str = Body(...), senha: str = Body(...)):
+        if not _mesma_origem(request):
+            raise HTTPException(403, "origem não permitida")
+        c = contas.con()
+        try:
+            token = contas.entrar(c, login, senha, ip=_ip(request))
+            u = contas.usuario_da_sessao(c, token)
+        except PermissionError as e:
+            raise HTTPException(429, str(e))
+        except contas.ErroConta as e:
+            raise HTTPException(401, str(e))
+        finally:
+            c.close()
+        _cookie(response, request, token)
+        return u
+
+    @app.get("/api/conta/eu")
+    def conta_eu(request: Request):
+        if not config.EXIGIR_LOGIN:
+            return {"id": 0, "login": "local", "nome": "Local", "admin": True}
+        c = contas.con()
+        try:
+            u = contas.usuario_da_sessao(c, request.cookies.get(contas.COOKIE))
+            primeiro = not contas.ha_usuarios(c)
+        finally:
+            c.close()
+        if not u:
+            raise HTTPException(401, "primeiro administrador ainda não criado" if primeiro else "entre com sua conta")
+        return u
+
+    @app.post("/api/conta/sair")
+    def conta_sair(request: Request, response: Response):
+        c = contas.con()
+        try:
+            contas.sair(c, request.cookies.get(contas.COOKIE))
+        finally:
+            c.close()
+        response.delete_cookie(contas.COOKIE, path="/")
+        return {"ok": True}
+
+    @app.get("/api/conta/convite/{token}")
+    def convite_ver(token: str):
+        c = contas.con()
+        try:
+            return contas.ver_convite(c, token)
+        finally:
+            c.close()
+
+    @app.post("/api/conta/convite/{token}")
+    def convite_aceitar(token: str, request: Request, response: Response, login: str = Body(...), nome: str = Body(...),
+                        senha: str = Body(...)):
+        if not _mesma_origem(request):
+            raise HTTPException(403, "origem não permitida")
+        c = contas.con()
+        try:
+            uid = contas.aceitar_convite(c, token, login, nome, senha)
+            sessao = contas.criar_sessao(c, uid)
+            u = contas.usuario_da_sessao(c, sessao)
+            if u["admin"]:
+                k = casas.con()
+                try:
+                    casas.migrar_admin(k)   # primeiro administrador: ja entra com a casa e o historico do .env
+                except casas.ErroCasa:
+                    pass
+                finally:
+                    k.close()
+        except contas.ErroConta as e:
+            raise HTTPException(422, str(e))
+        finally:
+            c.close()
+        _cookie(response, request, sessao)
+        return u
+
+    @app.get("/api/conta/convites")
+    def convites_lista():
+        c = contas.con()
+        try:
+            return {"convites": contas.convites_pendentes(c)}
+        finally:
+            c.close()
+
+    @app.post("/api/conta/convites")
+    def convites_criar(request: Request, admin: bool = Body(False, embed=True)):
+        c = contas.con()
+        try:
+            conv = contas.criar_convite(c, criado_por=request.state.usuario["id"], admin=admin)
+        finally:
+            c.close()
+        base = (config.SENTINELA_URL or str(request.base_url)).rstrip("/")
+        return {**conv, "link": f"{base}/convite/{conv['token']}"}
+
+    @app.delete("/api/conta/convites/{convite_id}")
+    def convites_cancelar(convite_id: int):
+        c = contas.con()
+        try:
+            contas.cancelar_convite(c, convite_id)
+        finally:
+            c.close()
+        return {"ok": True}
+
+    @app.get("/api/conta/usuarios")
+    def usuarios_lista():
+        c = contas.con()
+        try:
+            return {"usuarios": contas.usuarios(c)}
+        finally:
+            c.close()
+
+    @app.delete("/api/conta/usuarios/{usuario_id}")
+    def usuarios_remover(usuario_id: int, request: Request):
+        c = contas.con()
+        try:
+            contas.remover_usuario(c, usuario_id, request.state.usuario["id"])
+            k = pacotes.con()
+            try:
+                pacotes.remover(k, usuario_id)   # tira o pacote dela da proxima publicacao
+            finally:
+                k.close()
+        except contas.ErroConta as e:
+            raise HTTPException(422, str(e))
+        finally:
+            c.close()
+        return {"ok": True}
 
     @app.get("/api/estado", response_model=Estado)
     def estado():
@@ -231,6 +414,8 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
     def publicacao_crise(nome: str):
         """Arquivos v2 da pagina de crise e do Modo Rua (fase T): estado.bin (muda a cada 15 min) e pontos.bin
         (semanal). Comprimidos e cifrados; conteudo igual = mesmos bytes, para o Firebase responder 304."""
+        if nome == "usuarios.tar":   # U4: pacotes de cada pessoa (u/<id>/...), para o publicador gravar no Firebase
+            return Response(pacotes.tar_publicacao(), media_type="application/x-tar")
         if nome not in ("estado.bin", "pontos.bin"):
             raise HTTPException(404, "arquivo desconhecido")
         if not config.CRISE_SENHA or len(config.CRISE_SENHA) < crise.SENHA_MIN:
@@ -262,9 +447,146 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
         return infraestrutura.servicos_ponto(la, lo)
 
+    @app.get("/api/conta/casa")
+    def casa_ver(request: Request):
+        """A casa de quem esta logado (ou null). Ninguem ve a casa de outra pessoa: nao ha rota para isso."""
+        u = getattr(request.state, "usuario", None)
+        if not u:
+            return {"casa": None}
+        c = casas.con()
+        try:
+            return {"casa": casas.obter(c, u["id"])}
+        except casas.ErroCasa as e:
+            raise HTTPException(503, str(e))
+        finally:
+            c.close()
+
+    @app.put("/api/conta/casa")
+    def casa_salvar(request: Request, nome: str = Body("Casa"), lat: float = Body(...), lon: float = Body(...)):
+        u = request.state.usuario
+        c = casas.con()
+        try:
+            return {"casa": casas.salvar(c, u["id"], nome, lat, lon)}
+        except casas.ErroCasa as e:
+            raise HTTPException(422, str(e))
+        finally:
+            c.close()
+
+    @app.delete("/api/conta/casa")
+    def casa_remover(request: Request):
+        c = casas.con()
+        try:
+            casas.remover(c, request.state.usuario["id"])
+        finally:
+            c.close()
+        return {"ok": True}
+
+    @app.get("/api/conta/modo-rua")
+    def modo_rua_ver(request: Request):
+        c = pacotes.con()
+        try:
+            r = pacotes.obter(c, request.state.usuario["id"])
+        finally:
+            c.close()
+        projeto = config.FIREBASE_PROJETO
+        return {**r, "endereco": f"https://{projeto}.web.app" if projeto and projeto.replace("-", "").isalnum() else None}
+
+    @app.put("/api/conta/modo-rua")
+    def modo_rua_configurar(request: Request, chave_publica: str = Body(...), privada: str = Body(...), sal: str = Body(...),
+                            iter: int = Body(...)):
+        """Recebe a chave publica e a privada JA cifrada pelo navegador (o servidor nao conhece a senha)."""
+        c = pacotes.con()
+        try:
+            r = pacotes.configurar(c, request.state.usuario["id"], chave_publica, privada, sal, iter)
+        except pacotes.ErroPacote as e:
+            raise HTTPException(422, str(e))
+        finally:
+            c.close()
+        threading.Thread(target=pacotes.montar_todos, name="pacotes", daemon=True).start()   # pronto sem esperar o ciclo
+        return r
+
+    @app.delete("/api/conta/modo-rua")
+    def modo_rua_remover(request: Request):
+        c = pacotes.con()
+        try:
+            pacotes.remover(c, request.state.usuario["id"])
+        finally:
+            c.close()
+        return {"ok": True}
+
+    @app.get("/api/pacote/{id_publico}/{nome}")
+    def pacote_arquivo(id_publico: str, nome: str, request: Request):
+        """O pacote de uma pessoa: para ela mesma (servidor local, /crise/u/...) ou para o publicador (chave interna)."""
+        if nome not in ("estado.bin", "pontos.bin", "chave.json"):
+            raise HTTPException(404, "arquivo desconhecido")
+        u = getattr(request.state, "usuario", None)
+        if u:
+            c = pacotes.con()
+            try:
+                if pacotes.dono(c, id_publico) != u["id"]:
+                    raise HTTPException(404, "pacote não encontrado")   # nao revela se o pacote de outra pessoa existe
+            finally:
+                c.close()
+        conteudo = pacotes.arquivo(id_publico, nome)
+        if conteudo is None:
+            raise HTTPException(404, "pacote ainda não montado (aguarde o próximo ciclo)")
+        return Response(conteudo, media_type="application/json" if nome.endswith(".json") else "application/octet-stream")
+
+    @app.get("/api/conta/alertas")
+    def alertas_ver(request: Request):
+        c = alertas.con(casas.con())
+        try:
+            return alertas.obter(c, request.state.usuario["id"])
+        finally:
+            c.close()
+
+    @app.post("/api/conta/alertas")
+    def alertas_mudar(request: Request, acao: str = Body(..., embed=True), nivel_min: Optional[int] = Body(None, embed=True)):
+        """acao: ativar | desativar | trocar | minimo | teste. So os alertas da propria conta."""
+        uid = request.state.usuario["id"]
+        c = alertas.con(casas.con())
+        try:
+            if acao == "ativar":
+                return alertas.ativar(c, uid, nivel_min)
+            if acao == "desativar":
+                return alertas.desativar(c, uid)
+            info = alertas.obter(c, uid)
+            if not info["topico"]:
+                raise HTTPException(409, "ative os alertas primeiro")
+            if acao == "trocar":
+                return alertas.trocar_topico(c, uid)
+            if acao == "minimo":
+                try:
+                    alertas.definir_minimo(c, uid, nivel_min)
+                except ValueError as e:
+                    raise HTTPException(422, str(e))
+                return alertas.obter(c, uid)
+            if acao == "teste":
+                ok = alertas.enviar(info["topico"], "Sentinela · teste", "Os alertas da sua casa chegam assim.", 3, "bell",
+                                    config.SENTINELA_URL or None)
+                if not ok:
+                    raise HTTPException(503, "não consegui falar com o ntfy agora")
+                return {**info, "teste": True}
+            raise HTTPException(422, "ação desconhecida")
+        finally:
+            c.close()
+
     @app.get("/api/historico", response_model=HistoricoNiveis)
-    def historico_niveis(dias: int = Query(7, ge=1, le=30)):
-        """Nivel de cada card em blocos de 3 h (coleta de 15 min no ponto padrao do .env)."""
+    def historico_niveis(request: Request, dias: int = Query(7, ge=1, le=30)):
+        """Nivel de cada card em blocos de 3 h: da casa de quem esta logado (ciclo de casas) ou, sem casa/sem login,
+        do ponto padrao do .env (ciclo de 15 min)."""
+        u = getattr(request.state, "usuario", None)
+        if u:
+            c = casas.con()
+            try:
+                casa = casas.obter(c, u["id"])
+                if casa:
+                    h = casas.historico(c, u["id"], [k for k, *_ in VETORES], dias=dias)
+                    return {**h, "ponto": {"lat": casa["lat"], "lon": casa["lon"]}}
+            except casas.ErroCasa:
+                pass
+            finally:
+                c.close()
         con = banco.db()
         try:
             h = banco.historico_niveis(con, [c for c, *_ in VETORES], dias=dias)

@@ -10,8 +10,13 @@ export interface LocalUsuario {
   pais: { codigo: string; nome: string } | null;
 }
 
-export interface ContextoLocal extends Localizacao {
+export interface Casa { nome: string; lat: number; lon: number }
+
+export interface ContextoLocal extends Omit<Localizacao, "fonte"> {
   local: LocalUsuario | null; // ponto efetivo + pais, resolvido pelo backend (sem servico externo)
+  fonte: Localizacao["fonte"] | "casa"; // "casa" = sem GPS nem lugar escolhido: a casa da pessoa (U2)
+  casa: Casa | null; // casa cadastrada de quem esta logado
+  definirCasa: (c: Casa | null) => void;
 }
 
 const Contexto = createContext<ContextoLocal | null>(null);
@@ -21,7 +26,15 @@ export function urlLocal(p: Ponto | null): string {
 }
 
 export function ProvedorLocalizacao({ children, geo }: { children: ReactNode; geo?: Geolocation }) {
-  const loc = useLocalizacao(geo);
+  const base = useLocalizacao(geo);
+  const [casa, definirCasa] = useState<Casa | null>(null);
+  useEffect(() => {
+    fetch("/api/conta/casa", { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null)).then((j) => j && j.casa && definirCasa(j.casa)).catch(() => {});
+  }, []);
+  // sem GPS e sem lugar escolhido, vale a casa da pessoa (antes era o ponto do servidor)
+  const usaCasa = base.fonte === "servidor" && !!casa;
+  const loc = { ...base, ponto: usaCasa ? { lat: casa!.lat, lon: casa!.lon } : base.ponto, fonte: usaCasa ? "casa" as const : base.fonte };
   const [local, setLocal] = useState<LocalUsuario | null>(null);
   const url = urlLocal(loc.ponto);
 
@@ -34,7 +47,7 @@ export function ProvedorLocalizacao({ children, geo }: { children: ReactNode; ge
     return () => ctrl.abort();
   }, [url]);
 
-  return <Contexto.Provider value={{ ...loc, local }}>{children}</Contexto.Provider>;
+  return <Contexto.Provider value={{ ...loc, local, casa, definirCasa }}>{children}</Contexto.Provider>;
 }
 
 export function useLocal(): ContextoLocal {

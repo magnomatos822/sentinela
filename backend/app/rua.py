@@ -30,7 +30,7 @@ def _iso(t):
 
 
 # --- diagnostico ---------------------------------------------------------------------------------
-def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, serie=None, agora=None):
+def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, serie=None, agora=None, radar=None):
     """{"situacao", "frase", "itens": [{tipo, nivel, texto, fonte}], "guias": [...]}. Entradas ausentes (fonte fora)
     simplesmente nao geram item; `fontes_fora` lista o que nao pode ser conferido."""
     agora = agora or datetime.now(timezone.utc)
@@ -52,6 +52,17 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
     if caidas:
         itens.append({"tipo": "internet", "nivel": AMARELO,
                       "texto": f"Internet em queda em {', '.join(r['nome'] for r in caidas)}", "fonte": "IODA"})
+
+    # Cloudflare Radar: queda de trafego no estado ou numa operadora (fonte independente da IODA)
+    trafego = []
+    if radar and radar.get("cobertura"):
+        e = radar.get("estado_trafego") or {}
+        if e.get("queda"):
+            trafego.append(f"tráfego de internet em {radar['estado']} {round(e['razao'] * 100)}% do normal")
+        trafego += [f"{o['nome']}: tráfego {round(o['razao'] * 100)}% do normal" for o in radar.get("operadoras") or [] if o.get("queda")]
+    if trafego:
+        itens.append({"tipo": "trafego", "nivel": AMARELO, "texto": "; ".join(trafego).capitalize(), "fonte": "Cloudflare Radar"})
+    internet_caiu = bool(caidas or trafego)
 
     for a in avisos_ativos or []:
         itens.append({"tipo": "aviso", "nivel": VERMELHO if (a.get("grau") or 0) >= 2 else AMARELO,
@@ -95,7 +106,7 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
                       "texto": f"Chuva forte prevista: {pico['chuva']:.0f} mm por hora", "fonte": "Open-Meteo"})
 
     # frase-resumo: o cruzamento de fontes independentes e o que diz "nao e so onde voce esta"
-    if queda_energia and caidas:
+    if queda_energia and internet_caiu:
         situacao, frase = "apagao_regional", "Provável apagão regional: energia e internet caíram juntas na região. Não é só onde você está."
     elif queda_energia:
         situacao, frase = "queda_energia", "Queda de energia na região registrada pelo operador nacional (ONS)."
@@ -110,8 +121,10 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
     else:
         situacao, frase = "normal", "Nenhuma falha regional detectada nas fontes conferidas."
 
-    if situacao in ("apagao_regional", "queda_energia") or caidas:
+    if situacao in ("apagao_regional", "queda_energia"):
         guias.append("apagao")
+    elif internet_caiu:
+        guias.append("sem_sinal")
     if transporte:
         guias.append("transporte")
     if fortes or any(i["tipo"] == "aviso" for i in itens):
@@ -195,7 +208,7 @@ def montar(lat, lon):
                        regional=_seguro(lambda: conectividade.regional_para(lat, lon)),
                        avisos_ativos=[{**a, "fonte": av.get("fonte")} for a in av.get("ativos") or [] if a.get("atinge")] if av else None,
                        cidade=(noti or {}).get("cidade") if noti and not (noti.get("erros") or {}).get("cidade") else None,
-                       serie=(t or {}).get("serie"))
+                       serie=(t or {}).get("serie"), radar=(infra or {}).get("radar"))
     return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "pontos": pontos(lat, lon),
             "gerado": datetime.now(timezone.utc).isoformat(),
             # vigia na nuvem: a pagina busca este endereco e usa o diagnostico mais novo (casa sem luz = so o vigia)

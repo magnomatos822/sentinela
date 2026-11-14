@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GUIAS, ORDEM } from "../../crise/public/rua/guias.js";
 import { chegada, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, minutosAPe, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
-import { abrir, derivar, lerOverpass, render } from "../../crise/public/rua/rua.js";
+import { abrir, derivar, lerOverpass } from "../../crise/public/rua/rua.js";
 
 const FORTALEZA = { lat: -3.72, lon: -38.54 };
 const min = (ms) => Math.round(ms / 60000);
@@ -71,7 +71,7 @@ describe("Modo Rua: contas no aparelho", () => {
   });
 });
 
-describe("Modo Rua: tela", () => {
+describe("Modo Rua: dados", () => {
   const pacote = JSON.parse(readFileSync(`${process.cwd()}/src/teste/retrato-cifrado.json`, "utf-8"));
 
   it("abre o retrato com a chave derivada (a mesma de crise.js)", async () => {
@@ -80,51 +80,13 @@ describe("Modo Rua: tela", () => {
     await expect(abrir({ v: 9 }, chave, webcrypto)).rejects.toThrow("formato desconhecido");
   });
 
-  it("monta diagnóstico, luz, casa, pontos, SMS e guias só com texto", () => {
-    const agora = Date.parse("2026-11-12T19:30Z");   // 16:30 em Fortaleza
-    const r = {
-      emergencia: [{ nome: "SAMU", numero: "192" }],
-      rua: {
-        gerado: "2026-11-12T19:20:00Z", casa: { lat: -3.7171, lon: -38.5359 },
-        diagnostico: { situacao: "apagao_regional", frase: "Provável apagão regional.", guias: ["apagao"], fontes_fora: [],
-          itens: [{ tipo: "energia", nivel: 2, texto: "Queda repentina de energia em Nordeste", fonte: "ONS", t: "2026-11-12T19:05:00Z" },
-            { tipo: "noticia", nivel: 0, texto: "<img src=x onerror=alert(1)>", fonte: "imprensa", manchetes: ["<b>x</b>"] }] },
-        pontos: { lista: [{ tipo: "policia", lat: -3.75, lon: -38.54, nome: "2º DP", h24: true, tel: "190" },
-          { tipo: "hospital", lat: -3.74, lon: -38.53, nome: "IJF", h24: false, tel: null }] },
-      },
-    };
-    const raiz = document.createElement("div");
-    render({ r, pos: FORTALEZA, agora, online: false }, raiz);
-    const titulos = [...raiz.querySelectorAll("h2")].map((h) => h.textContent);
-    expect(titulos).toEqual(["O que está acontecendo", "Luz do dia", "Casa", "Perto de você", "Avisar", "O que fazer agora"]);
-    expect(raiz.querySelector(".frase").textContent).toBe("Provável apagão regional.");
-    expect(raiz.querySelector("section").className).toContain("n2");
-    expect(raiz.textContent).toContain("Sem internet agora");
-    expect(raiz.querySelector("img")).toBeNull();                                         // texto perigoso vira texto
-    expect(raiz.textContent).toMatch(/Escurece em 5\d min/);                                  // por do sol 17:26
-    expect(raiz.textContent).toMatch(/5\d\d m · NE/);                                     // casa ~560 m a nordeste
-    expect([...raiz.querySelectorAll("ul.pontos li")].map((li) => li.textContent.trim())[0]).toMatch(/^↑ 2,5 km Hospital · IJF/);
-    expect(raiz.querySelector("ul.pontos a").getAttribute("href")).toBe("tel:190");
-    expect(raiz.querySelector("a.botao.perigo").getAttribute("href")).toMatch(/^sms:\?&body=PRECISO%20DE%20AJUDA/);
-    const guias = [...raiz.querySelectorAll("details.guia")];
-    expect(guias[0].querySelector("summary").textContent).toBe("Apagão");
-    expect(guias[0].open).toBe(true);
-    expect(guias.find((g) => g.querySelector("summary").textContent.startsWith("Sem internet")).open).toBe(true);
-  });
-
-  it("vigia na nuvem: usa o diagnóstico mais novo e diz de onde vem", () => {
+  it("vigia na nuvem: usa o diagnóstico mais novo", () => {
     const casa = { gerado: "2026-11-13T09:00:00Z", diagnostico: { situacao: "normal", frase: "Nada.", itens: [], guias: [] } };
     const vigia = { gerado: "2026-11-13T11:37:00Z", diagnostico: { situacao: "apagao_regional", frase: "Provável apagão regional.", itens: [], guias: ["apagao"] } };
     expect(escolherDiagnostico(casa, vigia).origem).toBe("vigia");
     expect(escolherDiagnostico({ ...casa, gerado: "2026-11-13T12:00:00Z" }, vigia).origem).toBe("casa");
     expect(escolherDiagnostico(casa, null).origem).toBe("casa");
     expect(escolherDiagnostico({}, null)).toEqual({ d: null, gerado: null, origem: null });
-    const raiz = document.createElement("div");
-    render({ r: { rua: casa }, vigia, pos: null, agora: Date.parse("2026-11-13T11:50:00Z") }, raiz);
-    expect(raiz.querySelector(".frase").textContent).toBe("Provável apagão regional.");
-    expect(raiz.textContent).toContain("Vigia na nuvem de 08:37 (há 13 min)");
-    expect(raiz.textContent).toContain("o Sentinela da casa parou de publicar (casa sem luz ou sem internet?). O diagnóstico acima vem do vigia na nuvem.");
-    expect(raiz.querySelector("details.guia.destaque summary").textContent).toBe("Apagão");
   });
 
   it("lê pontos do Overpass (busca perto de você longe de casa)", () => {

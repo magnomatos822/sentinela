@@ -708,6 +708,7 @@ class InfraCard(CardBlocos):
     combustivel: Optional[Combustivel] = None
     alimentos: Optional[Alimentos] = None
     vias: Optional[Vias] = None
+    radar: Optional[dict] = None            # queda de trafego de internet no estado/operadoras (app/radar.py)
 
 
 class LugarServico(BaseModel):

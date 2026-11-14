@@ -34,7 +34,8 @@ docker compose exec -T backend rm -rf /tmp/kit
 echo ">> retrato de crise (criptografado com CRISE_SENHA)"
 cp -r crise/public/. "$KIT/pagina/"
 rm -f "$KIT/pagina/sw.js"         # arquivo local nao usa service worker
-curl -sf -m 120 "http://localhost:$PORTA/api/relatorio-crise" -o "$KIT/pagina/retrato.json" \
+INTERNO=$(grep -E '^SENTINELA_INTERNO=' .env 2>/dev/null | cut -d= -f2-)   # a API exige login; o kit usa a chave interna
+curl -sf -m 120 -H "X-Sentinela-Interno: $INTERNO" "http://localhost:$PORTA/api/relatorio-crise" -o "$KIT/pagina/retrato.json" \
   || { echo "!! o backend nao entregou o retrato (CRISE_SENHA definida no .env?)"; exit 1; }
 { printf 'window.RETRATO = '; cat "$KIT/pagina/retrato.json"; printf ';\n'; } > "$KIT/pagina/retrato.js"
 sed -i 's|<script type="module" src="inicio.js"></script>|<script src="retrato.js"></script><script type="module" src="inicio.js"></script>|' "$KIT/pagina/index.html"

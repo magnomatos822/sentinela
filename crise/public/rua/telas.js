@@ -1,0 +1,358 @@
+// Modo Rua · telas. Cada funcao desenha uma aba a partir do estado `e` (sem rede, sem efeitos): testaveis.
+// e = {r (retrato decifrado), vigia, vigiaErro, pos, precisao, direcao (bussola), online, agora, perto (pontos buscados
+// longe da casa), casaPropria (casa marcada neste aparelho), contatos, tema, filtro, aberto (ponto expandido),
+// guia (guia aberto), lembrada (chave guardada)}.
+// Nada vindo dos dados vira HTML: so textContent e atributos.
+import { GUIAS, ORDEM } from "./guias.js";
+import { ICONE_TIPO, icone } from "./icones.js";
+import { distanciaKm, duracao, escolherDiagnostico, guiasPara, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
+  pontosEssenciais, rumo, textoSms } from "./logica.js";
+
+export const NIVEIS = [
+  { palavra: "Normal", classe: "n0", icone: "ok" },
+  { palavra: "Atenção", classe: "n1", icone: "atencao" },
+  { palavra: "Perigo", classe: "n2", icone: "perigo" },
+];
+export const NOMES_TIPO = { policia: "Polícia", bombeiros: "Bombeiros", hospital: "Hospital", upa: "Clínica/UPA", farmacia: "Farmácia",
+  posto: "Posto", estacao: "Estação", terminal: "Terminal" };
+export const FILTROS = [
+  ["todos", "Todos", null], ["saude", "Saúde", ["hospital", "upa"]], ["policia", "Polícia", ["policia"]],
+  ["farmacia", "Farmácia", ["farmacia"]], ["posto", "Posto", ["posto"]], ["transporte", "Transporte", ["estacao", "terminal"]],
+  ["bombeiros", "Bombeiros", ["bombeiros"]],
+];
+const ACAO = {
+  apagao_regional: "Economize bateria e volte para casa antes de escurecer.",
+  queda_energia: "Economize bateria e planeje a volta para casa.",
+  transporte: "Decida cedo como voltar e avise alguém do seu caminho.",
+  aviso: "Siga o aviso oficial: veja o guia da situação.",
+  chuva: "Abrigue-se e não atravesse água corrente.",
+};
+const ICONE_GUIA = { apagao: "raio", transporte: "onibus", anoitecer: "lua", chuva: "chuva", calor: "calor", sem_sinal: "semSinal" };
+
+// --- utilitarios -------------------------------------------------------------------------------------------------
+export function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto !== undefined && texto !== null) e.textContent = String(texto);
+  return e;
+}
+const hora = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+export const km = (v) => (v < 1 ? `${Math.round(v * 1000)} m` : `${v.toFixed(1).replace(".", ",")} km`);
+const tel = (n) => `tel:${String(n).replace(/[^0-9+]/g, "")}`;
+const curto = (nome, max = 34) => (nome && nome.length > max ? `${nome.slice(0, max - 1)}…` : nome);
+
+function seta(graus, direcao, classe = "seta") {
+  const s = icone("seta", `ic ${classe}`);
+  s.style.transform = `rotate(${Math.round(direcao == null ? graus : graus - direcao)}deg)`;
+  return s;
+}
+function botao(texto, acao, classe = "bt", extra = {}) {
+  const b = el("button", classe, texto);
+  b.type = "button";
+  b.dataset.acao = acao;
+  for (const [k, v] of Object.entries(extra)) b.dataset[k] = v;
+  return b;
+}
+function link(texto, href, classe = "bt") {
+  const a = el("a", classe, texto);
+  a.href = href;
+  return a;
+}
+
+export const casaDe = (e) => e.casaPropria || (e.r && e.r.rua && e.r.rua.casa) || null;
+export const pontosDe = (e) => (e.perto && e.perto.length ? e.perto : (e.r && e.r.rua && e.r.rua.pontos && e.r.rua.pontos.lista)) || [];
+export const luzDe = (e) => { const p = e.pos || casaDe(e); return p ? luz(p.lat, p.lon, e.agora) : null; };
+
+/** Estado geral da faixa: nivel (0-2), palavra, frase e a acao mais importante. */
+export function situacao(e) {
+  const rua = (e.r && e.r.rua) || {};
+  const esc = escolherDiagnostico(rua, e.vigia);
+  const d = esc.d;
+  const l = luzDe(e);
+  let nivel = d && d.itens && d.itens.length ? Math.max(...d.itens.map((i) => i.nivel)) : 0;
+  let frase = d ? d.frase : "Ainda sem diagnóstico: o Sentinela da casa não publicou o Modo Rua.";
+  let acao = d && ACAO[d.situacao];
+  const casa = casaDe(e);
+  const longe = e.pos && casa ? distanciaKm(e.pos, casa) : null;
+  if (!acao && l && longe != null && longe > 1) {
+    const min = minutosAPe(longe), falta = l.dia ? (l.porMs - e.agora) / 60000 : -1;
+    const normal = !d || d.situacao === "normal";
+    if (!l.dia) {
+      acao = "Prefira caminhos iluminados e movimentados, ou peça carona."; nivel = Math.max(nivel, 1);
+      if (normal) frase = `Escureceu e você está a ${km(longe)} de casa.`;
+    } else if (falta < min + 30) {
+      acao = `Escurece em ${duracao(falta)}: hora de voltar para casa.`; nivel = Math.max(nivel, 1);
+      if (normal) frase = `Você está a ${km(longe)} de casa (${duracao(min)} a pé) e o dia está acabando.`;
+    }
+  }
+  if (!acao && d && d.situacao === "normal" && (d.guias || []).includes("sem_sinal")) acao = "Use SMS: este app funciona sem internet.";
+  return { nivel, frase, acao: acao || "Nada fora do normal agora.", diag: d, origem: esc.origem, gerado: esc.gerado };
+}
+
+// --- AGORA ------------------------------------------------------------------------------------------------------
+function tile(rotulo, valor, sub, ic, classe = "", acao = null) {
+  const t = el(acao ? "button" : "div", `tile ${classe}`);
+  if (acao) { t.type = "button"; t.dataset.acao = acao; }
+  const cab = el("div", "tile-rot");
+  cab.appendChild(icone(ic));
+  cab.appendChild(el("span", "", rotulo));
+  t.appendChild(cab);
+  const v = el("div", "tile-val");
+  if (valor instanceof Node) v.appendChild(valor); else v.textContent = valor;
+  t.appendChild(v);
+  if (sub) t.appendChild(el("div", "tile-sub", sub));
+  return t;
+}
+
+export function renderAgora(e, raiz) {
+  raiz.textContent = "";
+  const s = situacao(e);
+  const n = NIVEIS[s.nivel] || NIVEIS[0];
+  const faixa = el("section", `faixa ${n.classe}`);
+  faixa.setAttribute("aria-label", `Estado: ${n.palavra}`);
+  const topo = el("div", "faixa-topo");
+  topo.appendChild(icone(n.icone, "ic grande"));
+  topo.appendChild(el("span", "faixa-palavra", n.palavra.toUpperCase()));
+  faixa.appendChild(topo);
+  faixa.appendChild(el("p", "faixa-frase", s.frase));
+  faixa.appendChild(el("p", "faixa-acao", `→ ${s.acao}`));
+  // detalhes e fontes so se pedir
+  const por = el("details", "porque");
+  por.appendChild(el("summary", "", "por quê?"));
+  const ul = el("ul");
+  for (const i of (s.diag && s.diag.itens) || []) {
+    const li = el("li", `n${i.nivel}`, `${i.texto}${i.t ? ` (${hora(Date.parse(i.t))})` : ""}`);
+    li.appendChild(el("span", "fonte", ` · ${i.fonte}`));
+    for (const m of i.manchetes || []) li.appendChild(el("div", "manchete", m));
+    ul.appendChild(li);
+  }
+  if (!ul.children.length) ul.appendChild(el("li", "", "Nenhuma falha nas fontes conferidas."));
+  por.appendChild(ul);
+  const fora = s.diag && s.diag.fontes_fora;
+  if (fora && fora.length) por.appendChild(el("p", "fraco", `Não foi possível conferir: ${fora.join(", ")}.`));
+  if (s.origem === "vigia") por.appendChild(el("p", "fraco", "Diagnóstico do vigia na nuvem (a casa parou de publicar)."));
+  if (e.vigiaErro) por.appendChild(el("p", "fraco", e.vigiaErro));
+  faixa.appendChild(por);
+  raiz.appendChild(faixa);
+
+  const grade = el("div", "tiles");
+  const l = luzDe(e);
+  if (!l) grade.appendChild(tile("Escurece", "—", "sem localização", "sol"));
+  else if (l.dia) grade.appendChild(tile("Escurece em", duracao((l.porMs - e.agora) / 60000), `às ${hora(l.porMs)}`, "sol", l.porMs - e.agora < 3600_000 ? "n1" : ""));
+  else grade.appendChild(tile("Escuro desde", hora(l.porMs), `amanhece ${hora(l.nascerMs)}`, "lua", "n1"));
+
+  const casa = casaDe(e);
+  if (!casa) grade.appendChild(tile("Casa", "—", "defina em ajustes", "casa", "", "ir-ajustes"));
+  else if (!e.pos) grade.appendChild(tile("Casa", "—", "esperando localização", "casa"));
+  else {
+    const dist = distanciaKm(e.pos, casa), g = rumo(e.pos, casa);
+    const v = el("span", "com-seta");
+    v.appendChild(seta(g, e.direcao));
+    v.appendChild(document.createTextNode(km(dist)));
+    grade.appendChild(tile("Casa", v, dist < 0.1 ? "você está em casa" : `${duracao(minutosAPe(dist))} a pé · ${pontoCardeal(g)}`, "casa"));
+  }
+
+  const lista = e.pos ? pontosEssenciais(pontosDe(e).filter((p) => ["hospital", "upa", "policia"].includes(p.tipo)), e.pos, 1) : [];
+  if (lista.length) {
+    const p = lista[0];
+    const v = el("span", "com-seta");
+    v.appendChild(seta(p.graus, e.direcao));
+    v.appendChild(document.createTextNode(km(p.km)));
+    grade.appendChild(tile(NOMES_TIPO[p.tipo], v, curto(p.nome, 22) || "mais perto", ICONE_TIPO[p.tipo], "", "ir-perto"));
+  } else grade.appendChild(tile("Mais perto", "—", e.pos ? "nenhum ponto guardado aqui" : "esperando localização", "hospital", "", "ir-perto"));
+
+  const idade = s.gerado ? idadeMin(s.gerado, e.agora) : null;
+  grade.appendChild(tile(e.online ? "Internet" : "Sem internet", e.online ? "conectado" : "offline",
+    idade == null ? "sem dados da casa"
+      : `dados de ${hora(Date.parse(s.gerado))}${idade > 60 ? ` (há ${duracao(idade)})` : ""}${s.origem === "vigia" ? " · vigia" : ""}`,
+    e.online ? "sinal" : "semSinal", e.online && (idade == null || idade <= 75) ? "" : "n1"));
+  raiz.appendChild(grade);
+}
+
+// --- PERTO ------------------------------------------------------------------------------------------------------
+export function renderPerto(e, raiz) {
+  raiz.textContent = "";
+  raiz.appendChild(el("h1", "titulo", "Perto de você"));
+  const chips = el("div", "chips");
+  chips.setAttribute("role", "toolbar");
+  for (const [id, rotulo] of FILTROS) {
+    const b = botao(rotulo, "filtro", `chip${(e.filtro || "todos") === id ? " ativo" : ""}`, { valor: id });
+    b.setAttribute("aria-pressed", String((e.filtro || "todos") === id));
+    chips.appendChild(b);
+  }
+  raiz.appendChild(chips);
+  if (!e.pos) { raiz.appendChild(el("p", "vazio", "Esperando a localização do aparelho (permita o acesso à localização).")); return; }
+  const tipos = (FILTROS.find(([id]) => id === (e.filtro || "todos")) || FILTROS[0])[2];
+  const todos = pontosDe(e);
+  const pts = tipos ? pontosEssenciais(todos.filter((p) => tipos.includes(p.tipo)), e.pos, 20)
+    : pontosEssenciais(todos, e.pos, 20);
+  if (!pts.length) {
+    const pend = e.r && e.r.rua && e.r.rua.pontos && e.r.rua.pontos.pendente;
+    raiz.appendChild(el("p", "vazio", pend ? "A lista de pontos ainda está sendo montada pelo Sentinela da casa." : "Nenhum ponto deste tipo guardado para esta área."));
+    return;
+  }
+  const ul = el("ul", "lista");
+  pts.forEach((p, i) => {
+    const id = `${p.tipo}:${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+    const li = el("li", e.aberto === id ? "aberto" : "");
+    const linha = botao("", "abrir-ponto", "linha", { valor: id });
+    linha.setAttribute("aria-expanded", String(e.aberto === id));
+    linha.appendChild(icone(ICONE_TIPO[p.tipo] || "local", "ic tipo"));
+    const txt = el("span", "linha-txt");
+    txt.appendChild(el("span", "linha-nome", curto(p.nome) || NOMES_TIPO[p.tipo]));
+    txt.appendChild(el("span", "linha-sub", `${p.nome ? NOMES_TIPO[p.tipo] : "sem nome no mapa"}${p.h24 ? " · 24 h" : ""}`));
+    linha.appendChild(txt);
+    const dist = el("span", "linha-dist");
+    dist.appendChild(seta(p.graus, e.direcao, "seta peq"));
+    dist.appendChild(document.createTextNode(km(p.km)));
+    linha.appendChild(dist);
+    li.appendChild(linha);
+    if (e.aberto === id) {
+      const det = el("div", "linha-det");
+      if (p.nome && p.nome.length > 34) det.appendChild(el("p", "", p.nome));
+      const acoes = el("div", "acoes");
+      acoes.appendChild(link("Ir com o Google Maps", `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking`, "bt"));
+      if (p.tel) acoes.appendChild(link(`Ligar ${p.tel}`, tel(p.tel), "bt"));
+      det.appendChild(acoes);
+      li.appendChild(det);
+    }
+    ul.appendChild(li);
+    if (i === 0 && p.km > 5) raiz.appendChild(el("p", "aviso-txt", "Você está fora da área guardada: os pontos podem estar longe."));
+  });
+  raiz.appendChild(ul);
+  raiz.appendChild(el("p", "rodape", "Do OpenStreetMap: mostra onde fica, não se está aberto agora."));
+}
+
+// --- SOS --------------------------------------------------------------------------------------------------------
+const PRINCIPAIS = ["190", "192", "193", "112", "911"];
+export function renderSos(e, raiz) {
+  raiz.textContent = "";
+  raiz.appendChild(el("h1", "titulo perigo", "Pedir ajuda"));
+  const nums = (e.r && e.r.emergencia) || [{ nome: "Emergência", numero: "112" }];
+  const principais = nums.filter((t) => PRINCIPAIS.includes(String(t.numero))).slice(0, 3);
+  const lista = principais.length ? principais : nums.slice(0, 3);
+  const grade = el("div", "ligar");
+  for (const t of lista) {
+    const a = link("", tel(t.numero), "ligar-bt");
+    a.appendChild(icone("telefone"));
+    a.appendChild(el("span", "ligar-num", t.numero));
+    a.appendChild(el("span", "ligar-nome", t.nome));
+    grade.appendChild(a);
+  }
+  raiz.appendChild(grade);
+  const resto = nums.filter((t) => !lista.includes(t));
+  if (resto.length) {
+    const mais = el("details", "mais");
+    mais.appendChild(el("summary", "", "Mais números"));
+    const ul = el("ul", "mais-lista");
+    for (const t of resto) { const li = el("li"); li.appendChild(link(`${t.nome} · ${t.numero}`, tel(t.numero), "bt fraco-bt")); ul.appendChild(li); }
+    mais.appendChild(ul);
+    raiz.appendChild(mais);
+  }
+
+  raiz.appendChild(el("h2", "sub", "Avisar a família por SMS"));
+  const sms = el("div", "acoes");
+  const contatos = e.contatos || [];
+  sms.appendChild(link("Estou bem", linkSms(contatos, textoSms("bem", e.pos, e.agora)), "bt"));
+  sms.appendChild(link("Preciso de ajuda", linkSms(contatos, textoSms("ajuda", e.pos, e.agora)), "bt perigo"));
+  raiz.appendChild(sms);
+  raiz.appendChild(el("p", "fraco", contatos.length ? `Para: ${contatos.join(", ")}` : "Sem contatos salvos: o SMS abre para você escolher. Salve em ajustes."));
+
+  raiz.appendChild(el("h2", "sub", "Sua posição (para ditar)"));
+  const coord = el("div", "coord");
+  if (e.pos) {
+    coord.appendChild(el("div", "coord-num", `${e.pos.lat.toFixed(5)}, ${e.pos.lon.toFixed(5)}`));
+    if (e.precisao) coord.appendChild(el("div", "fraco", `precisão de ±${Math.round(e.precisao)} m`));
+    coord.appendChild(botao("Copiar", "copiar", "bt fraco-bt", { valor: `${e.pos.lat.toFixed(5)}, ${e.pos.lon.toFixed(5)}` }));
+  } else coord.appendChild(el("div", "fraco", "Esperando a localização do aparelho."));
+  raiz.appendChild(coord);
+}
+
+// --- GUIAS ------------------------------------------------------------------------------------------------------
+export function renderGuias(e, raiz) {
+  raiz.textContent = "";
+  const s = situacao(e);
+  const destaque = guiasPara(s.diag, luzDe(e), e.agora, !e.online);
+  if (e.guia && GUIAS[e.guia]) {
+    const g = GUIAS[e.guia];
+    raiz.appendChild(botao("‹ Guias", "guia-voltar", "voltar"));
+    const t = el("h1", "titulo");
+    t.appendChild(icone(ICONE_GUIA[e.guia] || "guias", "ic grande"));
+    t.appendChild(document.createTextNode(g.titulo));
+    raiz.appendChild(t);
+    const ol = el("ol", "passos");
+    for (const p of g.passos) ol.appendChild(el("li", "", p));
+    raiz.appendChild(ol);
+    raiz.appendChild(el("p", "rodape", "Orientação geral; siga sempre a instrução das autoridades locais."));
+    return;
+  }
+  raiz.appendChild(el("h1", "titulo", "O que fazer"));
+  const grade = el("div", "guias");
+  for (const k of [...destaque, ...ORDEM.filter((x) => !destaque.includes(x))]) {
+    const b = botao("", "guia", `guia-bt${destaque.includes(k) ? " destaque" : ""}`, { valor: k });
+    b.appendChild(icone(ICONE_GUIA[k] || "guias", "ic grande"));
+    b.appendChild(el("span", "", GUIAS[k].titulo));
+    if (destaque.includes(k)) b.appendChild(el("span", "selo", "agora"));
+    grade.appendChild(b);
+  }
+  raiz.appendChild(grade);
+}
+
+// --- AJUSTES ----------------------------------------------------------------------------------------------------
+function grupo(raiz, titulo) {
+  const g = el("section", "grupo");
+  g.appendChild(el("h2", "sub", titulo));
+  raiz.appendChild(g);
+  return g;
+}
+export function renderAjustes(e, raiz) {
+  raiz.textContent = "";
+  raiz.appendChild(el("h1", "titulo", "Ajustes"));
+  const c = grupo(raiz, "Casa");
+  c.appendChild(el("p", "fraco", e.casaPropria ? "Casa marcada neste aparelho." : "Casa: a do Sentinela (vem no pacote cifrado)."));
+  const ac = el("div", "acoes");
+  ac.appendChild(botao("Minha casa é aqui", "casa-aqui", "bt"));
+  if (e.casaPropria) ac.appendChild(botao("Usar a casa do Sentinela", "casa-padrao", "bt fraco-bt"));
+  c.appendChild(ac);
+
+  const f = grupo(raiz, "Contatos da família (SMS)");
+  const form = el("form", "form-contatos");
+  const inp = el("input");
+  inp.name = "contatos"; inp.type = "tel"; inp.placeholder = "telefones separados por vírgula"; inp.value = (e.contatos || []).join(", ");
+  inp.setAttribute("aria-label", "Telefones da família");
+  const salvar = el("button", "bt", "Salvar");
+  salvar.type = "submit";
+  form.appendChild(inp); form.appendChild(salvar);
+  f.appendChild(form);
+  f.appendChild(el("p", "fraco", "Ficam só neste aparelho."));
+
+  const b = grupo(raiz, "Bússola");
+  b.appendChild(el("p", "fraco", e.direcao == null ? "Desligada: as setas apontam em relação ao norte (topo da tela)." : "Ligada: as setas apontam para a frente do celular (±15°)."));
+  if (e.direcao == null) b.appendChild(botao("Ativar bússola", "bussola", "bt"));
+
+  const t = grupo(raiz, "Tema");
+  const tem = el("div", "chips");
+  for (const [id, rotulo] of [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]]) {
+    const bt = botao(rotulo, "tema", `chip${(e.tema || "auto") === id ? " ativo" : ""}`, { valor: id });
+    bt.setAttribute("aria-pressed", String((e.tema || "auto") === id));
+    tem.appendChild(bt);
+  }
+  t.appendChild(tem);
+
+  const s = grupo(raiz, "Senha");
+  s.appendChild(el("p", "fraco", e.lembrada ? "A chave está lembrada neste aparelho: abre sem digitar a senha." : "A senha não está lembrada neste aparelho."));
+  if (e.lembrada) s.appendChild(botao("Esquecer neste aparelho", "esquecer", "bt fraco-bt"));
+
+  if (e.pessoal) {
+    const p = grupo(raiz, "Este aparelho");
+    p.appendChild(el("p", "fraco", "Abre o seu pacote pessoal (a sua casa), cifrado com a sua senha do Modo Rua."));
+    p.appendChild(botao("Desvincular este aparelho", "desvincular", "bt fraco-bt"));
+  }
+
+  const o = grupo(raiz, "Mais");
+  const ao = el("div", "acoes");
+  ao.appendChild(link("Retrato completo da casa", "../index.html", "bt fraco-bt"));
+  o.appendChild(ao);
+  const rua = (e.r && e.r.rua) || {};
+  if (rua.gerado) o.appendChild(el("p", "fraco", `Dados da casa de ${new Date(rua.gerado).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`));
+}

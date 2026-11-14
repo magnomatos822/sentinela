@@ -5,7 +5,7 @@
 const ARQUIVOS = "sentinela-arquivos";
 const DADOS = "sentinela-dados";
 const CHAVE_MANIFESTO = "__manifesto__";
-const E_DADO = /\/(estado\.bin|pontos\.bin|retrato\.json)$/;
+const E_DADO = /\/(estado\.bin|pontos\.bin|retrato\.json|chave\.json)$/;   // inclui /u/<id>/ (pacote pessoal)
 
 const url = (caminho) => new URL(caminho, self.registration.scope).href;
 

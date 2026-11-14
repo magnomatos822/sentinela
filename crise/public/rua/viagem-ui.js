@@ -177,21 +177,44 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
   raiz.appendChild(bt);
 }
 
-export function iniciar(doc = document) {
-  const form = doc.getElementById("buscar"), res = doc.getElementById("resultados"), msg = doc.getElementById("msg");
-  const raiz = doc.getElementById("plano"), planejamento = doc.getElementById("planejar");
-  const estado = { pos: null, plano: ler(ARMAZEM.plano) };
+/** Aba Viagem dentro do Modo Rua (app.js): formulario de planejamento ou o plano guardado. `estado` traz a posicao
+ * do GPS compartilhado (estado.pos); `redesenhar` atualiza a aba quando a posicao muda. Devolve {desenhar}. */
+export function montarViagem(raiz, estado) {
+  const plano = { atual: ler(ARMAZEM.plano) };
+  raiz.textContent = "";
+  const cab = el("h1", "titulo", "Viagem de carro");
+  const form = el("form", "form-contatos");
+  form.setAttribute("role", "search");
+  const destino = el("input");
+  destino.type = "search"; destino.placeholder = "Para onde? (cidade, estado)"; destino.required = true;
+  destino.setAttribute("aria-label", "Destino");
+  const buscar = el("button", "bt", "Buscar");
+  buscar.type = "submit";
+  form.appendChild(destino); form.appendChild(buscar);
+  const rotSaida = el("label", "fraco", "Saída (vazio = agora)");
+  const saida = el("input", "campo");
+  saida.type = "datetime-local";
+  rotSaida.appendChild(saida);
+  const msg = el("p", "msg");
+  msg.setAttribute("role", "status");
+  const res = el("div", "opcoes");
+  const nota = el("p", "fraco", "Planeje com internet antes de sair: o plano fica neste aparelho e funciona sem sinal na estrada.");
+  const planejamento = el("section", "planejar");
+  for (const x of [cab, form, rotSaida, msg, res, nota]) planejamento.appendChild(x);
+  const vista = el("div", "plano");
+  raiz.appendChild(planejamento);
+  raiz.appendChild(vista);
   const desenhar = () => {
-    planejamento.hidden = !!estado.plano;
-    raiz.hidden = !estado.plano;
-    if (estado.plano) renderPlano(estado.plano, raiz, estado.pos);
+    planejamento.hidden = !!plano.atual;
+    vista.hidden = !plano.atual;
+    if (plano.atual) renderPlano(plano.atual, vista, estado.pos);
   };
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     res.textContent = "";
     msg.textContent = "Buscando…";
     try {
-      const lista = await buscarDestino(doc.getElementById("destino").value);
+      const lista = await buscarDestino(destino.value);
       msg.textContent = lista.length ? "Escolha o destino:" : "Nada encontrado. Tente cidade e estado.";
       for (const d of lista) {
         const b = el("button", "opcao", d.nome);
@@ -199,11 +222,10 @@ export function iniciar(doc = document) {
         b.addEventListener("click", async () => {
           if (!estado.pos) { msg.textContent = "Esperando a localização do aparelho para saber de onde você sai."; return; }
           res.textContent = "";
-          const quando = doc.getElementById("saida").value;
-          const saida = quando ? Date.parse(quando) : Date.now();
+          const quando = saida.value ? Date.parse(saida.value) : Date.now();
           try {
-            estado.plano = await planejar(estado.pos, d, saida, (t) => { msg.textContent = t; });
-            gravar(ARMAZEM.plano, estado.plano);
+            plano.atual = await planejar(estado.pos, d, quando, (t) => { msg.textContent = t; });
+            gravar(ARMAZEM.plano, plano.atual);
             msg.textContent = "";
             desenhar();
           } catch { msg.textContent = "Não consegui calcular a rota (sem internet ou serviço fora). Tente de novo."; }
@@ -212,13 +234,10 @@ export function iniciar(doc = document) {
       }
     } catch { msg.textContent = "Busca indisponível agora (sem internet?)."; }
   });
-  raiz.addEventListener("click", (ev) => {
-    if (ev.target.dataset && ev.target.dataset.acao === "apagar") { estado.plano = null; gravar(ARMAZEM.plano, null); desenhar(); }
+  vista.addEventListener("click", (ev) => {
+    const alvo = ev.target.closest ? ev.target.closest("[data-acao]") : ev.target;
+    if (alvo && alvo.dataset && alvo.dataset.acao === "apagar") { plano.atual = null; gravar(ARMAZEM.plano, null); desenhar(); }
   });
-  if ("geolocation" in navigator) {
-    navigator.geolocation.watchPosition((p) => { estado.pos = { lat: p.coords.latitude, lon: p.coords.longitude }; desenhar(); },
-      () => {}, { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
-  }
-  setInterval(desenhar, 60000);
   desenhar();
+  return { desenhar };
 }

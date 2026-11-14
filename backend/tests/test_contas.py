@@ -1,0 +1,151 @@
+"""Contas (U1): convites, senha com hash, sessao em cookie, bloqueio, permissao em TODA rota e chave interna."""
+import pytest
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from app import config, contas
+from app.api import ADMIN, LIVRES, LIVRES_PREFIXO, Monitor, create_app
+
+SENHA = "senha-muito-forte-1"
+
+
+@pytest.fixture
+def app(monkeypatch):
+    monkeypatch.setattr(config, "EXIGIR_LOGIN", True)
+    monkeypatch.setattr(config, "SENTINELA_INTERNO", "chave-interna-de-teste")
+    contas._tentativas.clear()
+    return create_app(Monitor(executar=lambda: None), iniciar_laco=False)
+
+
+def cliente(app):
+    return TestClient(app, base_url="http://testserver")
+
+
+def criar(app, admin=False, login="maria"):
+    c = contas.con()
+    conv = contas.criar_convite(c, admin=admin)
+    c.close()
+    t = cliente(app)
+    r = t.post(f"/api/conta/convite/{conv['token']}", json={"login": login, "nome": "Maria Souza", "senha": SENHA})
+    assert r.status_code == 200, r.text
+    return t, conv
+
+
+def test_senha_guardada_so_como_hash():
+    h = contas.hash_senha("abc-segura-123")
+    assert h.startswith("scrypt$") and "abc-segura-123" not in h
+    assert contas.confere_senha("abc-segura-123", h) and not contas.confere_senha("outra", h)
+    assert contas.hash_senha("abc-segura-123") != h                     # sal novo a cada vez
+    assert contas.confere_senha("x", "lixo") is False
+
+
+def test_convite_uso_unico_vencido_e_validacoes(app):
+    t, conv = criar(app, login="maria")
+    assert t.get("/api/conta/eu").json()["login"] == "maria"             # aceitar ja entra
+    r = cliente(app).post(f"/api/conta/convite/{conv['token']}", json={"login": "joao", "nome": "João", "senha": SENHA})
+    assert r.status_code == 422 and "já usado" in r.json()["detail"]
+    c = contas.con()
+    velho = contas.criar_convite(c, dias=-1)
+    novo = contas.criar_convite(c)
+    c.close()
+    assert cliente(app).get(f"/api/conta/convite/{velho['token']}").json() == {"valido": False, "admin": False}
+    assert cliente(app).get(f"/api/conta/convite/{novo['token']}").json() == {"valido": True, "admin": False}
+    for corpo, trecho in [({"login": "Jo", "nome": "J", "senha": SENHA}, "login"), ({"login": "joao", "nome": "J", "senha": "curta"}, "senha"),
+                          ({"login": "maria", "nome": "Outra", "senha": SENHA}, "já existe")]:
+        r = cliente(app).post(f"/api/conta/convite/{novo['token']}", json=corpo)
+        assert r.status_code == 422 and trecho in r.json()["detail"]
+    c = contas.con()
+    assert "senha-muito-forte-1" not in str(c.execute("SELECT * FROM usuarios").fetchall())
+    assert novo["token"] not in str(c.execute("SELECT * FROM convites").fetchall())   # so o hash do token
+    c.close()
+
+
+def test_entrar_sair_e_mesmo_erro_para_quem_nao_existe(app):
+    criar(app, login="maria")
+    t = cliente(app)
+    assert t.get("/api/conta/eu").status_code == 401
+    r1 = t.post("/api/conta/entrar", json={"login": "maria", "senha": "errada-errada"})
+    r2 = t.post("/api/conta/entrar", json={"login": "ninguem", "senha": "errada-errada"})
+    assert r1.status_code == r2.status_code == 401 and r1.json() == r2.json()
+    r = t.post("/api/conta/entrar", json={"login": " MARIA ", "senha": SENHA})
+    assert r.status_code == 200 and r.json()["nome"] == "Maria Souza"
+    cookie = r.headers["set-cookie"]
+    assert "HttpOnly" in cookie and "SameSite=lax" in cookie and "Secure" not in cookie   # http local
+    assert t.get("/api/tempo").status_code != 401
+    t.post("/api/conta/sair")
+    assert t.get("/api/conta/eu").status_code == 401 and t.get("/api/tempo").status_code == 401
+
+
+def test_cookie_seguro_em_https_e_ts_net(app):
+    criar(app, login="maria")
+    t = TestClient(app, base_url="https://sentinela.casa.ts.net")
+    r = t.post("/api/conta/entrar", json={"login": "maria", "senha": SENHA})
+    assert "Secure" in r.headers["set-cookie"]
+
+
+def test_bloqueio_depois_de_10_erros(app):
+    criar(app, login="maria")
+    t = cliente(app)
+    for _ in range(contas.TENTATIVAS_MAX):
+        assert t.post("/api/conta/entrar", json={"login": "maria", "senha": "errada-errada"}).status_code == 401
+    r = t.post("/api/conta/entrar", json={"login": "maria", "senha": SENHA})
+    assert r.status_code == 429 and "15 minutos" in r.json()["detail"]   # nem a senha certa entra durante o bloqueio
+
+
+def test_toda_rota_da_api_exige_login(app):
+    """Varredura: qualquer rota /api/* nova nasce protegida (anonimo recebe 401), salvo as livres declaradas."""
+    t = cliente(app)
+    vistas = 0
+    for rota in app.routes:
+        if not isinstance(rota, APIRoute) or not rota.path.startswith("/api/"):
+            continue
+        caminho = rota.path.replace("{token}", "x").replace("{nome}", "estado.bin").replace("{convite_id}", "1").replace("{usuario_id}", "1")
+        livre = caminho in LIVRES or caminho.startswith(LIVRES_PREFIXO)
+        for metodo in rota.methods:
+            r = t.request(metodo, caminho, json={})
+            vistas += 1
+            if livre:
+                assert r.status_code != 401 or caminho == "/api/conta/eu", (metodo, caminho, r.status_code)
+            else:
+                assert r.status_code == 401, (metodo, caminho, r.status_code)
+    assert vistas > 30
+
+
+def test_rotas_de_administracao_e_chave_interna(app):
+    t, _ = criar(app, login="maria")                                       # pessoa comum
+    for caminho in ("/api/cache", "/api/backup", "/api/conta/usuarios", "/api/conta/convites", "/api/publicacao/estado.bin"):
+        assert t.get(caminho).status_code == 403, caminho
+    adm, _ = criar(app, admin=True, login="magno")
+    assert adm.get("/api/conta/usuarios").status_code == 200
+    r = adm.post("/api/conta/convites", json={"admin": False})
+    assert r.status_code == 200 and r.json()["link"].startswith("http://testserver/convite/")
+    assert len(adm.get("/api/conta/convites").json()["convites"]) == 1
+    meu_id = adm.get("/api/conta/eu").json()["id"]
+    assert adm.delete(f"/api/conta/usuarios/{meu_id}").status_code == 422   # nao remove a si mesmo
+    maria = next(u for u in adm.get("/api/conta/usuarios").json()["usuarios"] if u["login"] == "maria")
+    assert adm.delete(f"/api/conta/usuarios/{maria['id']}").status_code == 200
+    assert t.get("/api/tempo").status_code == 401                          # removida: a sessao dela caiu
+    anon = cliente(app)
+    assert anon.get("/api/publicacao/estado.bin", headers={"X-Sentinela-Interno": "errada"}).status_code == 401
+    r = anon.get("/api/publicacao/estado.bin", headers={"X-Sentinela-Interno": "chave-interna-de-teste"})
+    assert r.status_code != 401 and r.status_code != 403                   # publicador entra sem login
+    assert anon.get("/api/tempo", headers={"X-Sentinela-Interno": "chave-interna-de-teste"}).status_code == 401   # so nas rotas internas
+
+
+def test_outro_site_nao_dispara_acoes(app):
+    adm, _ = criar(app, admin=True, login="magno")
+    r = adm.post("/api/conta/convites", json={}, headers={"Origin": "https://site-malicioso.com"})
+    assert r.status_code == 403
+    r = cliente(app).post("/api/conta/entrar", json={"login": "magno", "senha": SENHA}, headers={"Origin": "https://site-malicioso.com"})
+    assert r.status_code == 403
+
+
+def test_primeiro_admin_pela_linha_de_comando(capsys):
+    assert contas.principal(["primeiro-admin"]) == 0
+    saida = capsys.readouterr().out
+    assert "/convite/" in saida and "24 h" in saida
+    c = contas.con()
+    contas.aceitar_convite(c, saida.strip().rsplit("/", 1)[1], "magno", "Magno", SENHA)
+    assert contas.usuarios(c)[0]["admin"] is True
+    c.close()
+    assert contas.principal(["primeiro-admin"]) == 1                     # so enquanto nao ha usuario

@@ -19,7 +19,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from . import avisos, config, conectividade, crise, firebase_hosting, infraestrutura, noticias, rua, tempo
+from . import avisos, config, conectividade, crise, firebase_hosting, infraestrutura, noticias, radar, rua, tempo
 
 CABECALHOS = [{"glob": "**", "headers": {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache",
                                           "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}}]
@@ -40,6 +40,7 @@ def montar(lat, lon, agora=None):
         "avisos": lambda: avisos.para_ponto(lat, lon),
         "cidade": lambda: noticias.cidade(lat, lon),
         "tempo": lambda: tempo.para_ponto(lat, lon),
+        "radar": lambda: radar.trafego(lat, lon, incluir_casa=False),   # opcional: secret CLOUDFLARE_RADAR_TOKEN
     }
     with ThreadPoolExecutor(len(tarefas)) as ex:
         fut = {k: ex.submit(_seguro, f) for k, f in tarefas.items()}
@@ -47,7 +48,7 @@ def montar(lat, lon, agora=None):
     av = r["avisos"]
     diag = rua.diagnostico(energia=r["energia"], regional=r["regional"],
                            avisos_ativos=[{**a, "fonte": av.get("fonte")} for a in av.get("ativos") or [] if a.get("atinge")] if av else None,
-                           cidade=r["cidade"], serie=(r["tempo"] or {}).get("serie"), agora=agora)
+                           cidade=r["cidade"], serie=(r["tempo"] or {}).get("serie"), agora=agora, radar=r["radar"])
     return {"versao": 1, "origem": "vigia", "gerado": (agora or datetime.now(timezone.utc)).isoformat(), "diagnostico": diag}
 
 

@@ -11,6 +11,7 @@ const MAX_RECENTES = 5;
 
 export interface Lugar extends Ponto {
   nome: string;
+  casa?: boolean; // "ver minha casa": a faixa do topo diz "sua casa", nao "outro lugar"
 }
 
 export interface Localizacao {
@@ -90,9 +91,10 @@ export function useLocalizacao(geo: Geolocation | undefined = globalThis.navigat
   }, [pedir, disponivel]);
 
   const escolherLugar = useCallback((l: Lugar) => {
-    const novo = { nome: l.nome, lat: l.lat, lon: l.lon };
+    const novo: Lugar = { nome: l.nome, lat: l.lat, lon: l.lon, ...(l.casa ? { casa: true } : {}) };
     setLugar(novo);
     gravar(CHAVE_LUGAR, novo);
+    if (novo.casa) return;   // a casa nao entra nos recentes
     setRecentes((r) => {
       const lista = [novo, ...r.filter((x) => x.nome !== novo.nome)].slice(0, MAX_RECENTES);
       gravar(CHAVE_RECENTES, lista);

@@ -19,7 +19,7 @@ manifesto() {
   # {"arquivos": {"caminho": "hash curto"}}: tudo o que o service worker guarda (dados e o proprio sw.js ficam fora)
   cd /tmp/pub || return 1
   printf '{"arquivos":{'
-  find . -type f ! -name sw.js ! -name manifesto.json ! -name '*.bin' ! -name retrato.json | sed 's#^\./##' | sort | \
+  find . -type f ! -name sw.js ! -name manifesto.json ! -name '*.bin' ! -name retrato.json ! -path './u/*' | sed 's#^\./##' | sort | \
     while read -r f; do printf '"%s":"%s",' "$f" "$(sha256sum "$f" | cut -c1-16)"; done | sed 's/,$//'
   printf '}}\n'
 }
@@ -34,10 +34,15 @@ while true; do
     else
       cp /site/firebase.modelo.json /site/firebase.json
     fi
-    if ! wget -q -T 60 -O /tmp/pub/estado.bin http://backend:8000/api/publicacao/estado.bin \
-       || ! wget -q -T 60 -O /tmp/pub/pontos.bin http://backend:8000/api/publicacao/pontos.bin; then
+    # a API exige login; o publicador usa a chave interna (SENTINELA_INTERNO, so na rede do Docker)
+    if ! wget -q -T 60 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/pub/estado.bin http://backend:8000/api/publicacao/estado.bin \
+       || ! wget -q -T 60 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/pub/pontos.bin http://backend:8000/api/publicacao/pontos.bin; then
       status "erro" "backend nao entregou os dados (CRISE_SENHA definida?)"
     else
+      # U4: pacote de cada pessoa (u/<id>/estado.bin, pontos.bin, chave.json), ja cifrado com a chave publica dela
+      if wget -q -T 120 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/usuarios.tar http://backend:8000/api/publicacao/usuarios.tar; then
+        tar -xf /tmp/usuarios.tar -C /tmp/pub 2>/dev/null || true
+      fi
       manifesto > /tmp/pub/manifesto.json
       codigo=$(find /tmp/pub -type f ! -name '*.bin' -exec cat {} + | wc -c | tr -d ' ')
       TAMANHOS=$(printf '{"estado":%s,"pontos":%s,"codigo":%s,"arquivos":%s}' "$(bytes /tmp/pub/estado.bin)" \

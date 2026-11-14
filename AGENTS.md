@@ -72,6 +72,16 @@ Regras:
   fica em Tempo) · Conectividade e
   infraestrutura (clima espacial NOAA; "Serviços essenciais" no topo = quadro que junta energia, água, internet da
   região e farmácia municipal do card Saúde, sem mudar nível; `/api/infraestrutura?lat&lon`, `app/infraestrutura.py`,
+  queda de tráfego de internet = Cloudflare Radar (`app/radar.py`, bloco `radar`, global, token `CLOUDFLARE_RADAR_TOKEN`):
+  o Radar não marcou nenhuma queda no Brasil em 52 semanas (11/2026), então há um detector próprio — série HTTP por hora
+  (28 dias, normalizada pela janela, por isso buscada inteira), última hora completa ÷ mediana do mesmo dia da semana e
+  hora nas 3 semanas anteriores (comparar com a semana inteira dava 0,65 em domingos normais; assim o pior normal foi
+  0,88); ≤ `RADAR_LIMIAR` 0,70 por 2 h = amarelo, no estado ou numa operadora com ≥ 1 % do tráfego humano do estado
+  (top do próprio Radar), e ≤ 0,50 para a operadora de casa quando ela é pequena no estado (série ruidosa); estado do
+  Radar (código GeoNames) casado com o ISO pelo centro dentro do polígono de `local.regiao`; o Radar recusa `location` +
+  `asn` juntos (série por operadora só com `geoId`); quedas/anomalias prontas do país como contexto (contam se ativas na
+  operadora ou nacionais); entra no diagnóstico do Modo Rua (energia + internet do Radar = apagão regional; só internet =
+  guia "sem sinal") e no vigia sem a operadora de casa (no GitHub o IP é da máquina do GitHub);
   só Brasil: energia = carga verificada × programada do ONS da UF — UFs sem série usam o subsistema — com alerta só
   para queda repentina frente à programada (apagão regional) e energia armazenada do subsistema; água = reservatórios
   do SAR/ANA a ≤ 100 km, camadas inteiras baixadas e filtradas no servidor, última cópia boa em `ana_sar.json` ao lado
@@ -150,7 +160,16 @@ Regras:
   `.env` põe `vigia_url` no pacote e libera o endereço no CSP da página (`crise/publicar.sh`); a página usa o diagnóstico
   mais novo entre casa e vigia (`escolherDiagnostico`) e guarda a última cópia cifrada no aparelho. Configuração em
   `backup/README.md`.
-- Viagem de carro (R3, `crise/public/rua/viagem.html`, sem senha: só fontes públicas e o GPS): planeja com internet e
+- Interface do Modo Rua (11/2026, "situação primeiro"): um app só em `crise/public/rua/index.html` com abas pelo endereço
+  (`#agora` `#perto` `#viagem` `#guias` `#sos` `#ajustes`; `viagem.html` redireciona para `#viagem`), botão SOS fixo e
+  ⚙ para ajustes. `rua.js` = dados (pacote, chave lembrada, vigia, Overpass), `telas.js` = desenho de cada aba a partir
+  do estado (funções puras, testes em `frontend/src/ruaTelas.test.js`), `app.js` = efeitos (senha, GPS, bússola,
+  navegação, ações por `data-acao`; não redesenha enquanto um campo está em uso), `icones.js` = ícones SVG montados
+  pelo DOM. Agora: faixa Normal/Atenção/Perigo (cor + ícone + palavra) com frase e uma ação, detalhes e fontes só em
+  "por quê?", 4 blocos (escurece, casa, saúde/polícia mais perto, internet e idade dos dados). Tema claro de alto
+  contraste ou grafite seguindo o celular, `data-tema` fixa (ajustes). Configuração (casa, contatos, bússola, tema,
+  esquecer senha) fica fora da tela de crise.
+- Viagem de carro (R3, aba `#viagem` do Modo Rua — `viagem-ui.js: montarViagem` —, sem senha: só fontes públicas e o GPS): planeja com internet e
   guarda o plano no aparelho (`localStorage`) para a estrada sem sinal. Fontes chamadas pelo navegador, todas com CORS:
   Nominatim (só o texto digitado), OSRM com Valhalla de reserva (origem arredondada a 2 casas), Open-Meteo multi-ponto
   na hora de passagem (pontos a cada `passoPara(km)` ≥ 30 km, no máximo 40; chuva ≥ 10 mm/h, rajada ≥ 60 km/h,
@@ -179,6 +198,52 @@ Regras:
 - Tempo e mar também vão ao disco (memória de crise com `velho_de`); as datas voltam a ser `datetime` na leitura (`util.reidratar_datas`), porque outros módulos fazem conta com elas.
 - Nos testes, `conftest` limpa a memória a cada teste e o disco já é um arquivo novo (`DB_PATH` temporário); para
   "reiniciar" no meio de um teste use `cache.limpar()`, e para zerar tudo `cache.limpar(disco=True)`.
+
+### Contas e acesso de fora (U1 de 4, família e amigos)
+
+- Toda a API exige login (middleware em `api.py`), salvo `LIVRES` (healthcheck, entrar, eu, sair) e
+  `/api/conta/convite/*`; uma varredura em `tests/test_contas.py` garante que rota nova nasce protegida. `ADMIN`
+  (coleta forçada, cache, backup, retrato, publicação, convites, usuários) é só do administrador. `INTERNOS`
+  (retrato e publicação) aceitam o cabeçalho `X-Sentinela-Interno` = `SENTINELA_INTERNO` do `.env` (publicador e
+  `kit-crise.sh`). POST/DELETE com `Origin` de outro host recebem 403 (CSRF).
+- `app/contas.py`: convites de uso único (7 dias; no banco só o hash do token), senha em `scrypt`, sessão em cookie
+  `HttpOnly`/`SameSite=Lax`/`Secure` em https ou `*.ts.net` (30 dias, no banco só o hash), bloqueio de 15 min após
+  10 erros por login/IP, mesmo erro para login inexistente e senha errada. Primeiro administrador:
+  `docker compose exec backend python -m app.contas primeiro-admin` (só sem usuários).
+- Frontend: `src/conta.tsx` (barreira em `App`, `/convite/<token>`, Pessoas em `#pessoas` só para admin, Sair na
+  lateral); 401 em qualquer consulta dispara `EVENTO_SESSAO` e volta à tela de entrar; o service worker nunca guarda
+  `/api/conta/*` e sair apaga as cópias da API do aparelho.
+- Acesso de fora: Tailscale Funnel (`docker compose --profile publico up -d`, `publico/funnel.json`, `TS_AUTHKEY`),
+  endereço fixo `https://<TS_NOME>.<rede>.ts.net` sem domínio; `SENTINELA_URL` monta os links de convite.
+- Nos testes, `conftest` desliga o login (`config.EXIGIR_LOGIN = False`); os testes de contas ligam.
+- Casa por pessoa (U2, `app/casas.py`): uma casa por conta, ponto cifrado (AES-256-GCM, associado ao id da conta) com
+  `CASAS_CHAVE` do `.env`, que não vai nas réplicas — perdê-la obriga a recadastrar as casas. Rotas `GET/PUT/DELETE
+  /api/conta/casa` só da própria conta (não existe rota para ver a casa de outra pessoa). Ciclo de casas em thread a cada
+  `CASAS_INTERVALO_MIN` (30 min, cota grátis do TomTom): nível de cada contexto pelas mesmas funções por ponto do painel
+  (`niveis_do_ponto`, cache por ponto) em `historico_casa` (30 dias); `/api/historico` devolve o da casa de quem está
+  logado. O ciclo de 15 min do `.env` continua (card-base, aeronaves, rede). O primeiro administrador recebe a casa do
+  `.env` e 7 dias do histórico ao criar a conta. Mudar de casa apaga o histórico antigo; remover a pessoa apaga casa e
+  histórico. Painel: "Minha casa" na lateral (busca ou "estou em casa agora"); sem GPS nem lugar, o ponto efetivo é a
+  casa (`fonte: "casa"`); "ver minha casa" usa o lugar com `casa: true` e a faixa diz "Vendo sua casa".
+- Regra 7 (privacidade), com contas: a casa que a pessoa cadastra fica gravada cifrada porque a coleta precisa dela; a
+  posição do GPS continua nunca sendo gravada.
+- Alertas por pessoa (U3, `app/alertas.py`): tópico ntfy próprio e aleatório por conta (tabela `alertas`, trocável),
+  disparado pelo ciclo de casas só quando o nível geral da casa sobe até o mínimo escolhido (amarelo ou vermelho) e uma
+  vez quando volta ao normal. A mensagem passa pelo ntfy.sh público: só o nome da casa, o nível e os contextos — nunca
+  coordenadas, endereço ou texto de fonte. Título em RFC 2047 (acentos). Rotas `GET/POST /api/conta/alertas` (ações
+  ativar, desativar, trocar, mínimo, teste), só da própria conta; página `#alertas` no painel. O `NTFY_TOPIC` global
+  do `.env` continua avisando o ponto do ciclo de 15 min. Nos testes, `conftest` bloqueia envio real (`enviar_fn`).
+- Página de crise e Modo Rua por pessoa (U4, `app/pacotes.py`): o navegador gera um par ECDH P-256 (`src/modoRua.tsx`,
+  página `#modo-rua`) e cifra a privada com a senha do Modo Rua (PBKDF2-SHA256 600 mil + AES-GCM); o servidor guarda a
+  pública e a privada já cifrada (tabela `pacotes`) e não conhece a senha. O ciclo de casas monta o pacote de cada pessoa
+  com casa e chave (`crise.montar` no ponto da casa, separado em estado/pontos) no formato v3: `SNT3` | pública efêmera
+  (65) | iv | AES-GCM(gzip(JSON)), chave = HKDF-SHA256(ECDH, sal = pública efêmera, info `sentinela-v3`); conteúdo igual
+  repete os bytes (304). Publicação: `/api/publicacao/usuarios.tar` (publicador, chave interna) → Firebase
+  `/u/<id_publico>/{estado.bin, pontos.bin, chave.json}`; local `/crise/u/...` → `/api/pacote/{id}/{arquivo}`, só para o
+  dono (outra pessoa recebe 404) ou o publicador. No celular, `cofre.js` (`abrirChaveV3`, v3 em `abrir`) e
+  `rua/app.js` (`idPessoal`: `?u=<id>` fica no aparelho e sai do endereço; chave lembrada por `u:<id>`). Interoperabilidade
+  Python↔navegador testada com fixture gerada pelo backend (`frontend/src/teste/v3/`, `v3.test.js`). O pacote da casa
+  do servidor (`CRISE_SENHA`, v2) e o kit do pendrive continuam. Pendente (U4b): vigia na nuvem por pessoa.
 
 ### Como um card obtém a localização
 

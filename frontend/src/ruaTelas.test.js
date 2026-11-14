@@ -1,0 +1,161 @@
+// Modo Rua · telas novas (crise/public/rua/telas.js e app.js): cada aba desenhada a partir do estado, so com texto.
+import { describe, expect, it } from "vitest";
+import { abaDoHash, aplicarTema } from "../../crise/public/rua/app.js";
+import { renderAgora, renderAjustes, renderGuias, renderPerto, renderSos, situacao } from "../../crise/public/rua/telas.js";
+
+const AGORA = Date.parse("2026-11-13T19:30:00Z");   // 16:30 em Fortaleza; o sol se poe ~17:26
+const CASA = { lat: -3.7171, lon: -38.5359 };
+const POS = { lat: -3.75, lon: -38.54 };            // ~3,7 km ao sul da casa
+const diag = (extra = {}) => ({ situacao: "normal", frase: "Nenhuma falha regional detectada nas fontes conferidas.", itens: [], guias: [], fontes_fora: [], ...extra });
+const PONTOS = [{ tipo: "hospital", lat: -3.751, lon: -38.541, nome: "Hospital <b>Geral</b> de Teste com um nome muito comprido mesmo", h24: true, tel: "+55 85 3101" },
+  { tipo: "policia", lat: -3.755, lon: -38.54, nome: "2º DP", h24: false, tel: null },
+  { tipo: "farmacia", lat: -3.752, lon: -38.539, nome: "Farmácia X", h24: false, tel: null }];
+const estado = (extra = {}) => ({
+  r: { lugar: "Fortaleza (CE)", emergencia: [{ nome: "SAMU", numero: "192" }, { nome: "Bombeiros", numero: "193" }, { nome: "Polícia Militar", numero: "190" },
+    { nome: "Defesa Civil", numero: "199" }], rua: { casa: CASA, gerado: "2026-11-13T19:20:00Z", diagnostico: diag(), pontos: { lista: PONTOS } } },
+  vigia: null, vigiaErro: null, pos: POS, precisao: 30, direcao: null, online: true, agora: AGORA, perto: null, casaPropria: null,
+  contatos: [], tema: "auto", filtro: "todos", aberto: null, guia: null, lembrada: true, ...extra });
+
+describe("Modo Rua · Agora", () => {
+  it("estado normal: faixa, frase, ação e 4 blocos; detalhes só em 'por quê?'", () => {
+    const raiz = document.createElement("div");
+    renderAgora(estado(), raiz);
+    expect(raiz.querySelector(".faixa").className).toContain("n1");          // escurece antes de chegar a pé
+    expect(raiz.querySelector(".faixa-palavra").textContent).toBe("ATENÇÃO");
+    expect(raiz.querySelector(".faixa-acao").textContent).toMatch(/^→ Escurece em 5\d min: hora de voltar para casa\.$/);
+    expect(raiz.querySelector(".faixa-frase").textContent).toMatch(/^Você está a 3,7 km de casa \(1 h 0\d a pé\) e o dia está acabando\.$/);
+    const tiles = [...raiz.querySelectorAll(".tile")];
+    expect(tiles).toHaveLength(4);
+    expect(tiles.map((t) => t.querySelector(".tile-rot").textContent)).toEqual(["Escurece em", "Casa", "Hospital", "Internet"]);
+    expect(tiles[1].querySelector(".tile-val").textContent).toBe("3,7 km");
+    expect(tiles[1].querySelector(".tile-sub").textContent).toMatch(/a pé · N$/);
+    expect(tiles[2].dataset.acao).toBe("ir-perto");
+    expect(raiz.querySelector(".porque").open).toBe(false);
+    expect(raiz.querySelector("b")).toBeNull();                               // nome perigoso vira texto
+  });
+
+  it("apagão: perigo, ação de economizar bateria e itens com fonte", () => {
+    const d = diag({ situacao: "apagao_regional", frase: "Provável apagão regional.", guias: ["apagao"],
+      itens: [{ tipo: "energia", nivel: 2, texto: "Queda de energia", fonte: "ONS" }] });
+    const e = estado({ online: false });
+    e.r.rua.diagnostico = d;
+    const raiz = document.createElement("div");
+    renderAgora(e, raiz);
+    expect(raiz.querySelector(".faixa").className).toContain("n2");
+    expect(raiz.querySelector(".faixa-palavra").textContent).toBe("PERIGO");
+    expect(raiz.querySelector(".faixa-acao").textContent).toBe("→ Economize bateria e volte para casa antes de escurecer.");
+    expect(raiz.querySelector(".porque li").textContent).toBe("Queda de energia · ONS");
+    const net = [...raiz.querySelectorAll(".tile")][3];
+    expect(net.querySelector(".tile-rot").textContent).toBe("Sem internet");
+    expect(net.className).toContain("n1");
+  });
+
+  it("sem posição e com vigia mais novo que a casa", () => {
+    const e = estado({ pos: null, vigia: { gerado: "2026-11-13T19:25:00Z", diagnostico: diag({ frase: "Do vigia." }) } });
+    const raiz = document.createElement("div");
+    renderAgora(e, raiz);
+    expect(raiz.querySelector(".faixa-frase").textContent).toBe("Do vigia.");
+    expect(raiz.textContent).toContain("esperando localização");
+    expect(raiz.textContent).toContain("· vigia");
+    expect(situacao(e).origem).toBe("vigia");
+  });
+});
+
+describe("Modo Rua · Perto", () => {
+  it("filtros, uma linha por ponto e detalhe com Google Maps e telefone", () => {
+    const raiz = document.createElement("div");
+    const id = "hospital:-3.7510,-38.5410";
+    renderPerto(estado({ aberto: id }), raiz);
+    expect([...raiz.querySelectorAll(".chip")].map((c) => c.textContent)).toEqual(["Todos", "Saúde", "Polícia", "Farmácia", "Posto", "Transporte", "Bombeiros"]);
+    const linhas = [...raiz.querySelectorAll(".linha")];
+    expect(linhas).toHaveLength(3);
+    expect(linhas[0].querySelector(".linha-nome").textContent).toBe("Hospital <b>Geral</b> de Teste co…");   // corta nomes longos
+    expect(linhas[0].querySelector(".linha-sub").textContent).toBe("Hospital · 24 h");
+    expect(raiz.querySelector(".linha-det a").getAttribute("href")).toBe("https://www.google.com/maps/dir/?api=1&destination=-3.751,-38.541&travelmode=walking");
+    expect([...raiz.querySelectorAll(".linha-det a")][1].getAttribute("href")).toBe("tel:+55853101");
+    expect(raiz.querySelector("b")).toBeNull();
+    renderPerto(estado({ filtro: "policia" }), raiz);
+    expect([...raiz.querySelectorAll(".linha-nome")].map((x) => x.textContent)).toEqual(["2º DP"]);
+    expect(raiz.querySelector('.chip[aria-pressed="true"]').textContent).toBe("Polícia");
+    renderPerto(estado({ filtro: "posto" }), raiz);
+    expect(raiz.querySelector(".vazio").textContent).toBe("Nenhum ponto deste tipo guardado para esta área.");
+    renderPerto(estado({ pos: null }), raiz);
+    expect(raiz.querySelector(".vazio").textContent).toMatch(/^Esperando a localização/);
+  });
+});
+
+describe("Modo Rua · SOS", () => {
+  it("190/192/193 grandes, demais em 'mais', SMS e coordenada para ditar", () => {
+    const raiz = document.createElement("div");
+    renderSos(estado({ contatos: ["85999990000"] }), raiz);
+    expect([...raiz.querySelectorAll(".ligar-bt")].map((a) => a.getAttribute("href"))).toEqual(["tel:192", "tel:193", "tel:190"]);
+    expect(raiz.querySelector(".mais-lista a").textContent).toBe("Defesa Civil · 199");
+    const sms = [...raiz.querySelectorAll(".acoes a")];
+    expect(sms[0].getAttribute("href")).toMatch(/^sms:85999990000\?&body=Estou%20bem/);
+    expect(sms[1].className).toContain("perigo");
+    expect(raiz.querySelector(".coord-num").textContent).toBe("-3.75000, -38.54000");
+    expect(raiz.textContent).toContain("precisão de ±30 m");
+    renderSos(estado({ pos: null, r: { rua: {} } }), raiz);
+    expect(raiz.querySelector(".ligar-bt").getAttribute("href")).toBe("tel:112");   // sem lista: 112
+    expect(raiz.textContent).toContain("Sem contatos salvos");
+  });
+});
+
+describe("Modo Rua · Guias e Ajustes", () => {
+  it("guias com destaque da situação e passo a passo", () => {
+    const e = estado();
+    e.r.rua.diagnostico = diag({ guias: ["apagao"] });
+    const raiz = document.createElement("div");
+    renderGuias(e, raiz);
+    const bts = [...raiz.querySelectorAll(".guia-bt")];
+    expect(bts[0].textContent).toBe("Apagãoagora");
+    expect(bts[1].textContent).toBe("Anoitecer longe de casaagora");               // escurece em menos de 1 h
+    expect(bts).toHaveLength(6);
+    renderGuias({ ...e, guia: "chuva" }, raiz);
+    expect(raiz.querySelector(".titulo").textContent).toBe("Chuva forte e alagamento");
+    expect(raiz.querySelectorAll(".passos li").length).toBeGreaterThan(3);
+    expect(raiz.querySelector(".voltar").dataset.acao).toBe("guia-voltar");
+  });
+
+  it("ajustes: casa, contatos, bússola, tema e senha fora da tela de crise", () => {
+    const raiz = document.createElement("div");
+    renderAjustes(estado({ casaPropria: { lat: 1, lon: 2 }, contatos: ["85 9999"], tema: "escuro" }), raiz);
+    expect([...raiz.querySelectorAll(".grupo .sub")].map((h) => h.textContent)).toEqual(["Casa", "Contatos da família (SMS)", "Bússola", "Tema", "Senha", "Mais"]);
+    expect(raiz.querySelector('[data-acao="casa-padrao"]')).toBeTruthy();
+    expect(raiz.querySelector(".form-contatos input").value).toBe("85 9999");
+    expect(raiz.querySelector('.chip[aria-pressed="true"]').textContent).toBe("Escuro");
+    expect(raiz.querySelector('[data-acao="esquecer"]')).toBeTruthy();
+    expect(raiz.querySelector('a[href="../index.html"]').textContent).toBe("Retrato completo da casa");
+  });
+});
+
+describe("Modo Rua · navegação e tema", () => {
+  it("aba pelo endereço e tema no <html>", () => {
+    expect(abaDoHash("#perto")).toBe("perto");
+    expect(abaDoHash("#xyz")).toBe("agora");
+    expect(abaDoHash("")).toBe("agora");
+    aplicarTema("escuro");
+    expect(document.documentElement.dataset.tema).toBe("escuro");
+    aplicarTema("auto");
+    expect(document.documentElement.dataset.tema).toBeUndefined();
+  });
+});
+
+describe("Modo Rua · voltar e histórico", () => {
+  it("‹ Painel no servidor de casa, ‹ Retrato no Firebase", async () => {
+    const { destinoVoltar } = await import("../../crise/public/rua/app.js");
+    expect(destinoVoltar("/crise/rua/")).toEqual({ href: "/", texto: "‹ Painel" });
+    expect(destinoVoltar("/rua/")).toEqual({ href: "../index.html", texto: "‹ Retrato" });
+    expect(destinoVoltar("")).toEqual({ href: "../index.html", texto: "‹ Retrato" });
+  });
+
+  it("trocar de aba substitui o endereço em vez de empilhar", async () => {
+    const { trocarAba } = await import("../../crise/public/rua/app.js");
+    const chamadas = [];
+    const hist = { state: null, replaceState: (...a) => chamadas.push(["replace", ...a]), pushState: (...a) => chamadas.push(["push", ...a]) };
+    const loc = { pathname: "/crise/rua/", search: "" };
+    expect(trocarAba("perto", hist, loc)).toBe("perto");
+    expect(trocarAba("xyz", hist, loc)).toBe("agora");
+    expect(chamadas).toEqual([["replace", null, "", "/crise/rua/#perto"], ["replace", null, "", "/crise/rua/#agora"]]);
+  });
+});

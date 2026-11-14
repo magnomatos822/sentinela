@@ -260,10 +260,11 @@ const NOMES: Record<string, string> = {
   "economia:mundo": "alimentos no mundo (FAO)", safra: "safra (IBGE)", macro: "Banco Central", cesta: "cesta (IPCA)", pagamentos: "meios de pagamento", cidade: "notícias da cidade", pais: "notícias do país",
   mundo: "notícias do mundo",
   calor_oficial: "protocolo de calor (prefeitura)", chuva_municipal: "estações municipais", ocorrencias: "Defesa Civil municipal",
-  recursos: "canais e lagoas (prefeitura)",
+  recursos: "canais e lagoas (prefeitura)", radar: "tráfego de internet (Cloudflare Radar)",
 };
 /** Fontes municipais: so contam onde cobrem o ponto (ou falharam dentro da cobertura). */
-const MUNICIPAIS: Record<string, string[]> = { saude: ["calor_oficial"], riscos: ["chuva_municipal", "ocorrencias", "recursos"] };
+const MUNICIPAIS: Record<string, string[]> = { saude: ["calor_oficial"], riscos: ["chuva_municipal", "ocorrencias", "recursos"],
+  infra: ["radar"] };   // opcionais: so contam onde ativos/cobrem
 const BLOCOS: Record<string, string[]> = {
   saude: ["ar", "calor", "mosquitos", "respiratorios", "medicamentos", "surtos"], riscos: ["sismos", "fogo", "rios", "desastres", "chuva"],
   infra: ["energia", "agua", "combustivel", "alimentos", "vias"], noticias: ["cidade", "pais", "mundo"],

@@ -3,7 +3,7 @@
 import { useServicosPerto } from "../api";
 import { useJanela } from "../janela";
 import { servicosEmCrise } from "../servicos";
-import type { Agua, Alimentos, Combustivel, Conectividade, Energia, InfraCard, Ponto, SaudeCard, Vias } from "../tipos";
+import type { Agua, Alimentos, Combustivel, Conectividade, Energia, InfraCard, Ponto, RadarTrafego, SaudeCard, Vias } from "../tipos";
 import { MapaVias, classeVia } from "./MapaVias";
 import { Atencao, Bloco } from "./blocosAmbiente";
 import { nomeProprio } from "./PainelSaude";
@@ -218,6 +218,61 @@ export function BlocoVias({ v, centro }: { v: Vias; centro: Ponto }) {
   );
 }
 
+const pctRazao = (r: number | null | undefined) => (r == null ? "—" : `${Math.round(r * 100)}%`);
+const CAUSA: Record<string, string> = { POWER_OUTAGE: "corte de energia", CABLE_CUT: "cabo rompido", GOVERNMENT_DIRECTED: "desligamento ordenado",
+  TECHNICAL_PROBLEM: "problema técnico", WEATHER: "clima", MILITARY_ACTION: "ação militar" };
+
+/** Trafego de internet do estado e das principais operadoras vs o normal (mesmo dia da semana e hora). */
+export function BlocoRadar({ r, agora }: { r: RadarTrafego; agora: number }) {
+  if (!r.ativo) return <div className="amb-na">Inativo: este servidor não tem o token do Cloudflare Radar.</div>;
+  if (!r.cobertura) return <div className="amb-na">Fonte não cobre sua região (estado não identificado no Cloudflare Radar).</div>;
+  const e = r.estado_trafego;
+  const limiar = Math.round((r.limiar ?? 0.7) * 100);
+  const g = e?.grafico ?? [];
+  const classe = (x?: Partial<{ queda: boolean; razao: number | null }>) => (x?.queda ? "var-queda" : x?.razao != null && x.razao < 0.85 ? "var-baixa" : "");
+  return (
+    <>
+      <div className="aqi-cab">
+        <span className={`aqi-num ${classe(e ?? undefined)}`}>{pctRazao(e?.razao)}</span>
+        <span className="fraco">{`do tráfego normal em ${r.estado} na última hora${e?.ultima_hora ? ` (${new Date(e.ultima_hora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })})` : ""}`}</span>
+      </div>
+      {e?.queda && <div className="diagnostico n1"><i className="led" />{`Queda há ${e.horas_abaixo} h: pode ser apagão, falha de rede ou feriado. Confira energia e notícias.`}</div>}
+      {g.length > 1 && (
+        <SerieTempo titulo={`Tráfego de internet em ${r.estado} · últimas ${g.length} h (fração do pico)`} agora={agora} unidade="" altura={120}
+          formato={(v) => v.toFixed(2)}
+          series={[{ nome: "Agora", classe: "s-principal", pontos: g.map((p) => ({ t: Date.parse(p.t), v: p.v })) },
+            { nome: "Normal (mesmo dia e hora)", classe: "s-secundaria", pontos: g.map((p) => ({ t: Date.parse(p.t), v: p.normal })) }]} />
+      )}
+      <div className="tab-saude" role="table" aria-label="Tráfego por operadora">
+        <div className="tab-chuva fraco" role="row">
+          <span role="columnheader">operadora</span><span role="columnheader">agora</span><span role="columnheader">pior 7 d</span>
+          <span role="columnheader">fatia</span><span role="columnheader" />
+        </div>
+        {(r.operadoras ?? []).map((o) => (
+          <div key={o.asn} className="tab-chuva" role="row" title={`AS${o.asn}`}>
+            <span role="cell" className="tab-nome">{`${nomeProprio(o.nome).slice(0, 26)}${o.casa ? " (sua internet)" : ""}`}</span>
+            <span role="cell" className={classe(o)}>{o.erro ? "—" : pctRazao(o.razao)}</span>
+            <span role="cell">{pctRazao(o.pior_7d)}</span>
+            <span role="cell" className="fraco">{o.fatia != null ? `${o.fatia.toFixed(1).replace(".", ",")}%` : ""}</span>
+            <span role="cell" className="fraco">{o.queda ? `queda há ${o.horas_abaixo} h` : o.base_baixa ? "pouco tráfego" : ""}</span>
+          </div>
+        ))}
+      </div>
+      {(r.alertas ?? []).length > 0 && (
+        <ul className="amb-lista">
+          {(r.alertas ?? []).slice(0, 4).map((a, i) => (
+            <li key={i} className={a.ativa ? "risco-laranja" : undefined}>
+              {`${a.tipo === "queda" ? "Queda confirmada" : `Anomalia${a.nome ? ` em ${a.nome}` : ""}`}${a.causa ? ` · ${CAUSA[a.causa] ?? a.causa}` : ""}`
+                + `${a.inicio ? ` · desde ${new Date(a.inicio).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}${a.ativa ? " · ativa" : " · encerrada"}`}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="fraco">{`Amarelo com tráfego ≤ ${limiar}% do normal por ${r.horas ?? 2} h seguidas no seu estado ou numa operadora grande (operadora pequena, como a de casa quando tem pouco tráfego no estado: ≤ 50%). O Radar vê o tráfego que passa pela Cloudflare (grande parte da internet, não toda). Dados: ${r.fonte ?? "Cloudflare Radar"}.`}</div>
+    </>
+  );
+}
+
 export function PainelInfra({ dados, erro }: { dados: InfraCard | null; erro: string | null }) {
   if (!dados) return erro ? <div className="sub">{`Energia e água indisponíveis (${erro}).`}</div> : null;
   const e = dados.erros;
@@ -230,6 +285,9 @@ export function PainelInfra({ dados, erro }: { dados: InfraCard | null; erro: st
         <Bloco titulo="Água: reservatórios (ANA)" erro={e.agua} classe="largo">{dados.agua && <BlocoAgua a={dados.agua} />}</Bloco>
         <Bloco titulo="Combustível (ANP)" erro={e.combustivel}>{dados.combustivel && <BlocoCombustivel c={dados.combustivel} />}</Bloco>
         <Bloco titulo="Preço dos alimentos (IBGE)" erro={e.alimentos}>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco>
+        {dados.radar && (dados.radar.cobertura || e.radar) && (
+          <Bloco titulo="Quedas de internet (Cloudflare Radar)" erro={e.radar} classe="largo"><BlocoRadar r={dados.radar} agora={agora} /></Bloco>
+        )}
         <Bloco titulo="Vias e trânsito (TomTom)" erro={e.vias} classe="largo">{dados.vias && <BlocoVias v={dados.vias} centro={{ lat: dados.lat, lon: dados.lon }} />}</Bloco>
         <Bloco titulo="Abastecimento perto de você" classe="largo"><BlocoServicos centro={{ lat: dados.lat, lon: dados.lon }} /></Bloco>
       </div>

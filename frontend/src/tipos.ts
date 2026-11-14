@@ -694,6 +694,35 @@ export interface InfraCard extends CardBlocos {
   combustivel?: Combustivel | null;
   alimentos?: Alimentos | null;
   vias?: Vias | null;
+  radar?: RadarTrafego | null;
+}
+
+// Cloudflare Radar (app/radar.py): queda de trafego de internet no estado e nas operadoras
+export interface TrafegoAvaliado {
+  razao: number | null; // trafego / normal (mesmo dia da semana e hora, 3 semanas)
+  base_baixa?: boolean;
+  sem_historico?: boolean;
+  horas_abaixo: number;
+  queda: boolean;
+  desde: string | null;
+  ultima_hora: string;
+  pior_7d: number | null;
+  grafico?: { t: string; v: number; normal: number | null }[];
+  erro?: string;
+}
+
+export interface RadarTrafego {
+  ativo: boolean;
+  cobertura?: boolean;
+  estado?: string;
+  iso?: string;
+  estado_trafego?: TrafegoAvaliado | null;
+  operadoras?: ({ asn: number; nome: string; fatia: number | null; casa: boolean; limiar?: number } & Partial<TrafegoAvaliado>)[];
+  alertas?: { tipo: "queda" | "anomalia"; inicio: string | null; fim: string | null; ativa: boolean; causa?: string | null;
+    alcance?: string | null; descricao?: string | null; nome?: string | null; sua_operadora: boolean }[] | null;
+  limiar?: number;
+  horas?: number;
+  fonte?: string;
 }
 
 export interface LugarServico { nome: string | null; km: number; lat: number; lon: number; horario: string | null }

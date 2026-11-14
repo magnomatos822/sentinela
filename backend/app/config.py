@@ -37,6 +37,14 @@ CRISE_SENHA = os.environ.get("CRISE_SENHA") or ""   # senha do retrato de crise 
 VIGIA_SITE = os.environ.get("VIGIA_SITE") or ""   # site do Firebase do vigia na nuvem (R2); vazio = sem vigia
 if not __import__("re").fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", VIGIA_SITE):
     VIGIA_SITE = ""                                  # so ID de site valido entra no endereco publicado
+# Contas (U1, app/contas.py): login obrigatorio em toda a API, salvo healthcheck, entrar e convite.
+EXIGIR_LOGIN = (os.environ.get("EXIGIR_LOGIN") or "1") != "0"
+SENTINELA_URL = os.environ.get("SENTINELA_URL") or ""          # endereco publico (ex.: https://sentinela.x.ts.net), p/ links de convite
+SENTINELA_INTERNO = os.environ.get("SENTINELA_INTERNO") or ""  # chave dos containers internos (publicador, kit) sem login
+# Casa por pessoa (U2, app/casas.py): ponto cifrado com esta chave (32 bytes, base64url), fora das replicas.
+CASAS_CHAVE = os.environ.get("CASAS_CHAVE") or ""
+CASAS_INTERVALO_MIN = max(15, int(_env_float("CASAS_INTERVALO_MIN", 30)))   # 30 min: cota gratis do TomTom (2.500/dia)
+FIREBASE_PROJETO = os.environ.get("FIREBASE_PROJETO") or ""   # pagina de crise/Modo Rua: https://<projeto>.web.app
 CRISE_ITERACOES = 600_000            # PBKDF2-SHA256: custo de cada tentativa de adivinhar a senha
 CACHE_MAX_MEMORIA = 2000            # entradas do cache em memoria (sai a usada ha mais tempo); o disco fica em memoria.db
 UA = "SentinelaFortaleza/1.0 (uso pessoal)"
@@ -210,6 +218,19 @@ ANP_ALTA_PCT = 10                     # gasolina, diesel ou GLP subindo isso em 
 IPCA_MESES = 6                        # meses de variacao do IPCA de alimentos mostrados
 OSM_RAIO_M = 3000                     # estabelecimentos essenciais (OpenStreetMap) a ate isso do usuario
 OSM_CACHE_S = 86400
+
+# Cloudflare Radar (app/radar.py): queda de trafego de internet por estado e por operadora, com detector proprio
+# (o Radar nao marcou nenhuma queda no Brasil em 52 semanas ate 11/2026). Token gratuito, so leitura do Radar.
+CLOUDFLARE_RADAR_TOKEN = os.environ.get("CLOUDFLARE_RADAR_TOKEN") or ""
+RADAR_LIMIAR = 0.70                   # trafego <= 70 % do normal (mesmo dia da semana e hora, 3 semanas) ...
+RADAR_HORAS = 2                       # ... por 2 horas completas seguidas -> amarelo (pior normal medido: 0,88)
+RADAR_BASE_MIN = 0.15                 # hora com trafego normal abaixo disso (fracao do pico) nao e avaliada
+RADAR_FATIA_MIN = 1.0                 # operadora com menos que isso (% do trafego humano do estado) fica de fora ...
+RADAR_LIMIAR_PEQUENA = 0.50           # ... salvo a da internet de casa, avaliada com limiar mais duro (serie ruidosa:
+                                      # a V.tal no Ceara chegou a 0,73 sem queda real em 11/2026)
+RADAR_OPERADORAS = 5
+RADAR_CACHE_S = 900
+RADAR_VELHO_S = 6 * 3600
 
 # Modo Rua (app/rua.py): o essencial para quem esta fora de casa, publicado cifrado junto do retrato de crise.
 RUA_PONTOS_RAIO_M = 15000             # pontos seguros (OSM) em volta da casa guardados no celular para uso offline

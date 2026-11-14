@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { buscarLugares } from "../api";
+import { sair, type Eu } from "../conta";
 import { useLocal } from "../localizacao";
 import { cls, type Estado, type Nivel } from "../tipos";
 import type { Lugar } from "../useLocalizacao";
@@ -64,14 +65,79 @@ function OutroLugar() {
   );
 }
 
+/** Casa da pessoa (U2): definir pela busca ou pela posicao atual, ver e remover. Fica cifrada no servidor. */
+function MinhaCasa() {
+  const loc = useLocal();
+  const [editando, setEditando] = useState(false);
+  const [nome, setNome] = useState(""), [texto, setTexto] = useState("");
+  const [achados, setAchados] = useState<Lugar[] | null>(null), [msg, setMsg] = useState<string | null>(null);
+  const salvar = async (p: { lat: number; lon: number }) => {
+    setMsg("salvando…");
+    try {
+      const r = await fetch("/api/conta/casa", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ nome: nome.trim() || "Casa", lat: p.lat, lon: p.lon }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
+      loc.definirCasa(j.casa);
+      setEditando(false); setAchados(null); setTexto(""); setMsg(null);
+    } catch (e) { setMsg((e as Error).message); }
+  };
+  const buscar = async (e: FormEvent) => {
+    e.preventDefault();
+    setMsg("buscando…");
+    try { const l = await buscarLugares(texto); setAchados(l); setMsg(l.length ? null : "nada encontrado"); } catch { setMsg("busca indisponível agora"); }
+  };
+  const remover = async () => {
+    if (!window.confirm("Remover sua casa? O histórico dela também sai.")) return;
+    await fetch("/api/conta/casa", { method: "DELETE" });
+    loc.definirCasa(null);
+  };
+  if (!editando) {
+    return (
+      <div className="loc-casa">
+        <div className="sub">Minha casa</div>
+        {loc.casa ? (
+          <>
+            <div className="loc-casa-nome">{loc.casa.nome}</div>
+            <div className="loc-recentes">
+              <button type="button" onClick={() => loc.escolherLugar({ nome: loc.casa!.nome, lat: loc.casa!.lat, lon: loc.casa!.lon, casa: true })}>Ver</button>
+              <button type="button" onClick={() => { setNome(loc.casa!.nome); setEditando(true); }}>Mudar</button>
+              <button type="button" onClick={remover}>Remover</button>
+            </div>
+          </>
+        ) : (
+          <button type="button" onClick={() => { setNome("Casa"); setEditando(true); }}>Cadastrar minha casa</button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="loc-casa">
+      <div className="sub">Onde fica sua casa?</div>
+      <input aria-label="Nome da casa" className="loc-casa-campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} placeholder="nome (ex.: Casa, Casa da mãe)" />
+      {loc.gps && <button type="button" onClick={() => salvar(loc.gps!)}>Estou em casa agora</button>}
+      <form className="loc-busca" onSubmit={buscar} role="search">
+        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="endereço ou bairro…" aria-label="Endereço da casa" minLength={2} required />
+        <button type="submit">buscar</button>
+      </form>
+      {achados && achados.length > 0 && (
+        <ul className="loc-lista">{achados.map((l) => <li key={`${l.lat},${l.lon}`}><button type="button" onClick={() => salvar(l)}>{l.nome}</button></li>)}</ul>
+      )}
+      {msg && <div className="sub">{msg}</div>}
+      <button type="button" onClick={() => { setEditando(false); setMsg(null); setAchados(null); }}>Cancelar</button>
+      <div className="sub miudo">Fica cifrada no servidor. Serve para o histórico e, nas próximas versões, para alertas e Modo Rua.</div>
+    </div>
+  );
+}
+
 function SuaLocalizacao() {
   const loc = useLocal();
   // resposta malformada de /api/local (ex.: {} de uma copia antiga) nao pode derrubar o painel
   const local = loc.local && typeof loc.local.lat === "number" && typeof loc.local.lon === "number" ? loc.local : null;
-  const origem = loc.fonte === "lugar" ? "lugar escolhido"
+  const origem = loc.fonte === "casa" ? "sua casa (sem localização do navegador)" : loc.fonte === "lugar" ? (loc.lugar?.casa ? "sua casa" : "lugar escolhido")
     : loc.fonte === "navegador" ? `navegador${loc.precisaoM ? ` · ±${Math.round(loc.precisaoM)} m` : ""}`
       : "posição aproximada (permita a localização)";
-  const titulo = loc.fonte === "lugar" ? "Vendo outro lugar" : "Sua localização";
+  const titulo = loc.fonte === "lugar" ? (loc.lugar?.casa ? "Vendo sua casa" : "Vendo outro lugar") : "Sua localização";
   const nome = loc.lugar ? loc.lugar.nome.split(",").slice(0, 2).join(",") : local ? (local.pais ? local.pais.nome : "fora das fronteiras conhecidas") : "…";
   return (
     <div className={`loc${loc.fonte === "lugar" ? " outro" : ""}`}>
@@ -87,11 +153,12 @@ function SuaLocalizacao() {
       ) : null}
       {loc.erro && loc.fonte !== "lugar" && <div className="loc-erro">{loc.erro}</div>}
       <OutroLugar />
+      <MinhaCasa />
     </div>
   );
 }
 
-export function Lateral({ estado, aba }: { estado: Estado; aba: string }) {
+export function Lateral({ estado, aba, eu = null }: { estado: Estado; aba: string; eu?: Eu | null }) {
   const itens = useRef<HTMLDivElement>(null);
 
   // centraliza a aba ativa na barra horizontal do celular (no desktop nao ha rolagem)
@@ -118,7 +185,17 @@ export function Lateral({ estado, aba }: { estado: Estado; aba: string }) {
         ))}
       </div>
       {/* Modo Rua: pagina leve para o celular fora de casa (crise/public/rua/); no Firebase (https) tem GPS e offline */}
-      <a className="modo-rua" href="/crise/rua/">Estou fora de casa · Modo Rua</a>
+      <a className="modo-rua" href={eu ? "#modo-rua" : "/crise/rua/"}>Estou fora de casa · Modo Rua</a>
+      {eu && (
+        <div className="conta-lateral">
+          <span className="sub">{eu.nome}</span>
+          <span className="conta-acoes">
+            <a href="#alertas">Alertas</a>
+            {eu.admin && <a href="#pessoas">Pessoas</a>}
+            <button type="button" onClick={() => { void sair(); }}>Sair</button>
+          </span>
+        </div>
+      )}
       <div className={`status ${cls(estado.rede)}`}>
         <span className="dot" />
         {REDE[String(estado.rede)]}

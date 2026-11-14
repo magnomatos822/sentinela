@@ -41,6 +41,7 @@ async function api(req) {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;   // mapa e terceiros: direto na rede
+  if (url.pathname.startsWith("/api/conta/")) return;   // conta e sessao: sempre na rede, nunca copia
   if (url.pathname.startsWith("/api/")) { e.respondWith(api(e.request)); return; }
   if (e.request.mode === "navigate") {
     e.respondWith(fetch(e.request).then((r) => { caches.open(APP).then((c) => c.put("/index.html", r.clone())); return r; })

@@ -111,6 +111,8 @@ Para configurar, uma vez:
        ele o celular não reaproveita a chave lembrada.
      - `FIREBASE_SA_JSON`: o conteúdo inteiro de `backup/gcp/firebase-sa.json`. A mesma conta de serviço publica nos
        dois sites.
+     - `CLOUDFLARE_RADAR_TOKEN` (opcional): o mesmo do `.env`. O vigia passa a ver queda de tráfego de internet no seu
+       estado mesmo com a casa sem luz.
    - Aba **Variables**: `VIGIA_SITE`, o ID do passo 1.
 4. **Enviar o workflow.** Faça commit e push de `.github/workflows/vigia.yml`. Depois, em "Actions" > "vigia", clique
    em "Run workflow" para o primeiro teste.
@@ -127,6 +129,51 @@ Para configurar, uma vez:
 - **Repositório público sem nenhum commit por 60 dias:** o GitHub desliga o agendamento. Reative em "Actions".
 - **Troca de senha:** se trocar `CRISE_SENHA` ou apagar `/data/crise_sal`, atualize os secrets no GitHub. Até lá, a
   página avisa "o vigia na nuvem usa outra senha ou outro sal".
+
+## Contas e acesso de fora (família e amigos)
+
+O painel exige login. Só entra quem você convidar.
+
+**Primeiro acesso (você, administrador):**
+
+```sh
+docker compose exec backend python -m app.contas primeiro-admin
+```
+
+Abra o link que aparece (vale 24 h) e crie seu login e sua senha. Esse comando só funciona enquanto não existe
+nenhuma conta.
+
+**Convidar alguém:** no painel, clique em "Pessoas" na barra lateral e depois em "Convidar alguém". Mande o link
+para a pessoa; ele vale 7 dias e é de uso único. Em "Pessoas" você também remove quem não deve mais ter acesso, e a
+pessoa perde o acesso na hora.
+
+**Endereço público (Tailscale Funnel, grátis, sem cartão e sem domínio).** A família acessa pelo navegador, sem
+instalar nada:
+
+1. Crie uma conta grátis em https://tailscale.com (dá para entrar com Google, GitHub ou Microsoft).
+2. No painel do Tailscale, abra "DNS" e ative **MagicDNS** e **HTTPS Certificates**.
+3. Em "Access controls", confira se a política permite Funnel. Se não permitir, acrescente:
+   `"nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]`.
+4. Em "Settings" > "Keys", gere uma **auth key**. No `.env`, ponha `TS_AUTHKEY=<a chave>` e, se quiser, `TS_NOME=sentinela`.
+5. Rode `docker compose --profile publico up -d`. O endereço fica `https://sentinela.<sua-rede>.ts.net` (o nome da
+   sua rede aparece no painel do Tailscale, em "DNS").
+6. Ponha esse endereço no `.env` como `SENTINELA_URL=https://sentinela.<sua-rede>.ts.net` e rode
+   `docker compose up -d backend`. Assim os links de convite já saem com o endereço público.
+
+**Casa de cada pessoa.** Cada um cadastra a própria casa em "Minha casa", na barra lateral. A casa fica cifrada no
+banco com a `CASAS_CHAVE` do `.env`, que foi gerada na instalação e **não vai nas cópias** (HD e Drive). Guarde essa
+chave junto das outras senhas: sem ela, quem restaurar o banco precisa cadastrar as casas de novo.
+
+**Alertas no celular.** Cada pessoa ativa em "Alertas" (barra lateral), instala o app ntfy (grátis, sem conta) e
+assina o tópico que o painel mostra. Chega um aviso quando o nível da casa dela sobe e quando volta ao normal. Se você
+também usa o `NTFY_TOPIC` do `.env`, vai receber em dobro: deixe só um.
+
+**Modo Rua de cada pessoa.** Em "Estou fora de casa · Modo Rua" (barra lateral), cada pessoa cria a senha do
+próprio Modo Rua. A chave nasce no navegador dela e o servidor nunca vê a senha: se ela esquecer, cria uma nova ali
+mesmo. Depois, copie o link mostrado, abra no celular uma vez com internet e adicione à tela inicial. A página de
+crise da casa do servidor (`CRISE_SENHA`) e o kit do pendrive continuam como antes.
+
+Se a luz da sua casa acabar, o painel fica fora do ar para todos. A página de crise e o Modo Rua continuam no Firebase.
 
 ## Kit do pendrive (quando você quiser)
 

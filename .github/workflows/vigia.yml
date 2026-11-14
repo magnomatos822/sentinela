@@ -4,7 +4,7 @@
 # Passo a passo em backup/README.md ("Vigia na nuvem").
 #
 # Secrets (Settings > Secrets and variables > Actions > Secrets): CASA_LAT, CASA_LON, CRISE_SENHA, CRISE_SAL,
-# FIREBASE_SA_JSON. Variavel (aba Variables): VIGIA_SITE.
+# FIREBASE_SA_JSON e, opcional, CLOUDFLARE_RADAR_TOKEN (queda de trafego de internet). Variavel (Variables): VIGIA_SITE.
 name: vigia
 
 on:
@@ -45,6 +45,7 @@ jobs:
           CASA_LON: ${{ secrets.CASA_LON }}
           CRISE_SENHA: ${{ secrets.CRISE_SENHA }}
           CRISE_SAL: ${{ secrets.CRISE_SAL }}
+          CLOUDFLARE_RADAR_TOKEN: ${{ secrets.CLOUDFLARE_RADAR_TOKEN }}
           FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SA_JSON }}
           VIGIA_SITE: ${{ vars.VIGIA_SITE }}
           DB_PATH: ${{ runner.temp }}/vigia/sentinela.db

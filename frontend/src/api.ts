@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { EVENTO_SESSAO } from "./conta";
 import type { Lugar } from "./useLocalizacao";
 import type { Aeronaves, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
@@ -11,6 +12,7 @@ export const EVENTO_OFFLINE = "sentinela-offline";
 
 async function getJson<T>(url: string, sinal?: AbortSignal): Promise<T> {
   const r = await fetch(url, { signal: sinal, headers: { Accept: "application/json" } });
+  if (r.status === 401 && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVENTO_SESSAO));   // sessao acabou
   if (!r.ok) throw new Error(r.status === 503 ? "primeira coleta em andamento" : `HTTP ${r.status}`);
   const offline = r.headers?.get?.("X-Sentinela-Offline") === "1";
   if (typeof window !== "undefined") {

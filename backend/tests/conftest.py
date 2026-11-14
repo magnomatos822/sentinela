@@ -10,11 +10,19 @@ def db_temporario(tmp_path, monkeypatch):
     """Nenhum teste toca no banco real: cada um ganha um sentinela.db vazio."""
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "sentinela.db"))
     monkeypatch.setattr(config, "NTFY_TOPIC", "")
+    monkeypatch.setattr(config, "EXIGIR_LOGIN", False)   # rotas testadas sem login; test_contas.py liga e confere
     from app import cache, observatorio
 
     def sem_rede(url, timeout=None):
         raise ConnectionError("teste sem rede: simule observatorio.http_get")
     monkeypatch.setattr(observatorio, "http_get", sem_rede)   # cards de Fortaleza nao consultam a prefeitura nos testes
+    from app import alertas
+
+    def sem_ntfy(*a, **k):
+        raise AssertionError("teste tentou enviar ao ntfy de verdade: passe enviar_fn")
+    monkeypatch.setattr(alertas, "enviar", sem_ntfy)
+    from app import radar
+    monkeypatch.setattr(radar, "CLOUDFLARE_RADAR_TOKEN", "")   # Radar inativo nos testes (test_radar.py simula)
     cache.limpar()   # memoria limpa; o disco (memoria.db) ja e um arquivo novo por teste (DB_PATH temporario)
     yield
     cache.limpar()
