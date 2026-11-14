@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import casas, config, crise
+from . import casas, config, contas, crise
 
 MAGICO = b"SNT3"
 INFO = b"sentinela-v3"
@@ -154,7 +154,9 @@ def montar_todos(montar=None):
     montar = montar or (lambda la, lo: crise.montar(lat=la, lon=lo))
     c = con()
     try:
-        linhas = {r["usuario_id"]: r for r in c.execute("SELECT * FROM pacotes")}
+        contas.con().close()  # garante a tabela de contas quando o ciclo roda antes da API inicializar
+        linhas = {r["usuario_id"]: r for r in c.execute(
+            "SELECT p.*, u.login, u.nome FROM pacotes p LEFT JOIN usuarios u ON u.id=p.usuario_id")}
         novos = {}
         for casa in casas.todas(c):
             row = linhas.get(casa["usuario_id"])
@@ -162,6 +164,8 @@ def montar_todos(montar=None):
                 continue
             try:
                 partes = crise.separar(montar(casa["lat"], casa["lon"]))
+                if row["login"]:
+                    partes["estado.bin"]["usuario"] = {"login": row["login"], "nome": row["nome"]}
                 url = _vigia_url(row["id_publico"])
                 if url and isinstance(partes["estado.bin"].get("rua"), dict):
                     partes["estado.bin"]["rua"]["vigia_url"] = url

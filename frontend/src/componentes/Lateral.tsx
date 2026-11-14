@@ -188,7 +188,7 @@ export function Lateral({ estado, aba, eu = null }: { estado: Estado; aba: strin
       <a className="modo-rua" href={eu ? "#modo-rua" : "/crise/rua/"}>Estou fora de casa · Modo Rua</a>
       {eu && (
         <div className="conta-lateral">
-          <span className="sub">{eu.nome}</span>
+          <span className="sub conta-usuario" aria-label="Usuário conectado">Usuário: <strong>{eu.login}</strong> · {eu.nome}</span>
           <span className="conta-acoes">
             <a href="#alertas">Alertas</a>
             {eu.admin && <a href="#pessoas">Pessoas</a>}

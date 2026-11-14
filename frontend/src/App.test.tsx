@@ -23,6 +23,11 @@ describe("Painel", () => {
     expect(container.querySelector(".vg-dom.nx")).toBeTruthy(); // nivel null -> cinza
   });
 
+  it("mostra o login da conta conectada na barra lateral", () => {
+    render(<Painel leitura={ok} eu={{ id: 1, login: "admin", nome: "Administrador", admin: true }} />);
+    expect(screen.getByLabelText("Usuário conectado").textContent).toContain("admin");
+  });
+
   it("abre a aba da ancora e mostra o mapa com a foto da coleta enquanto o ao vivo nao chega", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); // ao vivo pendente
     window.location.hash = "#sec-07";

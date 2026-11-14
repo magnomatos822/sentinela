@@ -19,7 +19,7 @@
     <h1>Modo Rua</h1>
     <p id="instrucoes" class="fraco">Entre com sua conta para abrir o Modo Rua.</p>
     <input id="login" type="text" placeholder="login" autocomplete="username" aria-label="Login" hidden>
-    <input id="senha" type="password" placeholder="Senha da conta" minlength="10" required autocomplete="current-password" aria-label="Senha">
+    <input id="senha" type="password" placeholder="Senha da conta (mínimo 10 caracteres)" minlength="10" required autocomplete="current-password" aria-label="Senha">
     <label class="lembrar"><input id="lembrar" type="checkbox"> Lembrar neste aparelho</label>
     <button type="submit" class="bt cheio">Abrir</button>
     <p id="msg" class="msg" role="status"></p>
@@ -29,6 +29,7 @@
 <div id="app" hidden>
   <header class="topo">
     <a class="voltar-topo" data-voltar href="../index.html">‹ Retrato</a>
+    <span id="usuario" class="usuario-rua" aria-label="Usuário conectado"></span>
     <a href="#ajustes" class="bt-icone" data-aba="ajustes" aria-label="Ajustes" data-icone="ajustes"></a>
   </header>
   <main id="tela" aria-live="polite"></main>

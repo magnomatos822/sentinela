@@ -42,7 +42,7 @@ export function idPessoal(loc = location, hist = history) {
 export async function iniciar(doc = document) {
   const raiz = doc.getElementById("tela"), entrada = doc.getElementById("entrar"), msg = doc.getElementById("msg");
   const login = doc.getElementById("login"), instrucoes = doc.getElementById("instrucoes");
-  const nav = doc.getElementById("abas"), sos = doc.getElementById("bt-sos"), casca = doc.getElementById("app");
+  const nav = doc.getElementById("abas"), sos = doc.getElementById("bt-sos"), casca = doc.getElementById("app"), usuario = doc.getElementById("usuario");
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
     filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now() };
@@ -93,7 +93,12 @@ export async function iniciar(doc = document) {
     estado.vigia = r.vigia; estado.vigiaErro = r.erro;
     desenhar();
   };
-  const mostrar = () => { entrada.hidden = true; casca.hidden = false; desenhar(true); atualizarVigia(); };
+  const mostrar = () => {
+    entrada.hidden = true; casca.hidden = false;
+    const conta = estado.r && estado.r.usuario;
+    if (usuario) usuario.textContent = conta ? `Usuário: ${conta.login}` : (u ? `Pacote: ${u}` : "");
+    desenhar(true); atualizarVigia();
+  };
   if (pacote) {
     const guardada = await chaveGuardada(idChave());
     if (guardada) {
@@ -106,6 +111,10 @@ export async function iniciar(doc = document) {
     msg.textContent = "Abrindo…";
     try {
       const senha = doc.getElementById("senha").value;
+      if (senha.length < 10) {
+        msg.textContent = "A senha da conta precisa ter pelo menos 10 caracteres.";
+        return;
+      }
       if (exigeLogin) {
         await entrarConta(login.value, senha);
         u = (await modoRuaDaConta()).id_publico;

@@ -64,6 +64,7 @@ button.secundario { width: 100%; margin-top: 8px; color: var(--fraco); }
 .voltar-topo:hover { color: var(--texto); }
 .entrar-cartao .voltar-topo { align-self: flex-start; margin: -8px 0 4px -4px; }
 .bt-icone { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; color: var(--texto); }
+.usuario-rua { color: var(--fraco); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bt-icone[aria-current="page"] { background: var(--sup); }
 main { max-width: 560px; margin: 0 auto; padding: 4px 16px 150px; display: flex; flex-direction: column; gap: 14px; }
 .bt-sos { position: fixed; left: 16px; right: 16px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 4; max-width: 528px; margin: 0 auto;
