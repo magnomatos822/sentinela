@@ -36,7 +36,7 @@ async function descomprimir(u8) {
   return new Uint8Array(await new Response(fluxo).arrayBuffer());
 }
 
-/** v3: chave privada ECDH da pessoa, aberta com a senha do Modo Rua a partir de chave.json (nao exportavel). */
+/** v3: chave privada ECDH da pessoa, aberta com a senha da conta a partir de chave.json (nao exportavel). */
 export async function abrirChaveV3(chaveJson, senha, c = globalThis.crypto) {
   if (!chaveJson || chaveJson.v !== 3 || chaveJson.kdf !== "PBKDF2-SHA256") throw new Error("formato desconhecido");
   const base = await c.subtle.importKey("raw", new TextEncoder().encode(senha), "PBKDF2", false, ["deriveKey"]);

@@ -56,7 +56,7 @@ describe("contas no painel", () => {
     fireEvent.change(screen.getByLabelText("Repita a senha"), { target: { value: "senha-muito-forte" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar conta" })); });
     expect(pedidos).toEqual([["GET", "/api/conta/convite/tok_abcdefghij"], ["POST", "/api/conta/convite/tok_abcdefghij"]]);
-    expect(entrou).toHaveBeenCalledWith({ id: 2, login: "maria", nome: "Maria", admin: false });
+    expect(entrou).toHaveBeenCalledWith({ id: 2, login: "maria", nome: "Maria", admin: false }, "senha-muito-forte");
   });
 
   it("convite vencido explica o que fazer", async () => {

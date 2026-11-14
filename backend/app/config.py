@@ -34,9 +34,14 @@ HD_EXTERNO_DIR = os.environ.get("HD_EXTERNO_DIR") or ""                   # vazi
 BACKUP_ATRASO_MAX_S = 15 * 60          # copia mais velha que isso = atrasada (HD) ...
 DRIVE_ATRASO_MAX_S = 60 * 60           # ... e para o Google Drive (espelho a cada ~10 min)
 CRISE_SENHA = os.environ.get("CRISE_SENHA") or ""   # senha do retrato de crise (pagina publica criptografada); >= 12 caracteres
+ADMIN_LOGIN = os.environ.get("ADMIN_LOGIN") or "admin"
+ADMIN_SENHA = os.environ.get("ADMIN_SENHA") or ""   # usada somente na criacao inicial; o banco guarda o hash
 VIGIA_SITE = os.environ.get("VIGIA_SITE") or ""   # site do Firebase do vigia na nuvem (R2); vazio = sem vigia
 if not __import__("re").fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", VIGIA_SITE):
     VIGIA_SITE = ""                                  # so ID de site valido entra no endereco publicado
+VIGIA_PESSOAS_SITE = os.environ.get("VIGIA_PESSOAS_SITE") or ""  # site separado para vigia cifrado por pessoa (U4b)
+if not __import__("re").fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", VIGIA_PESSOAS_SITE):
+    VIGIA_PESSOAS_SITE = ""
 # Contas (U1, app/contas.py): login obrigatorio em toda a API, salvo healthcheck, entrar e convite.
 EXIGIR_LOGIN = (os.environ.get("EXIGIR_LOGIN") or "1") != "0"
 SENTINELA_URL = os.environ.get("SENTINELA_URL") or ""          # endereco publico (ex.: https://sentinela.x.ts.net), p/ links de convite

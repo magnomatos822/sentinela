@@ -17,8 +17,9 @@
     <a class="voltar-topo" data-voltar href="../index.html">‹ Retrato</a>
     <p class="marca">SENTINELA</p>
     <h1>Modo Rua</h1>
-    <p class="fraco">Os dados da sua casa estão protegidos. Digite a senha do seu Modo Rua.</p>
-    <input id="senha" type="password" placeholder="Senha" minlength="12" required autocomplete="current-password" aria-label="Senha">
+    <p id="instrucoes" class="fraco">Entre com sua conta para abrir o Modo Rua.</p>
+    <input id="login" type="text" placeholder="login" autocomplete="username" aria-label="Login" hidden>
+    <input id="senha" type="password" placeholder="Senha da conta" minlength="10" required autocomplete="current-password" aria-label="Senha">
     <label class="lembrar"><input id="lembrar" type="checkbox"> Lembrar neste aparelho</label>
     <button type="submit" class="bt cheio">Abrir</button>
     <p id="msg" class="msg" role="status"></p>

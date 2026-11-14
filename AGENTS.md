@@ -234,7 +234,7 @@ Regras:
   ativar, desativar, trocar, mínimo, teste), só da própria conta; página `#alertas` no painel. O `NTFY_TOPIC` global
   do `.env` continua avisando o ponto do ciclo de 15 min. Nos testes, `conftest` bloqueia envio real (`enviar_fn`).
 - Página de crise e Modo Rua por pessoa (U4, `app/pacotes.py`): o navegador gera um par ECDH P-256 (`src/modoRua.tsx`,
-  página `#modo-rua`) e cifra a privada com a senha do Modo Rua (PBKDF2-SHA256 600 mil + AES-GCM); o servidor guarda a
+  página `#modo-rua`) e cifra a privada com a senha da conta (PBKDF2-SHA256 600 mil + AES-GCM); o servidor guarda a
   pública e a privada já cifrada (tabela `pacotes`) e não conhece a senha. O ciclo de casas monta o pacote de cada pessoa
   com casa e chave (`crise.montar` no ponto da casa, separado em estado/pontos) no formato v3: `SNT3` | pública efêmera
   (65) | iv | AES-GCM(gzip(JSON)), chave = HKDF-SHA256(ECDH, sal = pública efêmera, info `sentinela-v3`); conteúdo igual

@@ -32,6 +32,7 @@ export async function sair() {
 /** Estado da conta: undefined = conferindo; null = precisa entrar. Offline usa o ultimo usuario deste aparelho. */
 export function useConta() {
   const [eu, setEu] = useState<Eu | null | undefined>(undefined);
+  const [senhaSessao, setSenhaSessao] = useState<string | null>(null);
   const conferir = useCallback(async () => {
     try {
       const u = await pedir<Eu>("/api/conta/eu");
@@ -39,7 +40,7 @@ export function useConta() {
       setEu(u);
     } catch (e) {
       const status = (e as { status?: number }).status;
-      if (status === 401) { gravarEu(null); setEu(null); } else setEu(lerEu());   // sem rede: segue com as copias
+      if (status === 401) { gravarEu(null); setEu(null); setSenhaSessao(null); } else setEu(lerEu());   // sem rede: segue com as copias
     }
   }, []);
   useEffect(() => {
@@ -48,7 +49,7 @@ export function useConta() {
     window.addEventListener(EVENTO_SESSAO, voltar);
     return () => window.removeEventListener(EVENTO_SESSAO, voltar);
   }, [conferir]);
-  return { eu, conferir, entrou: (u: Eu) => { gravarEu(u); setEu(u); } };
+  return { eu, senhaSessao, conferir, entrou: (u: Eu, senha?: string) => { gravarEu(u); setEu(u); setSenhaSessao(senha || null); } };
 }
 
 function Cartao({ titulo, children }: { titulo: string; children: ReactNode }) {
@@ -63,13 +64,13 @@ function Cartao({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-export function Entrar({ onEntrou }: { onEntrou: (u: Eu) => void }) {
+export function Entrar({ onEntrou }: { onEntrou: (u: Eu, senha: string) => void }) {
   const [login, setLogin] = useState(""), [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(null), [enviando, setEnviando] = useState(false);
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
     setEnviando(true); setErro(null);
-    try { onEntrou(await pedir<Eu>("/api/conta/entrar", "POST", { login, senha })); }
+    try { onEntrou(await pedir<Eu>("/api/conta/entrar", "POST", { login, senha }), senha); }
     catch (x) { setErro((x as Error).message); }
     finally { setEnviando(false); setSenha(""); }
   };
@@ -84,7 +85,7 @@ export function Entrar({ onEntrou }: { onEntrou: (u: Eu) => void }) {
   );
 }
 
-export function AceitarConvite({ token, onEntrou }: { token: string; onEntrou: (u: Eu) => void }) {
+export function AceitarConvite({ token, onEntrou }: { token: string; onEntrou: (u: Eu, senha: string) => void }) {
   const [valido, setValido] = useState<boolean | null>(null);
   const [nome, setNome] = useState(""), [login, setLogin] = useState(""), [senha, setSenha] = useState(""), [senha2, setSenha2] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export function AceitarConvite({ token, onEntrou }: { token: string; onEntrou: (
     try {
       const u = await pedir<Eu>(`/api/conta/convite/${encodeURIComponent(token)}`, "POST", { login, nome, senha });
       window.history.replaceState(null, "", "/");
-      onEntrou(u);
+      onEntrou(u, senha);
     } catch (x) { setErro((x as Error).message); }
   };
   if (valido === null) return <Cartao titulo="Convite"><p className="sub">Conferindo o convite…</p></Cartao>;

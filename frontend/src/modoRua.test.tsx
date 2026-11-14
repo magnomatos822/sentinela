@@ -16,17 +16,27 @@ describe("página Meu Modo Rua", () => {
     }));
     render(<PaginaModoRua temCasa />);
     await act(async () => {});
-    fireEvent.change(screen.getByLabelText("Senha do Modo Rua"), { target: { value: "curta" } });
-    fireEvent.change(screen.getByLabelText("Repita a senha do Modo Rua"), { target: { value: "curta" } });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar meu Modo Rua" })); });
-    expect(screen.getByRole("status").textContent).toBe("a senha precisa de pelo menos 12 caracteres");
-    fireEvent.change(screen.getByLabelText("Senha do Modo Rua"), { target: { value: "senha boa e longa" } });
-    fireEvent.change(screen.getByLabelText("Repita a senha do Modo Rua"), { target: { value: "senha boa e longa" } });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar meu Modo Rua" })); });
+    fireEvent.change(screen.getByLabelText("Senha da conta"), { target: { value: "curta" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Ativar meu Modo Rua" })); });
+    expect(screen.getByRole("status").textContent).toBe("a senha da conta precisa de pelo menos 10 caracteres");
+    fireEvent.change(screen.getByLabelText("Senha da conta"), { target: { value: "senha boa e longa" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Ativar meu Modo Rua" })); });
     await vi.waitFor(() => expect(corpo).not.toBeNull(), { timeout: 15000 });
     expect(Object.keys(corpo!).sort()).toEqual(["chave_publica", "iter", "privada", "sal"]);
     expect(corpo!.iter).toBe(600000);
     expect(JSON.stringify(corpo)).not.toContain("senha boa e longa");          // a senha nunca sai do navegador
     expect(document.querySelector(".pessoas-link code")?.textContent).toBe("https://sentinela-crise.web.app/rua/?u=abcDEF123456");
+  }, 20000);
+
+  it("reutiliza a senha recebida do login sem pedir uma segunda senha", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, o: RequestInit = {}) => {
+      if (o.method === "PUT") return resp({ configurado: true, id_publico: "abcDEF123456", pacote_pronto: false });
+      return resp({ configurado: false, id_publico: null, endereco: "https://sentinela-crise.web.app" });
+    }));
+    render(<PaginaModoRua temCasa senhaConta="senha da conta" />);
+    await act(async () => {});
+    expect(screen.queryByLabelText("Senha da conta")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Ativar meu Modo Rua" })); });
+    await vi.waitFor(() => expect(screen.getByText(/Pronto/)).toBeTruthy(), { timeout: 15000 });
   }, 20000);
 });

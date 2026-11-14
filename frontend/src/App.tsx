@@ -10,17 +10,17 @@ import { useHashAba } from "./useHashAba";
 import { AceitarConvite, Entrar, PaginaAlertas, Pessoas, useConta, type Eu } from "./conta";
 import { PaginaModoRua } from "./modoRua";
 
-export function Painel({ leitura, eu = null }: { leitura: Leitura; eu?: Eu | null }) {
+export function Painel({ leitura, eu = null, senhaSessao = null }: { leitura: Leitura; eu?: Eu | null; senhaSessao?: string | null }) {
   return (
     <ProvedorLocalizacao>
       <ProvedorJanela>
-        <PainelConteudo leitura={leitura} eu={eu} />
+        <PainelConteudo leitura={leitura} eu={eu} senhaSessao={senhaSessao} />
       </ProvedorJanela>
     </ProvedorLocalizacao>
   );
 }
 
-function PainelConteudo({ leitura, eu }: { leitura: Leitura; eu: Eu | null }) {
+function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu | null; senhaSessao: string | null }) {
   const { erro, ultimaResposta } = leitura;
   const loc = useLocal();
   const offline = useOffline();
@@ -83,7 +83,7 @@ function PainelConteudo({ leitura, eu }: { leitura: Leitura; eu: Eu | null }) {
         <FaixaAmeaca nivel={estado.geral} />
         {eu?.admin && window.location.hash === "#pessoas" ? <Pessoas eu={eu} />
           : eu && window.location.hash === "#alertas" ? <PaginaAlertas temCasa={!!loc.casa} />
-          : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
+          : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} senhaConta={senhaSessao} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
           cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }} />}
         <footer>
           Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não
@@ -95,8 +95,8 @@ function PainelConteudo({ leitura, eu }: { leitura: Leitura; eu: Eu | null }) {
   );
 }
 
-function PainelLogado({ eu }: { eu: Eu }) {
-  return <Painel leitura={useEstado()} eu={eu} />;   // as consultas so comecam depois do login
+function PainelLogado({ eu, senhaSessao }: { eu: Eu; senhaSessao: string | null }) {
+  return <Painel leitura={useEstado()} eu={eu} senhaSessao={senhaSessao} />;   // as consultas so comecam depois do login
 }
 
 /** Barreira de contas (U1): convite pelo link /convite/<token>; sem sessao, tela de entrar. */
@@ -106,5 +106,5 @@ export default function App() {
   if (convite) return <AceitarConvite token={convite[1]} onEntrou={conta.entrou} />;
   if (conta.eu === undefined) return <div className="carregando" role="status"><span>CONFERINDO ACESSO</span></div>;
   if (conta.eu === null) return <Entrar onEntrou={conta.entrou} />;
-  return <PainelLogado eu={conta.eu} />;
+  return <PainelLogado eu={conta.eu} senhaSessao={conta.senhaSessao} />;
 }

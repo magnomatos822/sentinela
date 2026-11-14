@@ -52,3 +52,32 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/vigia"
           python -m app.vigia --publicar
+
+  # U4b: cada diagnostico e cifrado com a chave publica da propria pessoa.
+  vigia-pessoas:
+    if: ${{ vars.VIGIA_PESSOAS_ATIVO == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: backend/app
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Dependencia (so cryptography)
+        run: pip install cryptography==44.0.0
+
+      - name: Diagnosticos pessoais cifrados
+        working-directory: backend
+        env:
+          FIREBASE_PROJETO: ${{ secrets.FIREBASE_PROJETO }}
+          VIGIA_PESSOAS_SITE: ${{ vars.VIGIA_PESSOAS_SITE }}
+          VIGIA_PESSOAS_JSON: ${{ secrets.VIGIA_PESSOAS_JSON }}
+          FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SA_JSON }}
+          CLOUDFLARE_RADAR_TOKEN: ${{ secrets.CLOUDFLARE_RADAR_TOKEN }}
+          DB_PATH: ${{ runner.temp }}/vigia-pessoas/sentinela.db
+        run: python -m app.vigia_pessoas --publicar

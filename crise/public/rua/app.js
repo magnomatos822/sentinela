@@ -2,7 +2,7 @@
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
 import { distanciaKm } from "./logica.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
-  derivar, esquecerChaves, gravar, guardarChave, ler, pacotesRetrato } from "./rua.js";
+  entrarConta, esquecerChaves, gravar, guardarChave, ler, modoRuaDaConta, pacotesRetrato } from "./rua.js";
 import { renderAgora, renderAjustes, renderGuias, renderPerto, renderSos } from "./telas.js";
 import { montarViagem } from "./viagem-ui.js";
 
@@ -41,6 +41,7 @@ export function idPessoal(loc = location, hist = history) {
 
 export async function iniciar(doc = document) {
   const raiz = doc.getElementById("tela"), entrada = doc.getElementById("entrar"), msg = doc.getElementById("msg");
+  const login = doc.getElementById("login"), instrucoes = doc.getElementById("instrucoes");
   const nav = doc.getElementById("abas"), sos = doc.getElementById("bt-sos"), casca = doc.getElementById("app");
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
@@ -48,8 +49,17 @@ export async function iniciar(doc = document) {
   aplicarTema(estado.tema, doc);
   const destino = destinoVoltar(location.pathname);
   for (const a of doc.querySelectorAll("[data-voltar]")) { a.href = destino.href; a.textContent = destino.texto; }
-  let pacote = null, chave = null, viagem = null;
-  const u = idPessoal();
+  let pacote = null, chave = null, viagem = null, u = idPessoal(), exigeLogin = false;
+  if (!u && location.pathname.startsWith("/crise/")) {
+    try { u = (await modoRuaDaConta()).id_publico; gravar(ARMAZEM.u, u); }
+    catch (x) {
+      if (x && x.status === 401) {
+        exigeLogin = true;
+        if (login) login.hidden = false;
+        if (instrucoes) instrucoes.textContent = "Entre com sua conta. A mesma senha abre o seu Modo Rua.";
+      } else if (instrucoes) instrucoes.textContent = "Ative o Modo Rua no painel antes de abrir esta página.";
+    }
+  }
   estado.pessoal = !!u;
   const idChave = () => (u ? `u:${u}` : cabecalho(pacote.estado).sal);   // chave lembrada: por pacote pessoal ou pelo sal
 
@@ -72,7 +82,10 @@ export async function iniciar(doc = document) {
   const irPara = (aba) => { trocarAba(aba); estado.guia = null; window.scrollTo(0, 0); desenhar(true); };
 
   // --- senha e dados -----------------------------------------------------------------------------------------
-  try { pacote = await pacotesRetrato(globalThis.fetch, u); } catch { msg.textContent = "Não consegui baixar os dados (sem internet e nada guardado neste aparelho)."; }
+  const carregarPacote = async () => { pacote = await pacotesRetrato(globalThis.fetch, u); };
+  if (u) {
+    try { await carregarPacote(); } catch { msg.textContent = "Não consegui baixar os dados (sem internet e nada guardado neste aparelho)."; }
+  }
   const atualizarVigia = async () => {
     if (!chave) return;
     const url = estado.r && estado.r.rua && estado.r.rua.vigia_url;
@@ -90,11 +103,19 @@ export async function iniciar(doc = document) {
   if (estado.r) mostrar();
   entrada.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    if (!pacote) return;
     msg.textContent = "Abrindo…";
     try {
       const senha = doc.getElementById("senha").value;
-      chave = u ? await abrirChaveV3(pacote.chave, senha) : await derivar(senha, pacote.estado);
+      if (exigeLogin) {
+        await entrarConta(login.value, senha);
+        u = (await modoRuaDaConta()).id_publico;
+        gravar(ARMAZEM.u, u);
+        exigeLogin = false;
+        login.hidden = true;
+        await carregarPacote();
+      }
+      if (!pacote || !u) throw new Error("pacote pessoal indisponível");
+      chave = await abrirChaveV3(pacote.chave, senha);
       estado.r = await abrirTudo(pacote, chave);
       if (doc.getElementById("lembrar").checked) { await guardarChave(idChave(), chave); estado.lembrada = true; }
       doc.getElementById("senha").value = "";

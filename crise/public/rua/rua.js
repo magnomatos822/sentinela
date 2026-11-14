@@ -9,6 +9,22 @@ export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua
 export const ID_PESSOAL = /^[A-Za-z0-9]{8,40}$/;   // pasta do pacote pessoal (U4) no Firebase: /u/<id>/
 export const LONGE_DO_PACOTE_KM = 13;   // o pacote cobre 15 km da casa; alem disso busca perto de voce (com rede)
 
+export async function entrarConta(login, senha, fetch_ = globalThis.fetch) {
+  const resp = await fetch_("/api/conta/entrar", { method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ login, senha }) });
+  const corpo = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(corpo.detail || `HTTP ${resp.status}`);
+  return corpo;
+}
+
+export async function modoRuaDaConta(fetch_ = globalThis.fetch) {
+  const resp = await fetch_("/api/conta/modo-rua", { credentials: "same-origin", headers: { Accept: "application/json" } });
+  const corpo = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw Object.assign(new Error(corpo.detail || `HTTP ${resp.status}`), { status: resp.status });
+  if (!corpo.id_publico) throw new Error("Modo Rua ainda não foi ativado nesta conta.");
+  return corpo;
+}
+
 // --- armazenamento local (tudo opcional: sem ele a pagina funciona) ------------------------------------------
 export const ler = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 export const gravar = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento */ } };
@@ -70,7 +86,7 @@ export async function pacotesRetrato(fetch_ = globalThis.fetch, u = null) {
  * Devolve {vigia, erro}. */
 export async function carregarVigia(url, chave, fetch_ = globalThis.fetch) {
   let p = null;
-  if (url && /^https:\/\/[a-z0-9-]+\.web\.app\/vigia\.(bin|json)$/.test(url) && globalThis.navigator?.onLine !== false) {
+  if (url && /^https:\/\/[a-z0-9-]+\.web\.app\/(?:u\/[A-Za-z0-9]{8,40}\/)?vigia\.(bin|json)$/.test(url) && globalThis.navigator?.onLine !== false) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
     try {
       const resp = await fetch_(url, { cache: "no-cache", signal: ctl.signal });
@@ -84,7 +100,7 @@ export async function carregarVigia(url, chave, fetch_ = globalThis.fetch) {
   if (!p) { const g = ler(ARMAZEM.vigia); p = g && g.bin ? deTexto(g.bin) : g; }
   if (!p) return { vigia: null, erro: null };
   try { return { vigia: await abrir(p, chave), erro: null }; }
-  catch { return { vigia: null, erro: "O vigia na nuvem usa outra senha ou outro sal (confira CRISE_SENHA e CRISE_SAL no GitHub)." }; }
+  catch { return { vigia: null, erro: "Não consegui abrir o vigia pessoal; entre novamente com a senha da conta." }; }
 }
 
 // --- pontos perto de voce (longe da casa, com rede) ----------------------------------------------------------

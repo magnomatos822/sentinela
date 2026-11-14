@@ -69,10 +69,12 @@ Para configurar, uma vez:
 
 Para trocar a senha, mude `CRISE_SENHA` e rode `docker compose up -d`. A próxima publicação já usa a senha nova.
 
-## Modo Rua (no celular, fora de casa)
+## Modo Rua pessoal (no celular, fora de casa)
 
-Abra `https://<projeto>.web.app/rua/` no celular e adicione à tela inicial. Use a mesma `CRISE_SENHA` e marque "lembrar
-neste aparelho" se quiser abrir sem digitar numa emergência. A página mostra:
+Ative o Modo Rua no painel depois de entrar na sua conta. Abra
+`https://<projeto>.web.app/rua/` no celular e adicione à tela inicial. Entre com o login da sua conta; a própria
+senha da conta abre o pacote pessoal. Não há uma segunda senha de emergência nem dependência de `CRISE_SENHA`.
+Marque "lembrar neste aparelho" se quiser abrir sem digitar novamente. A página mostra:
 
 - o que está acontecendo (apagão regional, greve de transporte, avisos, chuva forte);
 - quanto falta para escurecer;
@@ -94,8 +96,9 @@ Actions (`.github/workflows/vigia.yml`). A cada 30 min, ele confere:
 - notícias de crise da cidade;
 - chuva forte prevista.
 
-O resultado é cifrado com a mesma senha e publicado num **segundo site** do seu projeto Firebase. A página do Modo Rua
-usa o diagnóstico mais novo entre o da casa e o do vigia, e diz de onde ele veio.
+O resultado global legado é cifrado com `CRISE_SENHA` e publicado num **segundo site** do seu projeto Firebase. Esse
+recurso é opcional e não é usado para abrir o Modo Rua pessoal. Para vigia por pessoa, use a seção abaixo: o resultado
+é cifrado pela chave pública do pacote pessoal, sem senha no GitHub.
 
 Para configurar, uma vez:
 
@@ -130,6 +133,24 @@ Para configurar, uma vez:
 - **Troca de senha:** se trocar `CRISE_SENHA` ou apagar `/data/crise_sal`, atualize os secrets no GitHub. Até lá, a
   página avisa "o vigia na nuvem usa outra senha ou outro sal".
 
+### Vigia na nuvem por pessoa (U4b)
+
+O vigia da casa usa o segredo do `.env`; para cada pessoa, o job separado `vigia-pessoas` busca somente a chave
+pública do pacote v3, calcula o diagnóstico no ponto configurado e publica `u/<id>/vigia.bin` em outro site Firebase.
+O arquivo é cifrado com ECDH pela chave pública do aparelho: a senha e a chave privada nunca entram no GitHub.
+
+1. Crie um segundo site Firebase para os arquivos do vigia por pessoa e ponha o ID em `VIGIA_PESSOAS_SITE`
+   (Variables).
+2. Em `FIREBASE_PROJETO` (Secret), use o site que já publica os pacotes `/u/<id>/chave.json`.
+3. Crie o secret `VIGIA_PESSOAS_JSON` como uma lista, por exemplo:
+   `[{"id":"id-do-pacote","lat":-3.72,"lon":-38.54}]`.
+   Os ids devem ser os `id_publico` exibidos na configuração do Modo Rua; arredonde os pontos a duas casas.
+4. Defina `VIGIA_PESSOAS_ATIVO=1` (Variable) e execute o workflow manualmente. O pacote pessoal já publicado
+   passa a apontar para `https://<VIGIA_PESSOAS_SITE>.web.app/u/<id>/vigia.bin`.
+
+O workflow nunca escreve coordenadas no log; falhas são isoladas por pessoa. Para remover alguém, retire-a do
+secret e publique novamente. O site de vigia deve conter apenas esses arquivos cifrados.
+
 ## Contas e acesso de fora (família e amigos)
 
 O painel exige login. Só entra quem você convidar.
@@ -140,8 +161,16 @@ O painel exige login. Só entra quem você convidar.
 docker compose exec backend python -m app.contas primeiro-admin
 ```
 
-Abra o link que aparece (vale 24 h) e crie seu login e sua senha. Esse comando só funciona enquanto não existe
-nenhuma conta.
+Sem `ADMIN_SENHA`, abra o link que aparece (vale 24 h) e crie seu login e sua senha. Esse comando só funciona
+enquanto não existe nenhuma conta. Para criar a conta diretamente por variável de ambiente, configure no `.env`:
+
+```dotenv
+ADMIN_LOGIN=admin
+ADMIN_SENHA=uma-senha-forte-com-pelo-menos-10-caracteres
+```
+
+Depois execute o mesmo comando. A conta `admin` será criada como administradora e o banco guardará somente o hash
+scrypt; a senha não aparece nos logs. `ADMIN_SENHA` só é usada quando ainda não existe usuário.
 
 **Convidar alguém:** no painel, clique em "Pessoas" na barra lateral e depois em "Convidar alguém". Mande o link
 para a pessoa; ele vale 7 dias e é de uso único. Em "Pessoas" você também remove quem não deve mais ter acesso, e a

@@ -1,11 +1,11 @@
-// Meu Modo Rua (U4): o NAVEGADOR gera o par de chaves e cifra a privada com a senha da pessoa; o servidor recebe so a
+// Meu Modo Rua (U4): o NAVEGADOR gera o par de chaves e cifra a privada com a senha da conta; o servidor recebe so a
 // chave publica e a privada ja cifrada (nao conhece a senha). Formato lido por crise/public/cofre.js (abrirChaveV3).
 import { useEffect, useState, type FormEvent } from "react";
 
 // funciona com ArrayBuffer e Uint8Array de qualquer "realm" (instanceof falha entre iframe/worker/Node)
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer)));
 export const ITERACOES = 600_000;
-export const SENHA_MIN = 12;
+export const SENHA_MIN = 10;
 
 /** Par ECDH P-256; privada (pkcs8) cifrada com PBKDF2-SHA256(senha) + AES-256-GCM: iv(12) || cifra. */
 export async function gerarChave(senha: string, iteracoes = ITERACOES, c: Crypto = globalThis.crypto) {
@@ -24,16 +24,16 @@ export async function gerarChave(senha: string, iteracoes = ITERACOES, c: Crypto
 
 interface Estado { configurado: boolean; id_publico: string | null; criado?: string; pacote_pronto?: boolean; endereco?: string | null }
 
-export function PaginaModoRua({ temCasa }: { temCasa: boolean }) {
+export function PaginaModoRua({ temCasa, senhaConta = null }: { temCasa: boolean; senhaConta?: string | null }) {
   const [e, setE] = useState<Estado | null>(null);
-  const [senha, setSenha] = useState(""), [senha2, setSenha2] = useState(""), [msg, setMsg] = useState<string | null>(null);
+  const [senhaManual, setSenhaManual] = useState(""), [msg, setMsg] = useState<string | null>(null);
   const [trocando, setTrocando] = useState(false), [ocupado, setOcupado] = useState(false), [copiado, setCopiado] = useState(false);
   const carregar = () => fetch("/api/conta/modo-rua", { headers: { Accept: "application/json" } }).then((r) => r.json()).then(setE).catch(() => setMsg("não consegui consultar agora"));
   useEffect(() => { carregar(); }, []);
   const criar = async (ev: FormEvent) => {
     ev.preventDefault();
-    if (senha.length < SENHA_MIN) { setMsg(`a senha precisa de pelo menos ${SENHA_MIN} caracteres`); return; }
-    if (senha !== senha2) { setMsg("as senhas não conferem"); return; }
+    const senha = senhaConta || senhaManual;
+    if (senha.length < SENHA_MIN) { setMsg(`a senha da conta precisa de pelo menos ${SENHA_MIN} caracteres`); return; }
     setOcupado(true); setMsg("gerando a chave neste navegador…");
     try {
       const corpo = await gerarChave(senha);
@@ -42,7 +42,7 @@ export function PaginaModoRua({ temCasa }: { temCasa: boolean }) {
       if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
       setE({ ...e, ...j }); setTrocando(false); setMsg("Pronto. Em alguns minutos o seu pacote é publicado.");
     } catch (x) { setMsg((x as Error).message); }
-    finally { setOcupado(false); setSenha(""); setSenha2(""); }
+    finally { setOcupado(false); setSenhaManual(""); }
   };
   const link = e?.id_publico && e.endereco ? `${e.endereco}/rua/?u=${e.id_publico}` : null;
   const local = e?.id_publico ? `/crise/rua/?u=${e.id_publico}` : null;
@@ -66,16 +66,14 @@ export function PaginaModoRua({ temCasa }: { temCasa: boolean }) {
             {local && <a className="conta-botao" href={local}>Abrir aqui</a>}
             <button type="button" className="fraco-bt" onClick={() => { setTrocando(true); setMsg(null); }}>Trocar a senha</button>
           </div>
-          <p className="sub">Para abrir, o celular pede a senha do Modo Rua (pode lembrar no aparelho). O servidor não conhece essa senha: se esquecer, crie uma nova aqui.</p>
+          <p className="sub">Para abrir, o celular pede a mesma senha da sua conta (pode lembrar a chave no aparelho). O servidor não conhece essa senha.</p>
         </>
       )}
       {e && (!e.configurado || trocando) && (
         <form className="pessoas-convite" onSubmit={criar}>
-          <p className="sub">{trocando ? "Uma senha nova gera uma chave nova: os celulares vão pedir a senha nova." : "Crie a senha que abre o seu Modo Rua no celular (a página de crise da sua casa, que funciona sem internet)."}</p>
-          <input className="loc-casa-campo" aria-label="Senha do Modo Rua" type="password" autoComplete="new-password" placeholder={`senha (${SENHA_MIN}+ caracteres)`} value={senha} onChange={(x) => setSenha(x.target.value)} />
-          <input className="loc-casa-campo" aria-label="Repita a senha do Modo Rua" type="password" autoComplete="new-password" placeholder="repita a senha" value={senha2} onChange={(x) => setSenha2(x.target.value)} />
-          <p className="sub">Use uma senha diferente da do login e guarde fora do celular: ela não pode ser recuperada.</p>
-          <button type="submit" disabled={ocupado}>{trocando ? "Trocar a senha" : "Criar meu Modo Rua"}</button>
+          <p className="sub">{trocando ? "A chave será refeita com a senha atual da sua conta." : "O Modo Rua usa a senha da sua conta e funciona no celular mesmo sem internet."}</p>
+          {!senhaConta && <input className="loc-casa-campo" aria-label="Senha da conta" type="password" autoComplete="current-password" placeholder={`senha da conta (${SENHA_MIN}+ caracteres)`} value={senhaManual} onChange={(x) => setSenhaManual(x.target.value)} />}
+          <button type="submit" disabled={ocupado}>{trocando ? "Refazer Modo Rua" : "Ativar meu Modo Rua"}</button>
         </form>
       )}
       {msg && <p className="sub" role="status">{msg}</p>}

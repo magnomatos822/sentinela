@@ -149,3 +149,17 @@ def test_primeiro_admin_pela_linha_de_comando(capsys):
     assert contas.usuarios(c)[0]["admin"] is True
     c.close()
     assert contas.principal(["primeiro-admin"]) == 1                     # so enquanto nao ha usuario
+
+
+def test_primeiro_admin_pode_ser_criado_por_variavel_de_ambiente(monkeypatch, capsys):
+    monkeypatch.setattr(config, "ADMIN_LOGIN", "admin")
+    monkeypatch.setattr(config, "ADMIN_SENHA", "senha-admin-forte")
+    assert contas.principal(["primeiro-admin"]) == 0
+    saida = capsys.readouterr().out
+    assert "Login: admin" in saida and "senha-admin-forte" not in saida
+    c = contas.con()
+    usuario = contas.usuarios(c)[0]
+    assert usuario["admin"] is True
+    hash_guardado = c.execute("SELECT senha_hash FROM usuarios").fetchone()[0]
+    assert contas.confere_senha("senha-admin-forte", hash_guardado)
+    c.close()

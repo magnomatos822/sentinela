@@ -345,7 +345,7 @@ export function renderAjustes(e, raiz) {
 
   if (e.pessoal) {
     const p = grupo(raiz, "Este aparelho");
-    p.appendChild(el("p", "fraco", "Abre o seu pacote pessoal (a sua casa), cifrado com a sua senha do Modo Rua."));
+    p.appendChild(el("p", "fraco", "Abre o seu pacote pessoal (a sua casa), cifrado com a senha da sua conta."));
     p.appendChild(botao("Desvincular este aparelho", "desvincular", "bt fraco-bt"));
   }
 

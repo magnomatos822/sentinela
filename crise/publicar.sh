@@ -1,5 +1,5 @@
 #!/bin/sh
-# A cada CRISE_INTERVALO_S: baixa do backend os dados ja cifrados (v2: estado.bin a cada 15 min, pontos.bin semanal),
+# A cada CRISE_INTERVALO_S: baixa os pacotes pessoais ja cifrados (v3) e, se configurado, o retrato global v2,
 # gera manifesto.json (hash de cada arquivo do app: o celular so baixa o que mudou) e publica no Firebase Hosting.
 # O firebase-tools so envia arquivos com hash novo; dados iguais saem byte a byte iguais (304 no celular).
 # Estado em /status/firebase.json (lido por /api/backup), com o tamanho de cada parte. Sem projeto ou credencial: so
@@ -34,19 +34,28 @@ while true; do
     else
       cp /site/firebase.modelo.json /site/firebase.json
     fi
-    # a API exige login; o publicador usa a chave interna (SENTINELA_INTERNO, so na rede do Docker)
-    if ! wget -q -T 60 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/pub/estado.bin http://backend:8000/api/publicacao/estado.bin \
-       || ! wget -q -T 60 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/pub/pontos.bin http://backend:8000/api/publicacao/pontos.bin; then
-      status "erro" "backend nao entregou os dados (CRISE_SENHA definida?)"
+    estado_ok=0
+    # O retrato global v2 e legado; o Modo Rua pessoal nao depende de CRISE_SENHA.
+    if wget -q -T 60 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/pub/estado.bin http://backend:8000/api/publicacao/estado.bin \
+       && wget -q -T 60 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/pub/pontos.bin http://backend:8000/api/publicacao/pontos.bin; then
+      estado_ok=1
     else
-      # U4: pacote de cada pessoa (u/<id>/estado.bin, pontos.bin, chave.json), ja cifrado com a chave publica dela
-      if wget -q -T 120 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/usuarios.tar http://backend:8000/api/publicacao/usuarios.tar; then
-        tar -xf /tmp/usuarios.tar -C /tmp/pub 2>/dev/null || true
-      fi
+      rm -f /tmp/pub/estado.bin /tmp/pub/pontos.bin
+    fi
+    usuarios_ok=0
+    # U4: pacote de cada pessoa (u/<id>/estado.bin, pontos.bin, chave.json), ja cifrado com a chave publica dela.
+    if wget -q -T 120 --header="X-Sentinela-Interno: $SENTINELA_INTERNO" -O /tmp/usuarios.tar http://backend:8000/api/publicacao/usuarios.tar \
+       && tar -xf /tmp/usuarios.tar -C /tmp/pub 2>/dev/null; then
+      usuarios_ok=1
+    fi
+    if [ "$estado_ok" -eq 1 ] || [ "$usuarios_ok" -eq 1 ]; then
       manifesto > /tmp/pub/manifesto.json
       codigo=$(find /tmp/pub -type f ! -name '*.bin' -exec cat {} + | wc -c | tr -d ' ')
-      TAMANHOS=$(printf '{"estado":%s,"pontos":%s,"codigo":%s,"arquivos":%s}' "$(bytes /tmp/pub/estado.bin)" \
-        "$(bytes /tmp/pub/pontos.bin)" "$codigo" "$(find /tmp/pub -type f | wc -l | tr -d ' ')")
+      estado_bytes=0; pontos_bytes=0
+      [ -f /tmp/pub/estado.bin ] && estado_bytes=$(bytes /tmp/pub/estado.bin)
+      [ -f /tmp/pub/pontos.bin ] && pontos_bytes=$(bytes /tmp/pub/pontos.bin)
+      TAMANHOS=$(printf '{"estado":%s,"pontos":%s,"codigo":%s,"arquivos":%s}' "$estado_bytes" \
+        "$pontos_bytes" "$codigo" "$(find /tmp/pub -type f | wc -l | tr -d ' ')")
       if cd /site && firebase deploy --only hosting --project "$FIREBASE_PROJETO" --non-interactive \
             --config firebase.json --public /tmp/pub >/tmp/deploy.log 2>&1; then
         date -u +%Y-%m-%dT%H:%M:%SZ > /status/firebase_ultimo_ok
@@ -54,6 +63,8 @@ while true; do
       else
         status "erro" "$(grep -iE 'error|erro' /tmp/deploy.log | tail -n 1 | tr -d '"\\' | cut -c1-200)"
       fi
+    else
+      status "erro" "backend nao entregou nenhum pacote pessoal ou retrato global"
     fi
   fi
   sleep "$INTERVALO"

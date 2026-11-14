@@ -1,10 +1,10 @@
 // Modo Rua (crise/public/rua/): contas no aparelho e tela montada so com texto.
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GUIAS, ORDEM } from "../../crise/public/rua/guias.js";
 import { chegada, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, minutosAPe, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
-import { abrir, derivar, lerOverpass } from "../../crise/public/rua/rua.js";
+import { abrir, derivar, entrarConta, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
 
 const FORTALEZA = { lat: -3.72, lon: -38.54 };
 const min = (ms) => Math.round(ms / 60000);
@@ -78,6 +78,18 @@ describe("Modo Rua: dados", () => {
     const chave = await derivar("senha-forte-123", pacote, webcrypto);
     expect((await abrir(pacote, chave, webcrypto)).lugar).toBe("Fortaleza (CE)");
     await expect(abrir({ v: 9 }, chave, webcrypto)).rejects.toThrow("formato desconhecido");
+  });
+
+  describe("Modo Rua: login da conta", () => {
+    it("entra no backend e obtém o pacote da própria conta", async () => {
+      const fetch_ = vi.fn(async (url, options) => {
+        if (url === "/api/conta/entrar") return new Response(JSON.stringify({ id: 1 }), { status: 200 });
+        return new Response(JSON.stringify({ id_publico: "abcDEF123456" }), { status: 200 });
+      });
+      await expect(entrarConta("maria", "senha da conta", fetch_)).resolves.toEqual({ id: 1 });
+      await expect(modoRuaDaConta(fetch_)).resolves.toEqual({ id_publico: "abcDEF123456" });
+      expect(fetch_.mock.calls[0][1].body).toContain('"senha":"senha da conta"');
+    });
   });
 
   it("vigia na nuvem: usa o diagnóstico mais novo", () => {

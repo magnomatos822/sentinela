@@ -219,6 +219,16 @@ def ha_usuarios(c):
     return c.execute("SELECT 1 FROM usuarios LIMIT 1").fetchone() is not None
 
 
+def _criar_admin_configurado(c):
+    login, nome = _valida_novo(config.ADMIN_LOGIN, "Administrador", config.ADMIN_SENHA)
+    if c.execute("SELECT 1 FROM usuarios WHERE login=?", (login,)).fetchone():
+        raise ErroConta("ADMIN_LOGIN já existe")
+    cur = c.execute("INSERT INTO usuarios(login, nome, senha_hash, admin, criado) VALUES(?,?,?,?,?)",
+                    (login, nome, hash_senha(config.ADMIN_SENHA), 1, _iso(_agora())))
+    c.commit()
+    return cur.lastrowid
+
+
 # --- linha de comando ----------------------------------------------------------------------------
 def principal(argv=None):
     argv = argv if argv is not None else sys.argv[1:]
@@ -229,6 +239,14 @@ def principal(argv=None):
     if ha_usuarios(c):
         print("já existe usuário: gere novos convites pela página Pessoas do painel", file=sys.stderr)
         return 1
+    if config.ADMIN_SENHA:
+        try:
+            _criar_admin_configurado(c)
+        except ErroConta as e:
+            print(f"configuração inválida: {e}", file=sys.stderr)
+            return 2
+        print(f"Administrador criado. Login: {config.ADMIN_LOGIN}")
+        return 0
     conv = criar_convite(c, admin=True, dias=1)
     base = (config.SENTINELA_URL or "http://localhost:8080").rstrip("/")
     print(f"Convite de administrador (vale 24 h, uso único):\n{base}/convite/{conv['token']}")

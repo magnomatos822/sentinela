@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from . import casas, crise
+from . import casas, config, crise
 
 MAGICO = b"SNT3"
 INFO = b"sentinela-v3"
@@ -109,6 +109,12 @@ def chave_json(row):
                        "publica": _b64(row["chave_publica"])}, sort_keys=True).encode()
 
 
+def _vigia_url(id_publico):
+    if not config.VIGIA_PESSOAS_SITE:
+        return None
+    return f"https://{config.VIGIA_PESSOAS_SITE}.web.app/u/{id_publico}/vigia.bin"
+
+
 # --- cifra v3 ------------------------------------------------------------------------------------
 def cifrar_v3(dados, chave_publica):
     pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), chave_publica)
@@ -156,6 +162,9 @@ def montar_todos(montar=None):
                 continue
             try:
                 partes = crise.separar(montar(casa["lat"], casa["lon"]))
+                url = _vigia_url(row["id_publico"])
+                if url and isinstance(partes["estado.bin"].get("rua"), dict):
+                    partes["estado.bin"]["rua"]["vigia_url"] = url
                 arquivos = {nome: _publicavel(casa["usuario_id"], nome, dados, row["chave_publica"]) for nome, dados in partes.items()}
                 arquivos["chave.json"] = chave_json(row)
                 novos[row["id_publico"]] = arquivos
