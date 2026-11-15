@@ -127,7 +127,38 @@ export function tempoNaRota(respostas, amostras) {
     });
   }
   const semDados = marcas.filter((m) => m === null).length;
-  return { trechos: trechos.sort((a, b) => a.kmIni - b.kmIni).map(({ pior, ...t }) => t), semDados };
+  // valores na hora de passagem de cada amostra (perfil da viagem); null = alem do horizonte da previsao
+  const serie = amostras.map((p, i) => {
+    const h = lista[i]?.hourly;
+    const k = h && h.time ? h.time.indexOf(Math.floor(p.t / 1000 / 3600) * 3600) : -1;
+    const v = (nome) => (k >= 0 && h[nome] ? h[nome][k] : null);
+    return { km: p.km, t: p.t, chuva: v("precipitation"), rajada: v("wind_gusts_10m") };
+  });
+  return { trechos: trechos.sort((a, b) => a.kmIni - b.kmIni).map(({ pior, ...t }) => t), semDados, serie };
+}
+
+/** Risco de cada km da rota (para pintar a linha): nivel 0-2 pelos trechos de tempo e avisos, e se ja e noite. */
+export function riscoPorKm(plano) {
+  const faixas = [
+    ...(plano.tempo?.trechos || []).map((t) => ({ ini: t.kmIni, fim: Math.max(t.kmFim, t.kmIni + 1), nivel: t.tipo === "neblina" ? 1 : 2 })),
+    ...(plano.avisos || []).map((v) => ({ ini: v.kmIni, fim: Math.max(v.kmFim, v.kmIni + 1), nivel: /grande|perigo\s*$/i.test(v.severidade || "") ? 2 : 1 })),
+  ];
+  // noite pela hora de passagem em cada km (linha de 1 km com t); planos sem t usam o inicio do escuro calculado
+  const linha = (plano.linha || []).filter((q) => q.t != null);
+  const e = plano.escuro;
+  const escuroDesde = e ? (e.saidaNoEscuro ? 0 : e.km) : Infinity;
+  const noite = (km) => {
+    if (!linha.length) return km >= escuroDesde;
+    let lo = 0, hi = linha.length - 1;                     // primeiro ponto com km >= km (busca binaria)
+    while (lo < hi) { const m = (lo + hi) >> 1; if (linha[m].km < km) lo = m + 1; else hi = m; }
+    const q = linha[lo];
+    const l = luz(q.lat, q.lon, q.t);
+    return !!l && !l.dia;
+  };
+  return (km) => ({
+    nivel: faixas.reduce((m, f) => (km >= f.ini - 0.5 && km <= f.fim + 0.5 ? Math.max(m, f.nivel) : m), 0),
+    escuro: noite(km),
+  });
 }
 
 /** Onde a viagem entra no escuro (calculado no aparelho) e quanto antes sair para chegar com luz. */

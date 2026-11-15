@@ -45,7 +45,7 @@ export function idPessoal(loc = location, hist = history) {
 export async function iniciar(doc = document) {
   const raiz = doc.getElementById("tela"), entrada = doc.getElementById("entrar"), msg = doc.getElementById("msg");
   const login = doc.getElementById("login"), instrucoes = doc.getElementById("instrucoes");
-  const nav = doc.getElementById("abas"), sos = doc.getElementById("bt-sos"), casca = doc.getElementById("app"), usuario = doc.getElementById("usuario");
+  const casca = doc.getElementById("app"), usuario = doc.getElementById("usuario");
   const navegacaoSalva = ler(ARMAZEM.navegacao);
   const navegacao = navegacaoSalva && navegacaoSalva.destino ? { ...navegacaoSalva, modo: null, rota: null, carregando: false, erro: null }
     : navegacaoSalva ? { destino: navegacaoSalva, modo: null, rota: null, carregando: false, erro: null } : null;
@@ -82,7 +82,6 @@ export async function iniciar(doc = document) {
     estado.agora = Date.now();
     const aba = abaDoHash(location.hash);
     for (const b of doc.querySelectorAll("#app [data-aba]")) b.setAttribute("aria-current", b.dataset.aba === aba ? "page" : "false");
-    sos.hidden = aba === "sos";
     if (aba === "viagem") {
       if (!viagem || !raiz.contains(viagem.raiz)) { raiz.textContent = ""; const div = doc.createElement("div"); raiz.appendChild(div); viagem = { raiz: div, ...montarViagem(div, estado) }; }
       else viagem.desenhar();
@@ -108,7 +107,7 @@ export async function iniciar(doc = document) {
   const mostrar = () => {
     entrada.hidden = true; casca.hidden = false;
     const conta = estado.r && estado.r.usuario;
-    if (usuario) usuario.textContent = conta ? `Usuário: ${conta.login}` : (u ? `Pacote: ${u}` : "");
+    if (usuario) usuario.textContent = conta ? conta.login : (u ? `pacote ${u}` : "");
     desenhar(true); atualizarVigia();
   };
   if (pacote) {

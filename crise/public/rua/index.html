@@ -15,7 +15,7 @@
 <form id="entrar" class="entrar" autocomplete="off">
   <div class="entrar-cartao">
     <a class="voltar-topo" data-voltar href="../index.html">‹ Retrato</a>
-    <p class="marca">SENTINELA</p>
+    <div class="entrar-marca"><span class="topo-logo" data-icone="escudo" aria-hidden="true"></span><p class="marca">SENTINELA</p></div>
     <h1>Modo Rua</h1>
     <p id="instrucoes" class="fraco">Entre com sua conta para abrir o Modo Rua.</p>
     <input id="login" type="text" placeholder="login" autocomplete="username" aria-label="Login" hidden>
@@ -28,14 +28,17 @@
 </form>
 <div id="app" hidden>
   <header class="topo">
-    <span id="usuario" class="usuario-rua" aria-label="Usuário conectado"></span>
+    <div class="topo-marca">
+      <span class="topo-logo" data-icone="escudo" aria-hidden="true"></span>
+      <span class="topo-txt"><strong>Modo Rua</strong><span id="usuario" class="usuario-rua" aria-label="Usuário conectado"></span></span>
+    </div>
     <a href="#ajustes" class="bt-icone" data-aba="ajustes" aria-label="Ajustes" data-icone="ajustes"></a>
   </header>
   <main id="tela" aria-live="polite"></main>
-  <a id="bt-sos" class="bt-sos" href="#sos" data-icone="sos">SOS · pedir ajuda</a>
   <nav id="abas" class="abas" aria-label="Seções">
     <a href="#agora" data-aba="agora" data-icone="ok">Agora</a>
     <a href="#perto" data-aba="perto" data-icone="local">Perto</a>
+    <a id="bt-sos" class="aba-sos" href="#sos" data-aba="sos" aria-label="SOS: pedir ajuda"><span class="aba-sos-disco">SOS</span><span>Ajuda</span></a>
     <a href="#viagem" data-aba="viagem" data-icone="carro">Viagem</a>
     <a href="#guias" data-aba="guias" data-icone="guias">Guias</a>
   </nav>

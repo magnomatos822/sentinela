@@ -2,10 +2,11 @@
 // INMET, postos/hospitais/policia ao longo da estrada) e guarda o plano no aparelho para a estrada sem sinal.
 // Terceiros recebem so o necessario: o nome digitado (Nominatim), a origem arredondada (~1 km) e a rota publica.
 // Nada vindo dos dados vira HTML: tudo e textContent.
-import { duracao, linkSms, luz } from "./logica.js";
+import { duracao, linkSms, luz, rumo } from "./logica.js";
+import { icone } from "./icones.js";
 import { lerOverpass } from "./rua.js";
 import { alertas, amostrar, avisosNaRota, escuroNaRota, lerRota, maiorTrechoSem, passoPara, progresso, projetar,
-  proximoAFrente, rotaNoBrasil, tempoNaRota, textoSmsViagem } from "./viagem.js";
+  proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, LIMIAR } from "./viagem.js";
 
 const ARMAZEM = { plano: "rua-viagem", contatos: "rua-contatos", pontos: "rua-pontos-cache-v1" };
 const VALIDADE_PONTOS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -257,14 +258,256 @@ export async function planejar(origem, destino, saidaMs, aviso = () => {}, modo 
 }
 
 // --- tela ----------------------------------------------------------------------------------------------------------
+const SVG = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs = {}, classe = "") {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  if (classe) e.setAttribute("class", classe);
+  return e;
+}
+const fmtKm = (v) => (v < 1 ? `${Math.max(0, Math.round(v * 1000 / 50) * 50)} m` : `${v < 10 ? v.toFixed(1).replace(".", ",") : Math.round(v)} km`);
+
+/** Pontos consecutivos da linha agrupados pelo mesmo risco; cada trecho repete o ultimo ponto do anterior (sem buraco). */
+function trechosPorRisco(pontos, risco) {
+  const saida = [];
+  for (const q of pontos) {
+    const r = risco(q.km), atual = saida[saida.length - 1];
+    if (atual && atual.nivel === r.nivel && atual.escuro === r.escuro) atual.pontos.push(q);
+    else saida.push({ nivel: r.nivel, escuro: r.escuro, pontos: atual ? [atual.pontos[atual.pontos.length - 1], q] : [q] });
+  }
+  return saida;
+}
+
+/** Perfil da viagem: faixa horizontal por km e hora de passagem — chuva, rajada, luz, alertas e apoios. So SVG. */
+export function perfilViagem(plano, pos = null) {
+  const W = 360, L = 62, R = 10, PW = W - L - R;
+  const total = plano.rota.km || 1;
+  const x = (k) => (L + (Math.min(total, Math.max(0, k)) / total) * PW);
+  const risco = riscoPorKm(plano);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} 214`, role: "img",
+    "aria-label": "Perfil da viagem: chuva, rajadas, luz do dia, alertas e postos ao longo da rota" }, "perfil-svg");
+  const txt = (xx, y, s, classe, ancora = "start") => { const t = svgEl("text", { x: xx.toFixed(1), y, "text-anchor": ancora }, classe); t.textContent = s; svg.appendChild(t); };
+  const ret = (x1, y, x2, h, classe) => svg.appendChild(svgEl("rect", { x: x1.toFixed(1), y, width: Math.max(1.5, x2 - x1).toFixed(1), height: h }, classe));
+  // eixo: km e hora de passagem
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+    const k = Math.round(total * f), xx = x(k), anc = f === 0 ? "start" : f === 1 ? "end" : "middle";
+    txt(xx, 11, `km ${k}`, "perfil-eixo", anc);
+    txt(xx, 24, hora(plano.saida + (plano.rota.segundos * 1000 * k) / total), "perfil-hora", anc);
+    svg.appendChild(svgEl("line", { x1: xx.toFixed(1), x2: xx.toFixed(1), y1: 30, y2: 206 }, "perfil-grade"));
+  }
+  const linhas = [["Chuva", 36, 34], ["Rajada", 78, 30], ["Luz", 116, 16], ["Alertas", 140, 16], ["Apoio", 164, 40]];
+  for (const [rot, y, h] of linhas) txt(4, y + h / 2 + 4, rot, "perfil-rot");
+  // chuva e rajada na hora de passagem; plano antigo (sem serie) mostra so os trechos acima do limiar
+  const serie = plano.tempo?.serie;
+  const barras = (campo, y, h, limiar) => {
+    const vals = serie.filter((s) => s[campo] != null);
+    const max = Math.max(limiar * 1.5, ...vals.map((s) => s[campo]));
+    const larg = Math.max(3, (PW / Math.max(serie.length, 1)) * 0.55);
+    for (const s of serie) {
+      if (s[campo] == null) { ret(x(s.km) - larg / 2, y + h - 2, x(s.km) + larg / 2, 2, "perfil-semdado"); continue; }
+      const alt = Math.max(1.5, (s[campo] / max) * h);
+      ret(x(s.km) - larg / 2, y + h - alt, x(s.km) + larg / 2, alt, `perfil-${campo}${s[campo] >= limiar ? " forte" : ""}`);
+    }
+    const yl = (y + h - (limiar / max) * h).toFixed(1);
+    svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: yl, y2: yl }, "perfil-limiar"));
+  };
+  if (serie && serie.length) { barras("chuva", 36, 34, LIMIAR.chuva_mmh); barras("rajada", 78, 30, LIMIAR.rajada_kmh); }
+  else {
+    for (const t of plano.tempo?.trechos || []) {
+      if (t.tipo === "chuva" || t.tipo === "trovoada") ret(x(t.kmIni), 50, x(Math.max(t.kmFim, t.kmIni + 4)), 20, "perfil-chuva forte");
+      if (t.tipo === "rajada") ret(x(t.kmIni), 92, x(Math.max(t.kmFim, t.kmIni + 4)), 16, "perfil-rajada forte");
+    }
+    if (!plano.tempo) txt(L + PW / 2, 75, "previsão não conferida", "perfil-nota", "middle");
+  }
+  // luz e alertas por km
+  const passo = Math.max(1, total / 150);
+  for (let k = 0; k < total; k += passo) {
+    const r = risco(k + passo / 2);
+    ret(x(k), 116, x(k + passo) + 0.6, 16, r.escuro ? "perfil-noite" : "perfil-dia");
+    if (r.nivel) ret(x(k), 140, x(k + passo) + 0.6, 16, `perfil-alerta n${r.nivel}`);
+  }
+  // apoios: trechos sem posto ou nao conferidos, postos e hospitais
+  const g = plano.semPosto;
+  if (g && g.km >= 80) ret(x(g.kmIni), 166, x(g.kmFim), 36, `perfil-sem n${g.km >= 150 ? 2 : 1}`);
+  for (const f of plano.falhasPontos || []) ret(x(f.kmIni), 166, x(f.kmFim), 36, "perfil-falha");
+  for (const q of plano.pontos || []) {
+    if (q.tipo === "posto") svg.appendChild(svgEl("circle", { cx: x(q.km).toFixed(1), cy: 176, r: 4 }, "perfil-ponto t-posto"));
+    if (q.tipo === "hospital") svg.appendChild(svgEl("circle", { cx: x(q.km).toFixed(1), cy: 193, r: 4 }, "perfil-ponto t-hospital"));
+  }
+  // voce
+  const p = pos && progresso(pos, plano.linha || []);
+  if (p && !p.fora) {
+    svg.appendChild(svgEl("line", { x1: x(p.km).toFixed(1), x2: x(p.km).toFixed(1), y1: 30, y2: 206 }, "perfil-voce"));
+    svg.appendChild(svgEl("circle", { cx: x(p.km).toFixed(1), cy: 30, r: 4 }, "perfil-voce-ponto"));
+  }
+  return svg;
+}
+
+function legendaPerfil() {
+  const d = el("div", "perfil-legenda");
+  for (const [classe, texto] of [["perfil-chuva", "chuva"], ["perfil-rajada", "rajada"], ["forte", "acima do limite"], ["perfil-noite", "noite"],
+    ["t-posto", "posto"], ["t-hospital", "hospital"], ["perfil-sem", "sem posto"]]) {
+    const c = el("span", "estrada-chave");
+    c.appendChild(el("i", classe));
+    c.appendChild(document.createTextNode(texto));
+    d.appendChild(c);
+  }
+  return d;
+}
+
+/** Mapa vetorial offline da linha da rota em volta da posicao, girado para o sentido da viagem (frente = para cima). */
+export function mapaEstrada(plano, pos, p) {
+  const W = 360, H = 240, cx = W / 2, cy = H * 0.74;
+  const linha = plano.linha || [];
+  const total = plano.rota.km, resta = Math.max(0, total - p.km);
+  const alcance = Math.min(25, Math.max(2, resta + 0.5));                 // km visiveis a frente
+  const esc = (cy - 18) / alcance;                                         // px por km
+  const kx = 111.32 * Math.cos(pos.lat * Math.PI / 180), ky = 110.57;
+  const xy = (q) => [((q.lon - pos.lon) * kx * esc).toFixed(1), (-(q.lat - pos.lat) * ky * esc).toFixed(1)];
+  const frente = linha.find((q) => q.km >= p.km + Math.min(1.5, alcance / 2)) || linha[linha.length - 1];
+  const giro = frente ? Math.round(rumo(pos, frente)) : 0;
+  const janela = linha.filter((q) => q.km >= p.km - alcance * 0.6 && q.km <= p.km + alcance * 1.6);
+
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Mapa da rota à frente; o topo é o sentido da viagem" }, "estrada-mapa");
+  const g = svgEl("g", { transform: `translate(${cx} ${cy}) rotate(${-giro})` });
+  const feito = janela.filter((q) => q.km <= p.km), falta = janela.filter((q) => q.km >= p.km);
+  if (feito.length > 1) g.appendChild(svgEl("polyline", { points: feito.map((q) => xy(q).join(",")).join(" ") }, "estrada-feito"));
+  // a frente, pintada por risco (azul, ambar, vermelho; tracejada a noite). Na rota, a linha parte de voce; fora dela,
+  // nao: uma reta ate a estrada pareceria caminho
+  const risco = riscoPorKm(plano);
+  for (const [i, t] of trechosPorRisco(falta, risco).entries()) {
+    const pts = t.pontos.map(xy);
+    if (i === 0 && !p.fora) pts.unshift(["0", "0"]);
+    if (pts.length > 1) g.appendChild(svgEl("polyline", { points: pts.map((c) => c.join(",")).join(" ") }, `estrada-falta n${t.nivel}${t.escuro ? " escuro" : ""}`));
+  }
+  for (const q of janela) {
+    if (q.km > p.km && q.km % 10 === 0 && q.km < total - 2) {
+      const [x, y] = xy(q);
+      const t = svgEl("text", { x, y, dx: 8, dy: 4, transform: `rotate(${giro} ${x} ${y})` }, "estrada-marco");
+      t.textContent = `km ${q.km}`;
+      g.appendChild(t);
+    }
+  }
+  for (const q of (plano.pontos || []).filter((x) => x.km >= p.km - 1 && x.km <= p.km + alcance * 1.6 && x.lat != null)) {
+    const [x, y] = xy(q);
+    g.appendChild(svgEl("circle", { cx: x, cy: y, r: 6 }, `estrada-ponto t-${q.tipo}`));
+  }
+  const ultimo = linha[linha.length - 1];
+  if (ultimo && resta <= alcance * 1.6) {
+    const [x, y] = xy(ultimo);
+    g.appendChild(svgEl("circle", { cx: x, cy: y, r: 8 }, "estrada-destino"));
+  }
+  svg.appendChild(g);
+  // voce: seta fixa no centro, sempre para cima
+  svg.appendChild(svgEl("circle", { cx, cy, r: 17 }, "estrada-voce-halo"));
+  svg.appendChild(svgEl("path", { d: `M${cx} ${cy - 13} L${cx + 10} ${cy + 10} L${cx} ${cy + 5} L${cx - 10} ${cy + 10} Z` }, "estrada-voce"));
+  // norte: letra N no anel, girando junto com o mapa
+  const nx = W - 28, ny = 28, a = (-giro * Math.PI) / 180;
+  svg.appendChild(svgEl("circle", { cx: nx, cy: ny, r: 16 }, "estrada-norte-anel"));
+  const n = svgEl("text", { x: (nx + Math.sin(a) * 9).toFixed(1), y: (ny - Math.cos(a) * 9 + 4).toFixed(1) }, "estrada-norte");
+  n.textContent = "N";
+  svg.appendChild(n);
+  return svg;
+}
+
+/** Painel "na estrada": o que importa de relance com o celular no suporte. Sem posicao, nao aparece. */
+function painelEstrada(plano, raiz, pos, agora, lista) {
+  const p = pos && progresso(pos, plano.linha || []);
+  if (!p) return;
+  const aPe = plano.modo === "a_pe";
+  const total = plano.rota.km, resta = Math.max(0, total - p.km);
+  const previsto = agora + (plano.rota.segundos * 1000 * resta) / total;
+  const s = el("section", `estrada${p.fora ? " fora" : ""}`);
+  s.setAttribute("aria-label", aPe ? "No trajeto" : "Na estrada");
+  const cab = el("div", "estrada-cab");
+  cab.appendChild(el("span", "estrada-rot", aPe ? "No trajeto" : "Na estrada"));
+  cab.appendChild(el("span", "estrada-chegada", `chegada ${hora(previsto)}`));
+  s.appendChild(cab);
+  if (p.fora) {
+    const f = el("div", "estrada-fora");
+    f.appendChild(icone("atencao"));
+    f.appendChild(el("span", "", `Fora da rota planejada (${String(p.desvioKm).replace(".", ",")} km). Volte para a estrada ou recalcule.`));
+    s.appendChild(f);
+  }
+  const resumo = el("div", "estrada-resumo");
+  resumo.appendChild(el("strong", "estrada-resta", fmtKm(resta)));
+  resumo.appendChild(el("span", "estrada-resta-rot", `até ${plano.destino.nome.split(",")[0]}`));
+  s.appendChild(resumo);
+  s.appendChild(mapaEstrada(plano, pos, p));
+
+  // barra de progresso com apoios e alertas
+  const barra = el("div", "estrada-barra");
+  barra.setAttribute("aria-hidden", "true");
+  const pct = (k) => `${Math.min(100, Math.max(0, (k / total) * 100)).toFixed(2)}%`;
+  for (const a of lista) {
+    const m = el("span", `estrada-alerta n${a.nivel}`);
+    m.style.left = pct(a.km);
+    barra.appendChild(m);
+  }
+  const feito = el("span", "estrada-barra-feito");
+  feito.style.width = pct(p.km);
+  barra.appendChild(feito);
+  for (const q of plano.pontos || []) {
+    if (q.tipo === "policia") continue;
+    const m = el("span", `estrada-marca t-${q.tipo}`);
+    m.style.left = pct(q.km);
+    barra.appendChild(m);
+  }
+  const eu = el("span", "estrada-barra-eu");
+  eu.style.left = pct(p.km);
+  barra.appendChild(eu);
+  s.appendChild(barra);
+  const legenda = el("div", "estrada-legenda");
+  legenda.appendChild(el("span", "", `km ${Math.round(p.km)} de ${km(total)}`));
+  const chaves = el("span", "estrada-chaves");
+  for (const [classe, texto] of [["t-posto", "posto"], ["t-hospital", "hospital"], ["n1", "alerta"]]) {
+    const c = el("span", "estrada-chave");
+    c.appendChild(el("i", classe));
+    c.appendChild(document.createTextNode(texto));
+    chaves.appendChild(c);
+  }
+  legenda.appendChild(chaves);
+  s.appendChild(legenda);
+
+  // proximos apoios a frente
+  const ul = el("ul", "estrada-frente");
+  for (const tipo of (aPe ? ["hospital", "policia"] : ["posto", "hospital", "policia"])) {
+    const q = proximoAFrente(plano.pontos || [], tipo, p.km);
+    const li = el("li");
+    const selo = el("span", `selo-tipo t-${tipo}`);
+    selo.appendChild(icone(tipo, "ic tipo"));
+    li.appendChild(selo);
+    const txt = el("span", "linha-txt");
+    txt.appendChild(el("span", "linha-nome", q ? (q.nome || NOMES[tipo]) : NOMES[tipo]));
+    txt.appendChild(el("span", "linha-sub", q ? `${NOMES[tipo]}${q.h24 ? " · 24 h" : ""}${q.desvioKm >= 1 ? ` · ${String(q.desvioKm).replace(".", ",")} km da estrada` : ""}`
+      : "nenhum mapeado no resto da rota"));
+    li.appendChild(txt);
+    li.appendChild(el("span", "estrada-dist", q ? fmtKm(Math.max(0, q.km - p.km)) : "—"));
+    ul.appendChild(li);
+  }
+  s.appendChild(ul);
+  const adiante = lista.filter((a) => a.km >= p.km - 1);
+  if (adiante.length) {
+    const a = adiante[0];
+    const box = el("div", `estrada-proximo n${a.nivel}`);
+    box.appendChild(icone(a.nivel > 1 ? "perigo" : "atencao"));
+    box.appendChild(el("span", "", `Em ${fmtKm(Math.max(0, a.km - p.km))}: ${a.texto.replace(/^km [\d–]+: /, "")}`));
+    s.appendChild(box);
+  }
+  raiz.appendChild(s);
+}
+
 /** Plano + posicao atual (pode ser null). */
 export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
+  // redesenho a cada leitura do GPS: guarda quais detalhes estavam abertos para nao fecha-los sozinho
+  const abertos = new Set([...raiz.querySelectorAll("details[open] > summary")].map((x) => x.textContent));
   raiz.textContent = "";
   raiz.classList.add("plano-viagem");
   const aPe = plano.modo === "a_pe";
   const chegada = plano.saida + plano.rota.segundos * 1000;
   const lista = alertas(plano);
   const pior = lista.reduce((m, a) => Math.max(m, a.nivel), 0);
+  painelEstrada(plano, raiz, pos, agora, lista);
 
   const s1 = secao(raiz, aPe ? "Caminhada" : "Viagem de veículo", `n${pior} ${aPe ? "plano-a-pe" : "plano-veiculo"}`);
   s1.dataset.modo = aPe ? "a-pe" : "veiculo";
@@ -290,6 +533,13 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
     acoes.appendChild(acao);
   }
   s1.appendChild(acoes);
+
+  const sp = secao(raiz, "Perfil da viagem", "perfil");
+  sp.appendChild(perfilViagem(plano, pos));
+  sp.appendChild(legendaPerfil());
+  sp.appendChild(el("p", "fraco", plano.tempo?.serie
+    ? "Chuva (mm/h) e rajadas (km/h) previstas na hora em que você passa em cada trecho. A linha tracejada é o limite de alerta."
+    : "Este plano guarda só os trechos acima do limite; planeje de novo para ver a previsão completa."));
 
   const s2 = detalhes(raiz, "Ver riscos e condições no caminho", `n${pior}`);
   s2.appendChild(el("p", "fraco", aPe
@@ -345,6 +595,18 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
   const bt = el("button", "secundario", "Apagar esta viagem");
   bt.dataset.acao = "apagar";
   raiz.appendChild(bt);
+  for (const d of raiz.querySelectorAll("details")) if (abertos.has(d.querySelector("summary").textContent)) d.open = true;
+}
+
+/** Tela acesa enquanto ha um plano em andamento (celular no suporte do carro). */
+const telaAcesa = { trava: null };
+async function manterTelaAcesa(ligar) {
+  try {
+    if (ligar && !telaAcesa.trava && typeof navigator !== "undefined" && navigator.wakeLock && document.visibilityState === "visible") {
+      telaAcesa.trava = await navigator.wakeLock.request("screen");
+      telaAcesa.trava.addEventListener("release", () => { telaAcesa.trava = null; });
+    } else if (!ligar && telaAcesa.trava) { await telaAcesa.trava.release(); telaAcesa.trava = null; }
+  } catch { telaAcesa.trava = null; }
 }
 
 /** Aba Viagem dentro do Modo Rua (app.js): formulario de planejamento ou o plano guardado. `estado` traz a posicao
@@ -395,6 +657,7 @@ export function montarViagem(raiz, estado) {
     planejamento.hidden = !!plano.atual;
     vista.hidden = !plano.atual;
     if (plano.atual) renderPlano(plano.atual, vista, estado.pos);
+    manterTelaAcesa(!!(plano.atual && estado.pos && location.hash === "#viagem"));
   };
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();

@@ -29,6 +29,10 @@ const D = {
   bussola: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M15.5 8.5l-2 5-5 2 2-5z",
   sos: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v6M12 16h.01",
   voltar: "M15 6l-6 6 6 6",
+  avancar: "M9 6l6 6-6 6",
+  escudo: "M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+  copiar: "M9 9h11v11H9zM5 15V4h11",
+  info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 11v5M12 8h.01",
 };
 
 /** <svg> do icone `nome` (decorativo: aria-hidden). */

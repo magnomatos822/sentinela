@@ -3,8 +3,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { alertas, amostrar, avisosNaRota, decodificar, dentroAnel, escuroNaRota, horaInmet, lerRota, maiorTrechoSem, naoConferido, passoPara,
-  progresso, projetar, proximoAFrente, rotaNoBrasil, tempoNaRota, textoSmsViagem } from "../../crise/public/rua/viagem.js";
-import { montarConsultaPontos, renderPlano } from "../../crise/public/rua/viagem-ui.js";
+  progresso, projetar, proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem } from "../../crise/public/rua/viagem.js";
+import { montarConsultaPontos, perfilViagem, renderPlano } from "../../crise/public/rua/viagem-ui.js";
+import { textoManobra } from "../../crise/public/rua/navegacao.js";
 
 const fixture = (n) => JSON.parse(readFileSync(`${process.cwd()}/src/teste/viagem/${n}.json`, "utf-8"));
 const SAIDA = Date.parse("2026-11-13T12:00:00Z");   // 09:00 em Fortaleza
@@ -86,6 +87,22 @@ describe("viagem: o que tem no caminho", () => {
     const chuva = t.trechos.find((x) => x.tipo === "chuva");
     expect(chuva.texto).toBe("chuva forte (25 mm/h)");
     expect([chuva.kmIni < chuva.kmFim, chuva.tIni]).toEqual([true, am[3].t]);
+    // serie completa para o perfil: valor na hora de passagem de cada amostra, null sem previsao
+    expect(t.serie).toHaveLength(am.length);
+    expect(t.serie[4]).toEqual({ km: am[4].km, t: am[4].t, chuva: 25, rajada: 20 });
+    expect(t.serie[10]).toMatchObject({ chuva: null, rajada: null });
+  });
+
+  it("risco por km: trechos de tempo e avisos, e noite pela hora de passagem", () => {
+    const tarde = amostrar(rota, Date.parse("2026-11-13T17:00:00Z"), 1);       // sai 14:00, escurece no caminho
+    const r = riscoPorKm({ linha: tarde, tempo: { trechos: [{ tipo: "chuva", kmIni: 100, kmFim: 130 }, { tipo: "neblina", kmIni: 300, kmFim: 300 }] },
+      avisos: [{ kmIni: 120, kmFim: 200, severidade: "Perigo Potencial" }] });
+    expect(r(50)).toEqual({ nivel: 0, escuro: false });
+    expect(r(110).nivel).toBe(2);
+    expect(r(180).nivel).toBe(1);                                               // "Perigo Potencial" = amarelo
+    expect(r(300).nivel).toBe(1);                                               // neblina num ponto so
+    expect(r(480).escuro).toBe(true);
+    expect(riscoPorKm({ escuro: { km: 200 } })(250).escuro).toBe(true);        // plano sem hora na linha
   });
 
   it("escuro na estrada e quanto antes sair", () => {
@@ -174,6 +191,77 @@ describe("viagem: tela", () => {
     expect(raiz.textContent).toMatch(/Hospital em (199|200) km · H \(1.4 km da estrada\)/);
     expect(raiz.querySelector("ul.tel a").getAttribute("href")).toBe("tel:191");
     expect(raiz.querySelector("a.botao").getAttribute("href")).toMatch(/^sms:\?&body=Sa%C3%AD%20%C3%A0s/);
+  });
+
+  it("painel 'na estrada' no topo: quanto falta, mapa girado no sentido da viagem e próximos apoios", () => {
+    const raiz = document.createElement("div");
+    const pos = { lat: noKm(100).lat, lon: noKm(100).lon };
+    renderPlano(plano, raiz, pos, SAIDA + 90 * 60000);
+    const painel = raiz.firstElementChild;
+    expect(painel.className).toBe("estrada");
+    expect(painel.querySelector(".estrada-resta").textContent).toMatch(/^(389|390) km$/);
+    expect(painel.querySelector(".estrada-resta-rot").textContent).toBe("até Juazeiro do Norte");
+    expect(painel.querySelector("svg.estrada-mapa g").getAttribute("transform")).toMatch(/^translate\(180 177\.6\) rotate\(-?\d+\)$/);
+    expect(painel.querySelector(".estrada-falta")).toBeTruthy();
+    const frente = [...painel.querySelectorAll(".estrada-frente li")];
+    expect(frente.map((li) => li.querySelector(".linha-nome").textContent)).toEqual(["Posto <b>X</b>", "H", "Polícia"]);
+    expect(frente[0].querySelector(".estrada-dist").textContent).toMatch(/^(19|20) km$/);
+    expect(frente[2].querySelector(".estrada-dist").textContent).toBe("—");
+    expect(painel.querySelector(".estrada-proximo").textContent).toMatch(/^Em (19|20) km: 370 km sem posto entre o km 120 e o 490/);
+    expect(painel.querySelector(".estrada-fora")).toBeNull();
+    expect(raiz.querySelector("b")).toBeNull();
+    // fora da rota: aviso grande e a linha nao parte de voce
+    const longe = document.createElement("div");
+    renderPlano(plano, longe, { lat: pos.lat + 0.1, lon: pos.lon }, SAIDA + 90 * 60000);
+    expect(longe.querySelector(".estrada.fora .estrada-fora").textContent).toMatch(/^Fora da rota planejada \(\d+,?\d* km\)/);
+    expect(longe.querySelector(".estrada-falta").getAttribute("points").startsWith("0,0 ")).toBe(false);
+  });
+
+  it("mapa da estrada pinta a rota pelo risco (vermelho na chuva do km 180)", () => {
+    const raiz = document.createElement("div");
+    renderPlano(plano, raiz, { lat: noKm(175).lat, lon: noKm(175).lon }, SAIDA + 3 * 3600_000);
+    const classes = [...raiz.querySelectorAll(".estrada-falta")].map((l) => l.getAttribute("class"));
+    expect(classes[0]).toBe("estrada-falta n0");
+    expect(classes).toContain("estrada-falta n2");
+  });
+
+  it("perfil da viagem: eixo com km e hora, barras na hora de passagem, sem posto e você", () => {
+    const serie = [0, 100, 200, 300, 400, 490].map((k, i) => ({ km: k, t: SAIDA, chuva: [0, 2, 25, 0, null, 0][i], rajada: [10, 20, 30, 70, null, 15][i] }));
+    const svg = perfilViagem({ ...plano, tempo: { ...plano.tempo, serie } }, { lat: noKm(100).lat, lon: noKm(100).lon });
+    const textos = [...svg.querySelectorAll("text")].map((t) => t.textContent);
+    expect(textos.slice(0, 4)).toEqual(["km 0", "09:00", "km 123", "10:54"]);
+    expect(textos).toEqual(expect.arrayContaining(["Chuva", "Rajada", "Luz", "Alertas", "Apoio", "km 490", "16:35"]));
+    expect(svg.querySelectorAll(".perfil-chuva")).toHaveLength(5);              // a amostra sem previsao vira traco
+    expect(svg.querySelectorAll(".perfil-chuva.forte")).toHaveLength(1);
+    expect(svg.querySelectorAll(".perfil-rajada.forte")).toHaveLength(1);
+    expect(svg.querySelectorAll(".perfil-semdado")).toHaveLength(2);
+    expect(svg.querySelector(".perfil-sem.n2")).toBeTruthy();                   // 370 km sem posto
+    expect(svg.querySelectorAll(".perfil-alerta").length).toBeGreaterThan(0);
+    expect(svg.querySelector(".perfil-voce")).toBeTruthy();
+    // plano antigo, sem serie: so os trechos acima do limite
+    const antigo = perfilViagem(plano);
+    expect(antigo.querySelectorAll(".perfil-chuva.forte")).toHaveLength(1);
+    expect(antigo.querySelector(".perfil-voce")).toBeNull();
+  });
+
+  it("instruções do OSRM em português", () => {
+    const passo = (type, modifier, extra = {}) => textoManobra({ maneuver: { type, modifier, ...extra.m }, name: extra.name || "", ref: extra.ref, distance: extra.d || 0 });
+    expect(passo("depart", "right", { name: "Av. Bezerra de Menezes", d: 850 })).toBe("Saia à direita na Av. Bezerra de Menezes e continue por 850 m");
+    expect(passo("turn", "slight left", { name: "", ref: "BR-116", d: 12400 })).toBe("Vire levemente à esquerda na BR-116 e continue por 12 km");
+    expect(passo("roundabout", "right", { m: { exit: 2 }, d: 300 })).toBe("Na rotatória, pegue a 2ª saída e continue por 300 m");
+    expect(passo("fork", "left")).toBe("Na bifurcação, mantenha-se à esquerda");
+    expect(passo("continue", "uturn")).toBe("Faça o retorno");
+    expect(passo("arrive", "left", { d: 0 })).toBe("Chegada ao destino, à esquerda");
+    expect(textoManobra({ maneuver: { type: "turn", modifier: "left" }, name: "Rua A", distance: 1500 })).toBe("Vire à esquerda na Rua A e continue por 1,5 km");
+  });
+
+  it("sem posição não há painel; detalhes abertos continuam abertos quando o GPS redesenha", () => {
+    const raiz = document.createElement("div");
+    renderPlano(plano, raiz, null, SAIDA);
+    expect(raiz.querySelector(".estrada")).toBeNull();
+    raiz.querySelectorAll(".detalhes-viagem")[1].open = true;
+    renderPlano(plano, raiz, { lat: noKm(100).lat, lon: noKm(100).lon }, SAIDA);
+    expect([...raiz.querySelectorAll(".detalhes-viagem")].map((d) => d.open)).toEqual([false, true, false]);
   });
 
   it("adapta o resumo e os pontos úteis para caminhada", () => {

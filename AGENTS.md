@@ -161,8 +161,9 @@ Regras:
   mais novo entre casa e vigia (`escolherDiagnostico`) e guarda a última cópia cifrada no aparelho. Configuração em
   `backup/README.md`.
 - Interface do Modo Rua (11/2026, "situação primeiro"): um app só em `crise/public/rua/index.html` com abas pelo endereço
-  (`#agora` `#perto` `#viagem` `#guias` `#sos` `#ajustes`), botão SOS fixo e
-  ⚙ para ajustes. `rua.js` = dados (pacote, chave lembrada, vigia, Overpass), `telas.js` = desenho de cada aba a partir
+  (`#agora` `#perto` `#viagem` `#guias` `#sos` `#ajustes`), SOS como botão
+  central da barra de abas e ⚙ para ajustes (visual de 11/2026: painel único de indicadores com divisórias, listas
+  agrupadas com selo colorido por tipo de ponto, números tabulares). `rua.js` = dados (pacote, chave lembrada, vigia, Overpass), `telas.js` = desenho de cada aba a partir
   do estado (funções puras, testes em `frontend/src/ruaTelas.test.js`), `app.js` = efeitos (senha, GPS, bússola,
   navegação por ruas em `navegacao.js` (a pé/carro, rota vetorial offline, instruções, voz e recálculo), ações por
   `data-acao`; não redesenha enquanto um campo está em uso), `icones.js` = ícones SVG montados
@@ -179,7 +180,14 @@ Regras:
   (`overpass.kumi.systems`) quando o servidor público está lotado; áreas novas ou vencidas são consultadas, e, se ambas as fontes falharem, usa busca limitada do Nominatim por tipo. Trecho cuja consulta falhou fica "não conferido" e nunca entra em "km sem posto"
   (`maiorTrechoSem(..., falhas)`). Escuro na estrada pelo pôr do sol calculado no aparelho, com "saia X min antes".
   Na estrada: km percorrido (ponto mais perto da linha de 1 km), próximo posto/hospital/polícia à frente, alertas adiante,
-  SMS de saída. Lógica pura em `rua/viagem.js` (testes em `frontend/src/viagem.test.js` com respostas reais salvas em
+  SMS de saída. Com GPS, o painel "Na estrada" fica no topo do plano (`painelEstrada`/`mapaEstrada` em `viagem-ui.js`):
+  quanto falta, mapa vetorial offline da linha girado no sentido da viagem (frente para cima, N no anel), barra com postos,
+  hospitais e alertas, próximos apoios com distância e aviso grande fora da rota; tela mantida acesa (Wake Lock) com plano
+  e GPS na aba. O redesenho a cada leitura do GPS preserva os detalhes abertos. A linha à frente é pintada por risco
+  (`riscoPorKm` em `viagem.js`: trechos de tempo e avisos; noite pela hora de passagem em cada km, tracejada). "Perfil da
+  viagem" (`perfilViagem`, SVG): eixo km + hora de passagem, chuva e rajada por amostra (`tempo.serie`, gravada por
+  `tempoNaRota`; planos antigos mostram só os trechos), luz, alertas, postos/hospitais e trecho sem posto. Instruções do
+  OSRM traduzidas por `textoManobra` (`navegacao.js`); o Valhalla é pedido em pt-BR. Lógica pura em `rua/viagem.js` (testes em `frontend/src/viagem.test.js` com respostas reais salvas em
   `frontend/src/teste/viagem/`). Fora do escopo por exigirem chave numa página pública: TomTom (interdições) e FIRMS.
 - Economia de dados (fase T; o Firebase grátis transfere 360 MB/dia e o celular pode estar em dados móveis): o
   publicador manda `estado.bin` (~4 KB, muda a cada 15 min) e `pontos.bin` (~21 KB, semanal), formato v2 de

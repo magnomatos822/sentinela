@@ -47,6 +47,12 @@ function seta(graus, direcao, classe = "seta") {
   s.style.transform = `rotate(${Math.round(direcao == null ? graus : graus - direcao)}deg)`;
   return s;
 }
+/** Icone do tipo de ponto num selo com a cor da categoria (saude, policia, farmacia...). */
+function seloTipo(tipo, extra = "") {
+  const s = el("span", `selo-tipo t-${tipo || "local"}${extra ? ` ${extra}` : ""}`);
+  s.appendChild(icone(ICONE_TIPO[tipo] || "local", "ic tipo"));
+  return s;
+}
 function botao(texto, acao, classe = "bt", extra = {}) {
   const b = el("button", classe, texto);
   b.type = "button";
@@ -147,10 +153,13 @@ export function renderAgora(e, raiz) {
   topo.appendChild(el("span", "faixa-palavra", n.palavra.toUpperCase()));
   faixa.appendChild(topo);
   faixa.appendChild(el("p", "faixa-frase", s.frase));
-  faixa.appendChild(el("p", "faixa-acao", `→ ${s.acao}`));
+  const acao = el("p", "faixa-acao");
+  acao.appendChild(icone("avancar"));
+  acao.appendChild(el("span", "", s.acao));
+  faixa.appendChild(acao);
   // detalhes e fontes so se pedir
   const por = el("details", "porque");
-  por.appendChild(el("summary", "", "por quê?"));
+  por.appendChild(el("summary", "", "Por quê? Motivos e fontes"));
   const ul = el("ul");
   for (const i of (s.diag && s.diag.itens) || []) {
     const li = el("li", `n${i.nivel}`, `${i.texto}${i.t ? ` (${hora(Date.parse(i.t))})` : ""}`);
@@ -392,6 +401,7 @@ export function renderPerto(e, raiz) {
   raiz.textContent = "";
   if (e.navegacao) { renderNavegacao(e, raiz); return; }
   raiz.appendChild(el("h1", "titulo", "Perto de você"));
+  raiz.appendChild(el("p", "titulo-sub", "Serviços essenciais ordenados pela distância. Toque para ver o caminho."));
   const chips = el("div", "chips");
   chips.setAttribute("role", "toolbar");
   for (const [id, rotulo] of FILTROS) {
@@ -416,7 +426,7 @@ export function renderPerto(e, raiz) {
     const li = el("li", e.aberto === id ? "aberto" : "");
     const linha = botao("", "navegar", "linha", { valor: id });
     linha.setAttribute("aria-label", `Navegar para ${curto(p.nome) || NOMES_TIPO[p.tipo]}`);
-    linha.appendChild(icone(ICONE_TIPO[p.tipo] || "local", "ic tipo"));
+    linha.appendChild(seloTipo(p.tipo));
     const txt = el("span", "linha-txt");
     txt.appendChild(el("span", "linha-nome", curto(p.nome) || NOMES_TIPO[p.tipo]));
     txt.appendChild(el("span", "linha-sub", `${p.nome ? NOMES_TIPO[p.tipo] : "sem nome no mapa"}${p.h24 ? " · 24 h" : ""}`));
@@ -450,6 +460,7 @@ const PRINCIPAIS = ["190", "192", "193", "112", "911"];
 export function renderSos(e, raiz) {
   raiz.textContent = "";
   raiz.appendChild(el("h1", "titulo perigo", "Pedir ajuda"));
+  raiz.appendChild(el("p", "titulo-sub", "Toque para ligar. A ligação de emergência é gratuita e funciona sem crédito."));
   const nums = (e.r && e.r.emergencia) || [{ nome: "Emergência", numero: "112" }];
   const principais = nums.filter((t) => PRINCIPAIS.includes(String(t.numero))).slice(0, 3);
   const lista = principais.length ? principais : nums.slice(0, 3);
@@ -509,12 +520,16 @@ export function renderGuias(e, raiz) {
     return;
   }
   raiz.appendChild(el("h1", "titulo", "O que fazer"));
+  raiz.appendChild(el("p", "titulo-sub", "Passo a passo para cada situação. Funciona sem internet."));
   const grade = el("div", "guias");
   for (const k of [...destaque, ...ORDEM.filter((x) => !destaque.includes(x))]) {
     const b = botao("", "guia", `guia-bt${destaque.includes(k) ? " destaque" : ""}`, { valor: k });
-    b.appendChild(icone(ICONE_GUIA[k] || "guias", "ic grande"));
-    b.appendChild(el("span", "", GUIAS[k].titulo));
+    const ic = el("span", "guia-ic");
+    ic.appendChild(icone(ICONE_GUIA[k] || "guias"));
+    b.appendChild(ic);
+    b.appendChild(el("span", "guia-nome", GUIAS[k].titulo));
     if (destaque.includes(k)) b.appendChild(el("span", "selo", "agora"));
+    b.appendChild(icone("avancar", "ic chevron"));
     grade.appendChild(b);
   }
   raiz.appendChild(grade);

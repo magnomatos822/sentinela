@@ -22,7 +22,7 @@ describe("Modo Rua · Agora", () => {
     renderAgora(estado(), raiz);
     expect(raiz.querySelector(".faixa").className).toContain("n1");          // escurece antes de chegar a pé
     expect(raiz.querySelector(".faixa-palavra").textContent).toBe("ATENÇÃO");
-    expect(raiz.querySelector(".faixa-acao").textContent).toMatch(/^→ Escurece em 5\d min: hora de voltar para casa\.$/);
+    expect(raiz.querySelector(".faixa-acao").textContent).toMatch(/^Escurece em 5\d min: hora de voltar para casa\.$/);
     expect(raiz.querySelector(".faixa-frase").textContent).toMatch(/^Você está a 3,7 km de casa \(1 h 0\d a pé\) e o dia está acabando\.$/);
     const tiles = [...raiz.querySelectorAll(".tile")];
     expect(tiles).toHaveLength(4);
@@ -43,7 +43,7 @@ describe("Modo Rua · Agora", () => {
     renderAgora(e, raiz);
     expect(raiz.querySelector(".faixa").className).toContain("n2");
     expect(raiz.querySelector(".faixa-palavra").textContent).toBe("PERIGO");
-    expect(raiz.querySelector(".faixa-acao").textContent).toBe("→ Economize bateria e volte para casa antes de escurecer.");
+    expect(raiz.querySelector(".faixa-acao").textContent).toBe("Economize bateria e volte para casa antes de escurecer.");
     expect(raiz.querySelector(".porque li").textContent).toBe("Queda de energia · ONS");
     const net = [...raiz.querySelectorAll(".tile")][3];
     expect(net.querySelector(".tile-rot").textContent).toBe("Sem internet");
