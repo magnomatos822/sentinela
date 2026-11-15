@@ -2,7 +2,8 @@
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
 import { direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
-  entrarConta, esquecerChaves, gravar, guardarChave, ler, modoRuaDaConta, pacotesRetrato } from "./rua.js";
+  chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, gravar, guardarChave, ler, marcarChaveLembrada, marcarChaveSessao,
+  modoRuaDaConta, pacotesRetrato } from "./rua.js";
 import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos } from "./telas.js";
 import { montarViagem } from "./viagem-ui.js";
 import { planejarTravessia } from "./travessia.js";
@@ -46,7 +47,7 @@ export async function iniciar(doc = document) {
   const login = doc.getElementById("login"), instrucoes = doc.getElementById("instrucoes");
   const nav = doc.getElementById("abas"), sos = doc.getElementById("bt-sos"), casca = doc.getElementById("app"), usuario = doc.getElementById("usuario");
   const navegacaoSalva = ler(ARMAZEM.navegacao);
-  const navegacao = navegacaoSalva && navegacaoSalva.destino ? navegacaoSalva
+  const navegacao = navegacaoSalva && navegacaoSalva.destino ? { ...navegacaoSalva, modo: null, rota: null, carregando: false, erro: null }
     : navegacaoSalva ? { destino: navegacaoSalva, modo: null, rota: null, carregando: false, erro: null } : null;
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, bussolaFonte: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
@@ -111,7 +112,8 @@ export async function iniciar(doc = document) {
     desenhar(true); atualizarVigia();
   };
   if (pacote) {
-    const guardada = await chaveGuardada(idChave());
+    const id = idChave();
+    const guardada = (chaveEmSessao(id) || chaveLembrada(id)) ? await chaveGuardada(id) : null;
     if (guardada) {
       try { estado.r = await abrirTudo(pacote, guardada); chave = guardada; estado.lembrada = true; } catch { /* senha trocada: pede de novo */ }
     }
@@ -137,7 +139,9 @@ export async function iniciar(doc = document) {
       if (!pacote || !u) throw new Error("pacote pessoal indisponível");
       chave = await abrirChaveV3(pacote.chave, senha);
       estado.r = await abrirTudo(pacote, chave);
-      if (doc.getElementById("lembrar").checked) { await guardarChave(idChave(), chave); estado.lembrada = true; }
+      await guardarChave(idChave(), chave);
+      if (doc.getElementById("lembrar").checked) { marcarChaveLembrada(idChave()); estado.lembrada = true; }
+      else marcarChaveSessao(idChave());
       doc.getElementById("senha").value = "";
       msg.textContent = "";
       mostrar();

@@ -12,7 +12,7 @@ services:
       - sentinela-data:/data
       - ${HD_EXTERNO_DIR:-./backup/replica-local}:/replica:ro   # so leitura: estado da replica em /api/backup
       - backup-status:/status:ro
-      - pagina-status:/status-pagina:ro
+      - pagina-status:/status-pagina
     expose:
       - "8000"            # so na rede interna do compose; quem fala com a internet e o frontend
     restart: unless-stopped
@@ -64,6 +64,7 @@ services:
       FIREBASE_PROJETO: ${FIREBASE_PROJETO:-}
       VIGIA_SITE: ${VIGIA_SITE:-}
       SENTINELA_INTERNO: ${SENTINELA_INTERNO:-}
+      PUBLICACAO_TRIGGER: /status/publicacao-pendente
       CRISE_INTERVALO_S: ${CRISE_INTERVALO_S:-900}
     volumes:
       - ./backup/gcp:/cred:ro

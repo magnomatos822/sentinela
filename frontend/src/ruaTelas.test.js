@@ -100,6 +100,37 @@ describe("Modo Rua · Perto", () => {
     expect(raiz.querySelector('[data-acao="navegacao-voltar"]')).toBeTruthy();
   });
 
+  it("oferece navegação externa confiável antes de desenhar uma rota local", () => {
+    const raiz = document.createElement("div");
+    renderPerto(estado({ navegacao: { destino: PONTOS[0], modo: null } }), raiz);
+    const link = raiz.querySelector('a[href*="google.com/maps/dir"]');
+    expect(link).toBeTruthy();
+    expect(link.textContent).toContain("Google Maps");
+    expect(link.target).toBe("_blank");
+    expect(raiz.querySelector(".navegacao-mapa")).toBeNull();
+  });
+
+  it("desenha ruas, origem e destino na rota calculada", () => {
+    const raiz = document.createElement("div");
+    renderPerto(estado({
+      navegacao: {
+        destino: PONTOS[0],
+        modo: "pedestre",
+        rota: {
+          coords: [[-38.54, -3.75], [-38.5405, -3.7505], [-38.541, -3.751]],
+          km: 0.2,
+          segundos: 180,
+          passos: [],
+        },
+      },
+    }), raiz);
+    expect(raiz.querySelector(".navegacao-mapa")).toBeTruthy();
+    expect(raiz.querySelectorAll(".navegacao-mapa image")).toHaveLength(9);
+    expect(raiz.querySelector(".navegacao-origem")).toBeTruthy();
+    expect(raiz.querySelector(".navegacao-destino")).toBeTruthy();
+    expect(raiz.querySelector(".navegacao-mapa-fonte").textContent).toContain("OpenStreetMap");
+  });
+
   it("filtros, uma linha por ponto e detalhe com Google Maps e telefone", () => {
     const raiz = document.createElement("div");
     const id = "hospital:-3.7510,-38.5410";

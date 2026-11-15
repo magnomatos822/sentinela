@@ -18,6 +18,7 @@ import os
 import secrets
 import tarfile
 import threading
+import time
 from datetime import datetime, timezone
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -33,6 +34,19 @@ ITER_MIN = 600_000
 _ultimos = {}          # (usuario, arquivo) -> (assinatura, bytes)
 _publicados = {}       # id_publico -> {arquivo: bytes} (o que o publicador manda ao Firebase)
 _trava = threading.Lock()
+
+
+def sinalizar_publicacao():
+    """Acorda o publicador assim que um pacote novo estiver pronto."""
+    caminho = config.PUBLICACAO_TRIGGER
+    try:
+        os.makedirs(os.path.dirname(caminho), exist_ok=True)
+        temporario = f"{caminho}.tmp"
+        with open(temporario, "w", encoding="ascii") as f:
+            f.write(str(time.time_ns()))
+        os.replace(temporario, caminho)
+    except OSError as e:
+        print(f"pacotes: não foi possível sinalizar publicação ({type(e).__name__})")
 
 
 class ErroPacote(ValueError):
@@ -180,6 +194,7 @@ def montar_todos(montar=None):
         with _trava:
             _publicados.clear()
             _publicados.update(novos)
+        sinalizar_publicacao()
         return sorted(novos)
     finally:
         c.close()

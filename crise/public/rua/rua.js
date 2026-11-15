@@ -8,6 +8,8 @@ export { abrir, abrirChaveV3, cabecalho, derivar };
 export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", seguro: "rua-seguro", travessia: "rua-travessia", navegacao: "rua-navegacao", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u" };
 export const ID_PESSOAL = /^[A-Za-z0-9]{8,40}$/;   // pasta do pacote pessoal (U4) no Firebase: /u/<id>/
 export const LONGE_DO_PACOTE_KM = 13;   // o pacote cobre 15 km da casa; alem disso busca perto de voce (com rede)
+const CHAVE_SESSAO = "rua-chave-sessao:";
+const CHAVE_LEMBRADA = "rua-chave-lembrada:";
 
 export async function entrarConta(login, senha, fetch_ = globalThis.fetch) {
   const resp = await fetch_("/api/conta/entrar", { method: "POST", credentials: "same-origin",
@@ -46,6 +48,18 @@ export async function chaveGuardada(sal) {
     const db = await banco();
     return await new Promise((ok) => { const g = db.transaction("chaves").objectStore("chaves").get(sal); g.onsuccess = () => ok(g.result || null); g.onerror = () => ok(null); });
   } catch { return null; }
+}
+export function chaveEmSessao(sal) {
+  try { return sessionStorage.getItem(CHAVE_SESSAO + sal) === "1"; } catch { return false; }
+}
+export function chaveLembrada(sal) {
+  try { return localStorage.getItem(CHAVE_LEMBRADA + sal) === "1"; } catch { return false; }
+}
+export function marcarChaveSessao(sal) {
+  try { sessionStorage.setItem(CHAVE_SESSAO + sal, "1"); } catch { /* armazenamento opcional */ }
+}
+export function marcarChaveLembrada(sal) {
+  try { localStorage.setItem(CHAVE_LEMBRADA + sal, "1"); } catch { /* armazenamento opcional */ }
 }
 export async function guardarChave(sal, chave) {
   try { const db = await banco(); db.transaction("chaves", "readwrite").objectStore("chaves").put(chave, sal); } catch { /* sem IndexedDB */ }

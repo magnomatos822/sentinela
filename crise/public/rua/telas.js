@@ -59,6 +59,37 @@ function link(texto, href, classe = "bt") {
   a.href = href;
   return a;
 }
+export function urlGoogleMaps(ponto, modo = "walking") {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${ponto.lat},${ponto.lon}`)}&travelmode=${modo}`;
+}
+
+const MAPA_W = 360, MAPA_H = 220;
+const limitarLat = (lat) => Math.max(-85.05112878, Math.min(85.05112878, lat));
+function mundo(lon, lat, zoom) {
+  const escala = 256 * 2 ** zoom;
+  const x = (lon + 180) / 360 * escala;
+  const y = (1 - Math.asinh(Math.tan(limitarLat(lat) * Math.PI / 180)) / Math.PI) / 2 * escala;
+  return [x, y];
+}
+function zoomMapa(pontos) {
+  const lons = pontos.map(([lon]) => lon), lats = pontos.map(([, lat]) => lat);
+  const centroLat = (Math.min(...lats) + Math.max(...lats)) / 2;
+  const span = Math.max(
+    (Math.max(...lons) - Math.min(...lons)) * Math.cos(centroLat * Math.PI / 180),
+    Math.max(...lats) - Math.min(...lats),
+    0.0005,
+  ) * 256 / 360;
+  return Math.max(8, Math.min(18, Math.floor(Math.log2(Math.min(MAPA_W, MAPA_H) * 0.78 / span))));
+}
+function imagemMapa(svg, x, y, url) {
+  const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
+  img.setAttribute("x", String(x)); img.setAttribute("y", String(y));
+  img.setAttribute("width", "256"); img.setAttribute("height", "256");
+  img.setAttribute("href", url);
+  img.setAttribute("preserveAspectRatio", "none");
+  img.addEventListener("error", () => img.remove(), { once: true });
+  svg.appendChild(img);
+}
 
 export const casaDe = (e) => e.casaPropria || (e.r && e.r.rua && e.r.rua.casa) || null;
 export const pontosDe = (e) => (e.perto && e.perto.length ? e.perto : (e.r && e.r.rua && e.r.rua.pontos && e.r.rua.pontos.lista)) || [];
@@ -257,11 +288,11 @@ export function renderNavegacao(e, raiz) {
   }
   const kmDestino = distanciaKm(e.pos, p);
   if (nav.destino && !nav.modo) {
-    raiz.appendChild(el("p", "navegacao-instrucao", "Escolha como você vai chegar:"));
-    const modos = el("div", "navegacao-modos");
-    modos.appendChild(botao("A pé", "modo-navegacao", "bt cheio", { valor: "pedestre" }));
-    modos.appendChild(botao("De carro", "modo-navegacao", "bt", { valor: "carro" }));
-    raiz.appendChild(modos);
+    raiz.appendChild(el("p", "navegacao-instrucao", "Use o Google Maps para receber a rota real pelas ruas e a navegação ao vivo."));
+    const externo = link("Navegar com Google Maps", urlGoogleMaps(p, "walking"), "bt cheio");
+    externo.target = "_blank";
+    externo.rel = "noopener";
+    raiz.appendChild(externo);
     return;
   }
   if (nav.carregando) {
@@ -271,31 +302,54 @@ export function renderNavegacao(e, raiz) {
   if (nav.erro) raiz.appendChild(el("p", "alerta", nav.erro));
   if (nav.rota && nav.rota.coords && nav.rota.coords.length) {
     const map = el("div", "navegacao-mapa");
+    map.setAttribute("role", "img");
+    map.setAttribute("aria-label", "Mapa de ruas com a rota até o destino");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 100 100");
     const coords = nav.rota.coords;
-    const lon = coords.map((x) => x[0]), lat = coords.map((x) => x[1]);
-    const minLon = Math.min(...lon), maxLon = Math.max(...lon), minLat = Math.min(...lat), maxLat = Math.max(...lat);
-    const sx = Math.max(0.00001, maxLon - minLon), sy = Math.max(0.00001, maxLat - minLat);
-    const pontoSvg = ([lo, la]) => `${8 + ((lo - minLon) / sx) * 84},${92 - ((la - minLat) / sy) * 84}`;
+    const pontosMapa = [...coords, [e.pos.lon, e.pos.lat], [p.lon, p.lat]];
+    const zoom = zoomMapa(pontosMapa);
+    const centro = mundo(
+      (Math.min(...pontosMapa.map(([lon]) => lon)) + Math.max(...pontosMapa.map(([lon]) => lon))) / 2,
+      (Math.min(...pontosMapa.map(([, lat]) => lat)) + Math.max(...pontosMapa.map(([, lat]) => lat))) / 2,
+      zoom,
+    );
+    const pontoSvg = ([lo, la]) => {
+      const xy = mundo(lo, la, zoom);
+      return [xy[0] - centro[0] + MAPA_W / 2, xy[1] - centro[1] + MAPA_H / 2];
+    };
+    svg.setAttribute("viewBox", `0 0 ${MAPA_W} ${MAPA_H}`);
+    const tileX = Math.floor(centro[0] / 256), tileY = Math.floor(centro[1] / 256);
+    for (let ty = tileY - 1; ty <= tileY + 1; ty++) {
+      for (let tx = tileX - 1; tx <= tileX + 1; tx++) {
+        const n = 2 ** zoom, x = (tx % n + n) % n;
+        imagemMapa(svg, tx * 256 - centro[0] + MAPA_W / 2, ty * 256 - centro[1] + MAPA_H / 2,
+          `https://tile.openstreetmap.org/${zoom}/${x}/${ty}.png`);
+      }
+    }
     const linha = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-    linha.setAttribute("points", coords.map(pontoSvg).join(" "));
+    linha.setAttribute("points", coords.map((c) => pontoSvg(c).join(",")).join(" "));
     linha.setAttribute("class", "navegacao-rota");
     svg.appendChild(linha);
     const destino = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    const dxy = pontoSvg([p.lon, p.lat]).split(",");
-    destino.setAttribute("cx", dxy[0]); destino.setAttribute("cy", dxy[1]);
+    const dxy = pontoSvg([p.lon, p.lat]);
+    destino.setAttribute("cx", String(dxy[0])); destino.setAttribute("cy", String(dxy[1]));
     destino.setAttribute("r", "3.5"); destino.setAttribute("class", "navegacao-destino");
     svg.appendChild(destino);
+    const origem = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    const oxy = pontoSvg([e.pos.lon, e.pos.lat]);
+    origem.setAttribute("cx", String(oxy[0])); origem.setAttribute("cy", String(oxy[1]));
+    origem.setAttribute("r", "3.5"); origem.setAttribute("class", "navegacao-origem");
+    svg.appendChild(origem);
     const atual = pontoMaisPerto(e.pos, nav.rota);
     if (atual && coords[Math.round(atual.km)]) {
       const marcador = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      const axy = pontoSvg(coords[Math.round(atual.km)]).split(",");
-      marcador.setAttribute("cx", axy[0]); marcador.setAttribute("cy", axy[1]);
+      const axy = pontoSvg(coords[Math.round(atual.km)]);
+      marcador.setAttribute("cx", String(axy[0])); marcador.setAttribute("cy", String(axy[1]));
       marcador.setAttribute("r", "3"); marcador.setAttribute("class", "navegacao-atual");
       svg.appendChild(marcador);
     }
     map.appendChild(svg); raiz.appendChild(map);
+    raiz.appendChild(el("p", "navegacao-mapa-fonte", "Mapa © OpenStreetMap · atualiza quando houver internet"));
     raiz.appendChild(el("p", "navegacao-instrucao",
       `${nav.modo === "carro" ? "De carro" : "A pé"} · ${km(nav.rota.km)} · ${duracao(nav.rota.segundos / 60)}`));
     const passos = (nav.rota.passos || []).slice(0, 3);
@@ -328,7 +382,7 @@ export function renderNavegacao(e, raiz) {
   info.appendChild(tile("Mapa", "rota", "abre instruções detalhadas", "mapa"));
   raiz.appendChild(info);
   const acoes = el("div", "acoes");
-  acoes.appendChild(link("Abrir rota detalhada", `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=${nav.modo === "carro" ? "driving" : "walking"}`, "bt cheio"));
+  acoes.appendChild(link("Abrir rota detalhada", urlGoogleMaps(p, nav.modo === "carro" ? "driving" : "walking"), "bt cheio"));
   if (p.tel) acoes.appendChild(link(`Ligar ${p.tel}`, tel(p.tel), "bt"));
   raiz.appendChild(acoes);
   raiz.appendChild(el("p", "rodape", "A rota fica guardada neste aparelho e é recalculada se você sair do caminho."));

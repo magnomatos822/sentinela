@@ -1,4 +1,4 @@
-// Modo Rua · Viagem de carro (aba #viagem). Planeja com internet (rota, tempo na hora de passagem, avisos do
+// Modo Rua · Viagem a pé ou de veículo (aba #viagem). Planeja com internet (rota, tempo na hora de passagem, avisos do
 // INMET, postos/hospitais/policia ao longo da estrada) e guarda o plano no aparelho para a estrada sem sinal.
 // Terceiros recebem so o necessario: o nome digitado (Nominatim), a origem arredondada (~1 km) e a rota publica.
 // Nada vindo dos dados vira HTML: tudo e textContent.
@@ -26,9 +26,34 @@ function secao(raiz, titulo, classe = "") {
   raiz.appendChild(s);
   return s;
 }
+function detalhes(raiz, titulo, classe = "") {
+  const d = el("details", `detalhes-viagem ${classe}`);
+  d.appendChild(el("summary", "", titulo));
+  const s = el("section", "bloco");
+  d.appendChild(s);
+  raiz.appendChild(d);
+  return s;
+}
 const hora = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const dia = (ms) => new Date(ms).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }).replace(".", "");
 const km = (v) => `${Math.round(v)} km`;
+const urlMaps = (destino, modo) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${destino.lat},${destino.lon}`)}&travelmode=${modo === "a_pe" ? "walking" : "driving"}`;
+function acoesSeguras(aPe, lista, luzDestino) {
+  const temMauTempo = lista.some((x) => /chuva|rajada|neblina|trovoada|alag/i.test(x.texto));
+  return [
+    ["Antes de sair", aPe
+      ? "Avise alguém do caminho, leve água e telefone carregado; prefira sair com luz."
+      : "Cinto afivelado, telefone guardado e combustível suficiente; avise alguém do caminho."],
+    ["Durante", temMauTempo
+      ? "Reduza o ritmo e pare em local seguro; não atravesse água ou área alagada."
+      : aPe
+        ? "Prefira ruas iluminadas e movimentadas; evite atalhos vazios e use o telefone só parado."
+        : "Dirija descansado, respeite a velocidade e pare se chuva, neblina ou cansaço reduzirem a visibilidade."],
+    ["Se sentir perigo", luzDestino && !luzDestino.dia
+      ? "Não continue a pé no escuro: entre em comércio, posto, hospital ou outro local movimentado e peça ajuda."
+      : "Entre em um local movimentado, mande sua posição por SMS e ligue 190, 192 ou 193 se necessário."],
+  ];
+}
 
 async function json(url, opcoes = {}, prazo = 30000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), prazo);
@@ -46,7 +71,12 @@ export async function buscarDestino(texto) {
   return r.map((x) => ({ nome: x.display_name, lat: Number(x.lat), lon: Number(x.lon) }));
 }
 
-async function calcularRota(o, d) {
+async function calcularRota(o, d, modo = "veiculo") {
+  if (modo === "a_pe") {
+    const q = { locations: [{ lat: Number(o.lat.toFixed(2)), lon: Number(o.lon.toFixed(2)) }, { lat: d.lat, lon: d.lon }],
+      costing: "pedestrian", units: "kilometers", shape_format: "polyline6" };
+    return lerRota(await json(`https://valhalla1.openstreetmap.de/route?json=${encodeURIComponent(JSON.stringify(q))}`));
+  }
   const par = `${o.lon.toFixed(2)},${o.lat.toFixed(2)};${d.lon.toFixed(5)},${d.lat.toFixed(5)}`;
   try {
     return lerRota(await json(`https://router.project-osrm.org/route/v1/driving/${par}?overview=full&geometries=geojson`));
@@ -196,12 +226,12 @@ async function pontosAoLongo(linha, aoParcial) {
 }
 
 /** Monta o plano completo; cada fonte falha sozinha (o plano diz o que nao pode conferir). */
-export async function planejar(origem, destino, saidaMs, aviso = () => {}) {
+export async function planejar(origem, destino, saidaMs, aviso = () => {}, modo = "veiculo") {
   aviso("Calculando a rota…");
-  const rota = await calcularRota(origem, destino);
+  const rota = await calcularRota(origem, destino, modo);
   const linha = amostrar(rota, saidaMs, 1).map((p) => ({ lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4, km: p.km, t: p.t }));
   const amostras = amostrar(rota, saidaMs, passoPara(rota.km));
-  const plano = { destino, origem: { lat: Number(origem.lat.toFixed(2)), lon: Number(origem.lon.toFixed(2)) }, saida: saidaMs,
+  const plano = { modo, destino, origem: { lat: Number(origem.lat.toFixed(2)), lon: Number(origem.lon.toFixed(2)) }, saida: saidaMs,
     rota: { km: rota.km, segundos: rota.segundos, fonte: rota.fonte }, linha, amostras, fora: [], criado: Date.now() };
   aviso("Postos, hospitais e polícia ao longo da estrada (em paralelo)…");
   const pontosPromise = pontosAoLongo(linha, (frac, nf) => aviso(`Postos e hospitais: ${Math.round(frac * 100)}%${nf ? ` (${nf} trecho(s) sem resposta)` : ""}`));
@@ -230,19 +260,41 @@ export async function planejar(origem, destino, saidaMs, aviso = () => {}) {
 /** Plano + posicao atual (pode ser null). */
 export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
   raiz.textContent = "";
+  raiz.classList.add("plano-viagem");
+  const aPe = plano.modo === "a_pe";
   const chegada = plano.saida + plano.rota.segundos * 1000;
   const lista = alertas(plano);
   const pior = lista.reduce((m, a) => Math.max(m, a.nivel), 0);
 
-  const s1 = secao(raiz, "Viagem", `n${pior}`);
+  const s1 = secao(raiz, aPe ? "Caminhada" : "Viagem de veículo", `n${pior} ${aPe ? "plano-a-pe" : "plano-veiculo"}`);
+  s1.dataset.modo = aPe ? "a-pe" : "veiculo";
   s1.appendChild(el("p", "frase", plano.destino.nome.split(",").slice(0, 2).join(",")));
   s1.appendChild(el("p", "grande", `${km(plano.rota.km)} · ${duracao(plano.rota.segundos / 60)}`));
   s1.appendChild(el("p", "", `Saída ${dia(plano.saida)} ${hora(plano.saida)} · chegada prevista ${hora(chegada)}`));
   const lDest = luz(plano.destino.lat, plano.destino.lon, chegada);
   if (lDest) s1.appendChild(el("p", lDest.dia ? "fraco" : "alerta", lDest.dia ? `Chega com luz (pôr do sol no destino às ${hora(lDest.porMs)}).` : `Chega no escuro (pôr do sol no destino às ${hora(lDest.porMs)}).`));
-  s1.appendChild(el("p", "fraco", `Rota ${plano.rota.fonte} sem trânsito; previsão do tempo por hora, com incerteza. Plano de ${hora(plano.criado)}, guardado neste aparelho.`));
+  const destaque = el("div", `viagem-destaque n${pior}`);
+  destaque.appendChild(el("strong", "", lista[0] ? lista[0].texto : "Nenhum risco detectado nas fontes consultadas."));
+  destaque.appendChild(el("span", "", lista[0] ? "Pare em um lugar seguro e confira os detalhes." : "Confira as condições antes de sair."));
+  s1.appendChild(destaque);
+  const navegar = el("a", "bt cheio viagem-navegar", aPe ? "Abrir rota para caminhar" : "Abrir navegação");
+  navegar.href = urlMaps(plano.destino, plano.modo);
+  navegar.target = "_blank";
+  navegar.rel = "noopener";
+  s1.appendChild(navegar);
+  const acoes = el("div", "viagem-acoes");
+  for (const [titulo, texto] of acoesSeguras(aPe, lista, lDest)) {
+    const acao = el("div", "viagem-acao");
+    acao.appendChild(el("strong", "", titulo));
+    acao.appendChild(el("span", "", texto));
+    acoes.appendChild(acao);
+  }
+  s1.appendChild(acoes);
 
-  const s2 = secao(raiz, "No caminho", `n${pior}`);
+  const s2 = detalhes(raiz, "Ver riscos e condições no caminho", `n${pior}`);
+  s2.appendChild(el("p", "fraco", aPe
+    ? `Rota para pedestres · fonte ${plano.rota.fonte} · conferida às ${hora(plano.criado)}.`
+    : `Rota para veículos sem trânsito · fonte ${plano.rota.fonte} · conferida às ${hora(plano.criado)}.`));
   if (!lista.length) s2.appendChild(el("p", "", "Nada de chuva forte, rajada, neblina, aviso oficial ou trecho longo sem posto na rota."));
   else {
     const ul = el("ul");
@@ -253,7 +305,7 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
   if (plano.tempo && plano.tempo.semDados) s2.appendChild(el("p", "fraco", `${plano.tempo.semDados} trecho(s) além do horizonte da previsão.`));
   if (plano.fora.length) s2.appendChild(el("p", "alerta", `Não foi possível conferir: ${plano.fora.join(", ")}.`));
 
-  const s3 = secao(raiz, "Na estrada");
+  const s3 = detalhes(raiz, aPe ? "Ver posição e apoio no trajeto" : "Ver posição e apoio na estrada");
   const p = pos && progresso(pos, plano.linha);
   if (!p) s3.appendChild(el("p", "fraco", "Esperando a localização do aparelho. Funciona sem internet."));
   else {
@@ -263,7 +315,7 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
     const previsto = agora + (plano.rota.segundos * 1000 * resta) / plano.rota.km;
     s3.appendChild(el("p", "", `Faltam ${km(resta)} · chegada às ${hora(previsto)} no ritmo planejado`));
     const ul = el("ul", "pontos");
-    for (const tipo of ["posto", "hospital", "policia"]) {
+    for (const tipo of (aPe ? ["hospital", "policia"] : ["posto", "hospital", "policia"])) {
       const q = proximoAFrente(plano.pontos || [], tipo, p.km);
       const buraco = (plano.falhasPontos || []).find((f) => f.kmFim >= p.km && (!q || f.kmIni < q.km));
       const nota = buraco ? ` (km ${Math.round(buraco.kmIni)}–${Math.round(buraco.kmFim)} não conferido)` : "";
@@ -274,9 +326,11 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
     const adiante = lista.filter((a) => a.km >= p.km - 1);
     if (adiante.length) s3.appendChild(el("p", `n${adiante[0].nivel} alerta`, `Próximo: ${adiante[0].texto}`));
   }
-  s3.appendChild(el("p", "fraco", "Postos e hospitais do OpenStreetMap a até 3 km da estrada: onde ficam, não se estão abertos."));
+  s3.appendChild(el("p", "fraco", aPe
+    ? "Hospitais e polícia do OpenStreetMap a até 3 km do trajeto: onde ficam, não se estão abertos."
+    : "Postos, hospitais e polícia do OpenStreetMap a até 3 km da estrada: onde ficam, não se estão abertos."));
 
-  const s4 = secao(raiz, "Avisar");
+  const s4 = detalhes(raiz, "Ver avisos e contatos");
   const contatos = ler(ARMAZEM.contatos) || [];
   const a = el("a", "botao", "Avisar a saída por SMS");
   a.href = linkSms(contatos, textoSmsViagem(plano, agora));
@@ -297,8 +351,25 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now()) {
  * do GPS compartilhado (estado.pos); `redesenhar` atualiza a aba quando a posicao muda. Devolve {desenhar}. */
 export function montarViagem(raiz, estado) {
   const plano = { atual: ler(ARMAZEM.plano) };
+  const modo = { atual: plano.atual?.modo === "a_pe" ? "a_pe" : "veiculo" };
   raiz.textContent = "";
-  const cab = el("h1", "titulo", "Viagem de carro");
+  const cab = el("h1", "titulo", "Planejar trajeto");
+  const seletor = el("div", "modo-viagem");
+  seletor.setAttribute("role", "group");
+  seletor.setAttribute("aria-label", "Modo de deslocamento");
+  seletor.appendChild(el("span", "modo-viagem-titulo", "Como você vai?"));
+  const opcoesModo = el("div", "modo-viagem-opcoes");
+  for (const [valor, texto] of [["a_pe", "A pé"], ["veiculo", "Veículo"]]) {
+    const b = el("button", `modo-viagem-opcao${modo.atual === valor ? " ativo" : ""}`, texto);
+    b.type = "button";
+    b.dataset.modo = valor;
+    b.addEventListener("click", () => {
+      modo.atual = valor;
+      for (const x of opcoesModo.children) x.classList.toggle("ativo", x.dataset.modo === valor);
+    });
+    opcoesModo.appendChild(b);
+  }
+  seletor.appendChild(opcoesModo);
   const form = el("form", "form-contatos");
   form.setAttribute("role", "search");
   const destino = el("input");
@@ -316,7 +387,7 @@ export function montarViagem(raiz, estado) {
   const res = el("div", "opcoes");
   const nota = el("p", "fraco", "Planeje com internet antes de sair: o plano fica neste aparelho e funciona sem sinal na estrada.");
   const planejamento = el("section", "planejar");
-  for (const x of [cab, form, rotSaida, msg, res, nota]) planejamento.appendChild(x);
+  for (const x of [cab, seletor, form, rotSaida, msg, res, nota]) planejamento.appendChild(x);
   const vista = el("div", "plano");
   raiz.appendChild(planejamento);
   raiz.appendChild(vista);
@@ -340,7 +411,7 @@ export function montarViagem(raiz, estado) {
           res.textContent = "";
           const quando = saida.value ? Date.parse(saida.value) : Date.now();
           try {
-            plano.atual = await planejar(estado.pos, d, quando, (t) => { msg.textContent = t; });
+            plano.atual = await planejar(estado.pos, d, quando, (t) => { msg.textContent = t; }, modo.atual);
             gravar(ARMAZEM.plano, plano.atual);
             msg.textContent = "";
             desenhar();

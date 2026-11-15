@@ -51,7 +51,8 @@ Por fim, rode `docker compose restart rclone`.
 ## Página de crise na nuvem (Firebase Hosting, grátis e sem cartão)
 
 A cada 15 min (`CRISE_INTERVALO_S`), o container `publicador` busca o retrato da casa, já criptografado com
-`CRISE_SENHA`, e o publica em `https://<projeto>.web.app`. A página pede a senha e decifra no próprio celular, por
+`CRISE_SENHA`, e o publica em `https://<projeto>.web.app`. Alterações no pacote pessoal ou na residência sinalizam
+o publicador imediatamente; o intervalo continua como redundância caso o sinal seja perdido. A página pede a senha e decifra no próprio celular, por
 isso quem descobrir o endereço vê só bytes ilegíveis. Depois de aberta uma vez, ela funciona offline.
 
 Para configurar, uma vez:
@@ -64,7 +65,7 @@ Para configurar, uma vez:
 3. No `.env`, defina:
    - `CRISE_SENHA`: pelo menos 12 caracteres. **Guarde a senha fora do computador**: é ela que você digita no celular.
    - `FIREBASE_PROJETO`: o ID do projeto, por exemplo `sentinela-abc12`.
-4. Rode `docker compose up -d`. Em até 15 min, o rodapé da Visão geral mostra "Página de crise HH:MM", com o link.
+4. Rode `docker compose up -d`. Após a primeira publicação, o rodapé da Visão geral mostra "Página de crise HH:MM", com o link.
 5. Opcional: em "Hosting" > menu ⋮ > "Configurações de armazenamento de versões", mantenha só as últimas 10 versões.
 
 Para trocar a senha, mude `CRISE_SENHA` e rode `docker compose up -d`. A próxima publicação já usa a senha nova.

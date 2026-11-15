@@ -30,6 +30,7 @@ TIMEOUT = 15
 BACKUP_REPLICA_DIR = os.environ.get("BACKUP_REPLICA_DIR") or "/replica"   # replica do Litestream (HD), montada so leitura
 BACKUP_STATUS_DIR = os.environ.get("BACKUP_STATUS_DIR") or "/status"      # estado do espelho do Google Drive (rclone)
 BACKUP_PAGINA_DIR = os.environ.get("BACKUP_PAGINA_DIR") or "/status-pagina"  # estado do publicador da pagina de crise
+PUBLICACAO_TRIGGER = os.environ.get("PUBLICACAO_TRIGGER") or f"{BACKUP_PAGINA_DIR}/publicacao-pendente"
 HD_EXTERNO_DIR = os.environ.get("HD_EXTERNO_DIR") or ""                   # vazio: replica local, no mesmo disco
 BACKUP_ATRASO_MAX_S = 15 * 60          # copia mais velha que isso = atrasada (HD) ...
 DRIVE_ATRASO_MAX_S = 60 * 60           # ... e para o Google Drive (espelho a cada ~10 min)

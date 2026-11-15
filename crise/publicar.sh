@@ -5,6 +5,7 @@
 # Estado em /status/firebase.json (lido por /api/backup), com o tamanho de cada parte. Sem projeto ou credencial: so
 # registra "nao_configurado".
 INTERVALO="${CRISE_INTERVALO_S:-900}"
+TRIGGER="${PUBLICACAO_TRIGGER:-/status/publicacao-pendente}"
 export GOOGLE_APPLICATION_CREDENTIALS=/cred/firebase-sa.json
 TAMANHOS="{}"
 status() {
@@ -23,7 +24,14 @@ manifesto() {
     while read -r f; do printf '"%s":"%s",' "$f" "$(sha256sum "$f" | cut -c1-16)"; done | sed 's/,$//'
   printf '}}\n'
 }
+proximo=0
 while true; do
+  agora_epoch=$(date +%s)
+  if [ "$agora_epoch" -lt "$proximo" ] && [ ! -f "$TRIGGER" ]; then
+    sleep 5
+    continue
+  fi
+  marca=$(cat "$TRIGGER" 2>/dev/null || echo "")
   if [ -z "$FIREBASE_PROJETO" ] || [ ! -s /cred/firebase-sa.json ]; then
     status "nao_configurado" "defina FIREBASE_PROJETO e ponha a chave em backup/gcp/firebase-sa.json"
   else
@@ -60,6 +68,9 @@ while true; do
             --config firebase.json --public /tmp/pub >/tmp/deploy.log 2>&1; then
         date -u +%Y-%m-%dT%H:%M:%SZ > /status/firebase_ultimo_ok
         status "ok" ""
+        if [ -n "$marca" ] && [ "$(cat "$TRIGGER" 2>/dev/null || echo "")" = "$marca" ]; then
+          rm -f "$TRIGGER"
+        fi
       else
         status "erro" "$(grep -iE 'error|erro' /tmp/deploy.log | tail -n 1 | tr -d '"\\' | cut -c1-200)"
       fi
@@ -67,5 +78,5 @@ while true; do
       status "erro" "backend nao entregou nenhum pacote pessoal ou retrato global"
     fi
   fi
-  sleep "$INTERVALO"
+  proximo=$(( $(date +%s) + INTERVALO ))
 done
