@@ -90,6 +90,16 @@ describe("Modo Rua · Agora", () => {
 });
 
 describe("Modo Rua · Perto", () => {
+  it("abre navegação visual para o objetivo selecionado", () => {
+    const raiz = document.createElement("div");
+    renderPerto(estado({ navegacao: PONTOS[0], direcao: 90 }), raiz);
+    expect(raiz.querySelector(".navegacao-titulo").textContent).toBe("Hospital");
+    expect(raiz.querySelector(".navegacao-nome").textContent).toContain("Hospital <b>Geral</b>");
+    expect(raiz.querySelector(".navegacao-distancia").textContent).toMatch(/^\d+ m$/);
+    expect(raiz.querySelector(".navegacao-instrucao").textContent).toContain("seta");
+    expect(raiz.querySelector('[data-acao="navegacao-voltar"]')).toBeTruthy();
+  });
+
   it("filtros, uma linha por ponto e detalhe com Google Maps e telefone", () => {
     const raiz = document.createElement("div");
     const id = "hospital:-3.7510,-38.5410";
@@ -149,7 +159,7 @@ describe("Modo Rua · Guias e Ajustes", () => {
   it("ajustes: casa, contatos, bússola, tema e senha fora da tela de crise", () => {
     const raiz = document.createElement("div");
     renderAjustes(estado({ casaPropria: { lat: 1, lon: 2 }, contatos: ["85 9999"], tema: "escuro" }), raiz);
-    expect([...raiz.querySelectorAll(".grupo .sub")].map((h) => h.textContent)).toEqual(["Casa", "Contatos da família (SMS)", "Bússola", "Tema", "Senha", "Mais"]);
+    expect([...raiz.querySelectorAll(".grupo .sub")].map((h) => h.textContent)).toEqual(["Residência", "Contatos da família (SMS)", "Bússola", "Tema", "Senha", "Mais"]);
     expect(raiz.querySelector('[data-acao="casa-padrao"]')).toBeTruthy();
     expect(raiz.querySelector(".form-contatos input").value).toBe("85 9999");
     expect(raiz.querySelector('.chip[aria-pressed="true"]').textContent).toBe("Escuro");

@@ -164,7 +164,8 @@ Regras:
   (`#agora` `#perto` `#viagem` `#guias` `#sos` `#ajustes`), botão SOS fixo e
   ⚙ para ajustes. `rua.js` = dados (pacote, chave lembrada, vigia, Overpass), `telas.js` = desenho de cada aba a partir
   do estado (funções puras, testes em `frontend/src/ruaTelas.test.js`), `app.js` = efeitos (senha, GPS, bússola,
-  navegação, ações por `data-acao`; não redesenha enquanto um campo está em uso), `icones.js` = ícones SVG montados
+  navegação por ruas em `navegacao.js` (a pé/carro, rota vetorial offline, instruções, voz e recálculo), ações por
+  `data-acao`; não redesenha enquanto um campo está em uso), `icones.js` = ícones SVG montados
   pelo DOM. Agora: faixa Normal/Atenção/Perigo (cor + ícone + palavra) com frase e uma ação, detalhes e fontes só em
   "por quê?", 4 blocos (escurece, casa, saúde/polícia mais perto, internet e idade dos dados). Tema claro de alto
   contraste ou grafite seguindo o celular, `data-tema` fixa (ajustes). Configuração (casa, contatos, bússola, tema,
@@ -174,8 +175,8 @@ Regras:
   Nominatim (só o texto digitado), OSRM com Valhalla de reserva (origem arredondada a 2 casas), Open-Meteo multi-ponto
   na hora de passagem (pontos a cada `passoPara(km)` ≥ 30 km, no máximo 40; chuva ≥ 10 mm/h, rajada ≥ 60 km/h,
   visibilidade < 1 km, trovoada), INMET com polígono × rota na janela de validade (fora do retângulo do Brasil: "fonte não
-  cobre"), Overpass por corredores retangulares de até ~100 km, pontos a cada 5 km, uma repetição curta e espelho
-  (`overpass.kumi.systems`) quando o servidor público está lotado. Trecho cuja consulta falhou fica "não conferido" e nunca entra em "km sem posto"
+  cobre"), Overpass por pequenos raios a cada 5 km, em lotes de até ~50 km, com cache local por área válido por 7 dias, uma repetição curta e espelho
+  (`overpass.kumi.systems`) quando o servidor público está lotado; áreas novas ou vencidas são consultadas, e, se ambas as fontes falharem, usa busca limitada do Nominatim por tipo. Trecho cuja consulta falhou fica "não conferido" e nunca entra em "km sem posto"
   (`maiorTrechoSem(..., falhas)`). Escuro na estrada pelo pôr do sol calculado no aparelho, com "saia X min antes".
   Na estrada: km percorrido (ponto mais perto da linha de 1 km), próximo posto/hospital/polícia à frente, alertas adiante,
   SMS de saída. Lógica pura em `rua/viagem.js` (testes em `frontend/src/viagem.test.js` com respostas reais salvas em
@@ -221,8 +222,8 @@ Regras:
   /api/conta/casa` só da própria conta (não existe rota para ver a casa de outra pessoa). Ciclo de casas em thread a cada
   `CASAS_INTERVALO_MIN` (30 min, cota grátis do TomTom): nível de cada contexto pelas mesmas funções por ponto do painel
   (`niveis_do_ponto`, cache por ponto) em `historico_casa` (30 dias); `/api/historico` devolve o da casa de quem está
-  logado. O ciclo de 15 min do `.env` continua (card-base, aeronaves, rede). O primeiro administrador recebe a casa do
-  `.env` e 7 dias do histórico ao criar a conta. Mudar de casa apaga o histórico antigo; remover a pessoa apaga casa e
+  logado. O ciclo de 15 min do `.env` continua (card-base, aeronaves, rede), mas nunca preenche a casa de uma conta.
+  Cada pessoa indica a própria casa; mudar de casa apaga o histórico antigo; remover a pessoa apaga casa e
   histórico. Painel: "Minha casa" na lateral (busca ou "estou em casa agora"); sem GPS nem lugar, o ponto efetivo é a
   casa (`fonte: "casa"`); "ver minha casa" usa o lugar com `casa: true` e a faixa diz "Vendo sua casa".
 - Regra 7 (privacidade), com contas: a casa que a pessoa cadastra fica gravada cifrada porque a coleta precisa dela; a

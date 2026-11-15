@@ -5,6 +5,7 @@
 // Nada vindo dos dados vira HTML: so textContent e atributos.
 import { GUIAS, ORDEM } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
+import { pontoMaisPerto } from "./navegacao.js";
 import { distanciaKm, duracao, escolherDiagnostico, guiasPara, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
   pontosEssenciais, rumo, textoSms } from "./logica.js";
 
@@ -240,8 +241,102 @@ export function renderAgora(e, raiz) {
 }
 
 // --- PERTO ------------------------------------------------------------------------------------------------------
+export function renderNavegacao(e, raiz) {
+  raiz.textContent = "";
+  const nav = e.navegacao;
+  const p = nav.destino || nav;
+  raiz.appendChild(botao("‹ Perto", "navegacao-voltar", "voltar"));
+  const titulo = el("h1", "titulo navegacao-titulo");
+  titulo.appendChild(icone(ICONE_TIPO[p.tipo] || "local", "ic grande"));
+  titulo.appendChild(document.createTextNode(NOMES_TIPO[p.tipo] || "Destino"));
+  raiz.appendChild(titulo);
+  raiz.appendChild(el("p", "navegacao-nome", curto(p.nome, 60) || "Ponto sem nome no mapa"));
+  if (!e.pos) {
+    raiz.appendChild(el("p", "vazio", "Esperando a localização do aparelho para apontar o caminho."));
+    return;
+  }
+  const kmDestino = distanciaKm(e.pos, p);
+  if (nav.destino && !nav.modo) {
+    raiz.appendChild(el("p", "navegacao-instrucao", "Escolha como você vai chegar:"));
+    const modos = el("div", "navegacao-modos");
+    modos.appendChild(botao("A pé", "modo-navegacao", "bt cheio", { valor: "pedestre" }));
+    modos.appendChild(botao("De carro", "modo-navegacao", "bt", { valor: "carro" }));
+    raiz.appendChild(modos);
+    return;
+  }
+  if (nav.carregando) {
+    raiz.appendChild(el("p", "vazio", "Calculando a rota pelas ruas…"));
+    return;
+  }
+  if (nav.erro) raiz.appendChild(el("p", "alerta", nav.erro));
+  if (nav.rota && nav.rota.coords && nav.rota.coords.length) {
+    const map = el("div", "navegacao-mapa");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    const coords = nav.rota.coords;
+    const lon = coords.map((x) => x[0]), lat = coords.map((x) => x[1]);
+    const minLon = Math.min(...lon), maxLon = Math.max(...lon), minLat = Math.min(...lat), maxLat = Math.max(...lat);
+    const sx = Math.max(0.00001, maxLon - minLon), sy = Math.max(0.00001, maxLat - minLat);
+    const pontoSvg = ([lo, la]) => `${8 + ((lo - minLon) / sx) * 84},${92 - ((la - minLat) / sy) * 84}`;
+    const linha = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    linha.setAttribute("points", coords.map(pontoSvg).join(" "));
+    linha.setAttribute("class", "navegacao-rota");
+    svg.appendChild(linha);
+    const destino = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    const dxy = pontoSvg([p.lon, p.lat]).split(",");
+    destino.setAttribute("cx", dxy[0]); destino.setAttribute("cy", dxy[1]);
+    destino.setAttribute("r", "3.5"); destino.setAttribute("class", "navegacao-destino");
+    svg.appendChild(destino);
+    const atual = pontoMaisPerto(e.pos, nav.rota);
+    if (atual && coords[Math.round(atual.km)]) {
+      const marcador = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      const axy = pontoSvg(coords[Math.round(atual.km)]).split(",");
+      marcador.setAttribute("cx", axy[0]); marcador.setAttribute("cy", axy[1]);
+      marcador.setAttribute("r", "3"); marcador.setAttribute("class", "navegacao-atual");
+      svg.appendChild(marcador);
+    }
+    map.appendChild(svg); raiz.appendChild(map);
+    raiz.appendChild(el("p", "navegacao-instrucao",
+      `${nav.modo === "carro" ? "De carro" : "A pé"} · ${km(nav.rota.km)} · ${duracao(nav.rota.segundos / 60)}`));
+    const passos = (nav.rota.passos || []).slice(0, 3);
+    if (passos.length) {
+      const lista = el("ul", "navegacao-passos");
+      passos.forEach((passo) => lista.appendChild(el("li", "", passo.texto)));
+      raiz.appendChild(lista);
+    }
+    raiz.appendChild(botao("Ouvir instruções", "voz-navegacao", "bt"));
+  }
+  const graus = rumo(e.pos, p);
+  const n = pontoCardeal(graus);
+  const setaDestino = seta(graus, e.direcao, "navegacao-seta");
+  const painel = el("section", "navegacao-painel");
+  painel.appendChild(setaDestino);
+  painel.appendChild(el("strong", "navegacao-distancia", km(kmDestino)));
+  painel.appendChild(el("span", "navegacao-cardinal", `direção inicial ${n} · ${Math.round(graus)}°`));
+  if (e.direcao == null) {
+    painel.appendChild(el("p", "alerta", e.bussolaErro || "Aguardando leitura da bússola…"));
+    if (e.bussolaErro) painel.appendChild(botao("Tentar novamente", "bussola", "bt cheio"));
+  } else {
+    painel.appendChild(el("p", "navegacao-instrucao", "A seta aponta para o destino. Gire o telefone até ela ficar para cima."));
+    painel.appendChild(el("p", "fraco", `Sensor ativo${e.bussolaFonte ? ` · ${e.bussolaFonte}` : ""}.`));
+    painel.appendChild(botao("Recalibrar bússola", "bussola", "bt fraco-bt"));
+  }
+  if (e.bussolaErro) painel.appendChild(el("p", "alerta", e.bussolaErro));
+  raiz.appendChild(painel);
+  const info = el("div", "navegacao-info");
+  info.appendChild(tile("A pé", duracao(minutosAPe(kmDestino)), "estimativa em linha reta; ruas podem ser mais longas", "local"));
+  info.appendChild(tile("Mapa", "rota", "abre instruções detalhadas", "mapa"));
+  raiz.appendChild(info);
+  const acoes = el("div", "acoes");
+  acoes.appendChild(link("Abrir rota detalhada", `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=${nav.modo === "carro" ? "driving" : "walking"}`, "bt cheio"));
+  if (p.tel) acoes.appendChild(link(`Ligar ${p.tel}`, tel(p.tel), "bt"));
+  raiz.appendChild(acoes);
+  raiz.appendChild(el("p", "rodape", "A rota fica guardada neste aparelho e é recalculada se você sair do caminho."));
+}
+
 export function renderPerto(e, raiz) {
   raiz.textContent = "";
+  if (e.navegacao) { renderNavegacao(e, raiz); return; }
   raiz.appendChild(el("h1", "titulo", "Perto de você"));
   const chips = el("div", "chips");
   chips.setAttribute("role", "toolbar");
@@ -265,8 +360,8 @@ export function renderPerto(e, raiz) {
   pts.forEach((p, i) => {
     const id = `${p.tipo}:${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
     const li = el("li", e.aberto === id ? "aberto" : "");
-    const linha = botao("", "abrir-ponto", "linha", { valor: id });
-    linha.setAttribute("aria-expanded", String(e.aberto === id));
+    const linha = botao("", "navegar", "linha", { valor: id });
+    linha.setAttribute("aria-label", `Navegar para ${curto(p.nome) || NOMES_TIPO[p.tipo]}`);
     linha.appendChild(icone(ICONE_TIPO[p.tipo] || "local", "ic tipo"));
     const txt = el("span", "linha-txt");
     txt.appendChild(el("span", "linha-nome", curto(p.nome) || NOMES_TIPO[p.tipo]));
@@ -381,10 +476,17 @@ function grupo(raiz, titulo) {
 export function renderAjustes(e, raiz) {
   raiz.textContent = "";
   raiz.appendChild(el("h1", "titulo", "Ajustes"));
-  const c = grupo(raiz, "Casa");
-  c.appendChild(el("p", "fraco", e.casaPropria ? "Casa marcada neste aparelho." : "Casa: a do Sentinela (vem no pacote cifrado)."));
+  const c = grupo(raiz, "Residência");
+  c.appendChild(el("p", "fraco", e.casaPropria
+    ? "Residência pessoal marcada neste aparelho. Agora e Perto continuam usando sua localização atual."
+    : e.r && e.r.rua && e.r.rua.casa
+      ? "Residência do seu pacote. Agora e Perto continuam usando sua localização atual."
+      : "Nenhuma residência definida. Agora e Perto usam sua localização atual."));
   const ac = el("div", "acoes");
-  ac.appendChild(botao("Minha casa é aqui", "casa-aqui", "bt"));
+  const aqui = botao("Definir residência aqui", "casa-aqui", "bt");
+  aqui.disabled = !e.pos;
+  aqui.title = e.pos ? "Usar a localização atual do aparelho" : "Aguardando a localização do aparelho";
+  ac.appendChild(aqui);
   if (e.casaPropria) ac.appendChild(botao("Usar a casa do Sentinela", "casa-padrao", "bt fraco-bt"));
   c.appendChild(ac);
 
@@ -400,8 +502,7 @@ export function renderAjustes(e, raiz) {
   f.appendChild(el("p", "fraco", "Ficam só neste aparelho."));
 
   const b = grupo(raiz, "Bússola");
-  b.appendChild(el("p", "fraco", e.direcao == null ? "Desligada: as setas apontam em relação ao norte (topo da tela)." : "Ligada: as setas apontam para a frente do celular (±15°)."));
-  if (e.direcao == null) b.appendChild(botao("Ativar bússola", "bussola", "bt"));
+  b.appendChild(el("p", "fraco", e.direcao == null ? "Será ativada automaticamente ao escolher um objetivo em Perto." : `Ligada: as setas apontam para a frente do celular (${e.bussolaFonte || "sensor"}).`));
 
   const t = grupo(raiz, "Tema");
   const tem = el("div", "chips");

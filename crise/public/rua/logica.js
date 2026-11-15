@@ -4,6 +4,33 @@
 const RAD = Math.PI / 180;
 export const PASSO_KMH = 4.5;
 
+/** Converte os eventos de orientação para graus a partir do norte, corrigindo a rotação da tela. */
+export function direcaoDoSensor(ev, orientacao = 0) {
+  if (typeof ev?.webkitCompassHeading === "number") return (ev.webkitCompassHeading + 360) % 360;
+  if (typeof ev?.alpha !== "number") return null;
+  return (360 - ev.alpha + orientacao + 360) % 360;
+}
+
+/** Média circular para suavizar a leitura sem quebrar na passagem 359° -> 0°. */
+export function mediaCircular(graus) {
+  if (!graus.length) return null;
+  const x = graus.reduce((s, g) => s + Math.cos(g * RAD), 0);
+  const y = graus.reduce((s, g) => s + Math.sin(g * RAD), 0);
+  return (Math.atan2(y, x) / RAD + 360) % 360;
+}
+
+/** Azimute do topo do telefone a partir do quaternion do AbsoluteOrientationSensor. */
+export function direcaoDoQuaternion(q) {
+  if (!q || q.length < 4 || q.some((v) => typeof v !== "number" || !Number.isFinite(v))) return null;
+  const [x, y, z, w] = q;
+  const l = Math.hypot(x, y, z, w);
+  if (!l) return null;
+  const [qx, qy, qz, qw] = [x / l, y / l, z / l, w / l];
+  const leste = 2 * (qx * qy - qw * qz);
+  const norte = 1 - 2 * (qx * qx + qz * qz);
+  return (Math.atan2(leste, norte) / RAD + 360) % 360;
+}
+
 /** Distancia em km (haversine). */
 export function distanciaKm(a, b) {
   const dLat = (b.lat - a.lat) * RAD, dLon = (b.lon - a.lon) * RAD;

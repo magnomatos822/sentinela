@@ -1,11 +1,12 @@
 // Modo Rua · app: abas (#agora #perto #viagem #guias #sos #ajustes), senha, GPS, bussola, vigia e acoes.
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
-import { distanciaKm } from "./logica.js";
+import { direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
   entrarConta, esquecerChaves, gravar, guardarChave, ler, modoRuaDaConta, pacotesRetrato } from "./rua.js";
 import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos } from "./telas.js";
 import { montarViagem } from "./viagem-ui.js";
 import { planejarTravessia } from "./travessia.js";
+import { foraDaRota, planejarNavegacao } from "./navegacao.js";
 
 export const ABAS = ["agora", "perto", "viagem", "guias", "sos", "ajustes"];
 export const abaDoHash = (h) => { const a = String(h || "").replace(/^#/, ""); return ABAS.includes(a) ? a : "agora"; };
@@ -44,9 +45,12 @@ export async function iniciar(doc = document) {
   const raiz = doc.getElementById("tela"), entrada = doc.getElementById("entrar"), msg = doc.getElementById("msg");
   const login = doc.getElementById("login"), instrucoes = doc.getElementById("instrucoes");
   const nav = doc.getElementById("abas"), sos = doc.getElementById("bt-sos"), casca = doc.getElementById("app"), usuario = doc.getElementById("usuario");
-  const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, online: navigator.onLine,
+  const navegacaoSalva = ler(ARMAZEM.navegacao);
+  const navegacao = navegacaoSalva && navegacaoSalva.destino ? navegacaoSalva
+    : navegacaoSalva ? { destino: navegacaoSalva, modo: null, rota: null, carregando: false, erro: null } : null;
+  const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, bussolaFonte: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
-    seguro: ler(ARMAZEM.seguro), travessia: ler(ARMAZEM.travessia), filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now() };
+    seguro: ler(ARMAZEM.seguro), travessia: ler(ARMAZEM.travessia), navegacao, filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now() };
   aplicarTema(estado.tema, doc);
   const destino = destinoVoltar(location.pathname);
   for (const a of doc.querySelectorAll("[data-voltar]")) {
@@ -56,6 +60,7 @@ export async function iniciar(doc = document) {
     });
   }
   let pacote = null, chave = null, viagem = null, u = idPessoal(), exigeLogin = false;
+  let ultimaNavegacao = 0;
   if (!u && location.pathname.startsWith("/crise/")) {
     try { u = (await modoRuaDaConta()).id_publico; gravar(ARMAZEM.u, u); }
     catch (x) {
@@ -145,21 +150,104 @@ export async function iniciar(doc = document) {
     navigator.geolocation.watchPosition((p) => {
       estado.pos = { lat: p.coords.latitude, lon: p.coords.longitude };
       estado.precisao = p.coords.accuracy;
+      if (estado.direcao == null && typeof p.coords.heading === "number" && p.coords.heading >= 0) {
+        estado.direcao = p.coords.heading;
+        estado.bussolaFonte = "GPS em movimento";
+      }
       const casa = estado.casaPropria || (estado.r && estado.r.rua && estado.r.rua.casa);
       const longe = casa && distanciaKm(estado.pos, casa) > LONGE_DO_PACOTE_KM;
       if (longe && navigator.onLine && Date.now() - ultimaBusca > 15 * 60000) {
         ultimaBusca = Date.now();
         buscarPerto(estado.pos).then((l) => { estado.perto = l; gravar(ARMAZEM.perto, l); desenhar(); }).catch(() => {});
       } else if (!longe) estado.perto = null;
+      const nav = estado.navegacao;
+      if (nav && nav.modo && nav.rota && !nav.carregando && foraDaRota(estado.pos, nav.rota)
+        && Date.now() - ultimaNavegacao > 15000 && navigator.onLine) {
+        ultimaNavegacao = Date.now();
+        nav.carregando = true;
+        desenhar(true);
+        planejarNavegacao(estado.pos, nav.destino, nav.modo).then((rota) => {
+          nav.rota = rota; nav.carregando = false; nav.erro = null; gravar(ARMAZEM.navegacao, nav); desenhar(true);
+        }).catch(() => { nav.carregando = false; nav.erro = "Não foi possível recalcular agora."; desenhar(true); });
+      }
       desenhar();
     }, () => desenhar(), { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
   }
-  const bussola = (ev) => {
-    const h = typeof ev.webkitCompassHeading === "number" ? ev.webkitCompassHeading : ev.absolute && ev.alpha != null ? 360 - ev.alpha : null;
+  const amostrasBussola = [];
+  let ultimaBussolaEvento = 0;
+  let bussolaRegistrada = false;
+  let testeSensor = null;
+  let recebeuAbsoluto = false;
+  let sensorAbsoluto = null;
+  const atualizarBussola = (h, fonte) => {
     if (h == null) return;
+    amostrasBussola.push(h);
+    if (amostrasBussola.length > 7) amostrasBussola.shift();
     const antes = estado.direcao;
-    estado.direcao = h;
-    if (antes == null || Math.abs(antes - h) > 8) desenhar();
+    estado.direcao = mediaCircular(amostrasBussola);
+    estado.bussolaFonte = fonte;
+    estado.bussolaAtiva = true;
+    estado.bussolaErro = null;
+    const delta = antes == null ? Infinity : Math.abs(((estado.direcao - antes + 540) % 360) - 180);
+    if (delta > 1) desenhar();
+  };
+  const bussola = (ev, absoluto = false) => {
+    const ios = typeof ev.webkitCompassHeading === "number";
+    if (!ios && recebeuAbsoluto && !absoluto) return;
+    if (absoluto && !recebeuAbsoluto) amostrasBussola.length = 0;
+    if (absoluto) recebeuAbsoluto = true;
+    if (Date.now() - ultimaBussolaEvento < 40) return;
+    ultimaBussolaEvento = Date.now();
+    const orientacao = Number(screen.orientation?.angle ?? window.orientation ?? 0) || 0;
+    atualizarBussola(direcaoDoSensor(ev, orientacao), ios ? "iPhone" : absoluto || ev.absolute ? "sensor absoluto" : "sensor relativo");
+  };
+  const ativarBussola = async () => {
+    try {
+      if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
+        const permissao = await DeviceOrientationEvent.requestPermission();
+        if (permissao === "denied") {
+          estado.bussolaErro = "Permissão para os sensores foi recusada.";
+          desenhar(true);
+          return;
+        }
+      }
+    } catch {
+      estado.bussolaErro = "O navegador não liberou os sensores deste aparelho.";
+      desenhar(true);
+      return;
+    }
+    if (!bussolaRegistrada) {
+      amostrasBussola.length = 0;
+      recebeuAbsoluto = false;
+      window.addEventListener("deviceorientationabsolute", (ev) => bussola(ev, true), { passive: true });
+      window.addEventListener("deviceorientation", (ev) => bussola(ev, false), { passive: true });
+      const Sensor = window.AbsoluteOrientationSensor;
+      if (typeof Sensor === "function") {
+        try {
+          sensorAbsoluto = new Sensor({ frequency: 30, referenceFrame: "device" });
+          sensorAbsoluto.addEventListener("reading", () => {
+            const h = direcaoDoQuaternion(sensorAbsoluto.quaternion);
+            if (h != null) {
+              recebeuAbsoluto = true;
+              atualizarBussola(h, "sensor absoluto");
+            }
+          });
+          sensorAbsoluto.addEventListener("error", () => { sensorAbsoluto = null; });
+          sensorAbsoluto.start();
+        } catch { sensorAbsoluto = null; }
+      }
+      bussolaRegistrada = true;
+    }
+    estado.bussolaAtiva = true;
+    estado.bussolaErro = null;
+    if (testeSensor) clearTimeout(testeSensor);
+    testeSensor = setTimeout(() => {
+      if (estado.direcao == null) {
+        estado.bussolaErro = "Nenhuma leitura chegou do sensor. Confira a permissão e movimente o telefone lentamente.";
+        desenhar(true);
+      }
+    }, 3000);
+    desenhar(true);
   };
 
   // --- acoes (delegadas: as telas so marcam data-acao) -------------------------------------------------------
@@ -178,6 +266,26 @@ export async function iniciar(doc = document) {
     else if (acao === "ir-ajustes") irPara("ajustes");
     else if (acao === "filtro") { estado.filtro = valor; estado.aberto = null; desenhar(true); }
     else if (acao === "abrir-ponto") { estado.aberto = estado.aberto === valor ? null : valor; desenhar(true); }
+    else if (acao === "navegar") {
+      const p = pontosDe(estado).find((x) => `${x.tipo}:${x.lat.toFixed(4)},${x.lon.toFixed(4)}` === valor);
+      if (p) {
+        estado.navegacao = { destino: p, modo: null, rota: null, carregando: false, erro: null };
+        estado.aberto = null; gravar(ARMAZEM.navegacao, estado.navegacao);
+        await ativarBussola();
+      }
+    }
+    else if (acao === "modo-navegacao") {
+      const nav = estado.navegacao;
+      if (nav && nav.destino && estado.pos) {
+        nav.modo = valor; nav.carregando = true; nav.erro = null; desenhar(true);
+        try {
+          nav.rota = await planejarNavegacao(estado.pos, nav.destino, valor);
+          nav.carregando = false; ultimaNavegacao = Date.now();
+          gravar(ARMAZEM.navegacao, nav); desenhar(true);
+        } catch { nav.carregando = false; nav.erro = "Não foi possível calcular a rota agora."; desenhar(true); }
+      }
+    }
+    else if (acao === "navegacao-voltar") { estado.navegacao = null; gravar(ARMAZEM.navegacao, null); desenhar(true); }
     else if (acao === "seguro") {
       const p = pontosDe(estado).find((x) => `${x.tipo}:${x.lat.toFixed(4)},${x.lon.toFixed(4)}` === valor);
       if (p) {
@@ -206,13 +314,17 @@ export async function iniciar(doc = document) {
     else if (acao === "voltar" && history.length > 1) history.back();
     else if (acao === "copiar") { try { await navigator.clipboard.writeText(valor); alvo.textContent = "Copiado"; } catch { /* sem area de transferencia */ } }
     else if (acao === "bussola") {
-      try {
-        if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function"
-          && (await DeviceOrientationEvent.requestPermission()) !== "granted") return;
-      } catch { return; }
-      window.addEventListener("deviceorientationabsolute", bussola);
-      window.addEventListener("deviceorientation", bussola);
+      await ativarBussola();
     }
+   else if (acao === "voz-navegacao") {
+     const passos = estado.navegacao && estado.navegacao.rota && estado.navegacao.rota.passos || [];
+     if ("speechSynthesis" in window && passos.length) {
+       speechSynthesis.cancel();
+       const fala = new SpeechSynthesisUtterance(passos.slice(0, 3).map((p) => p.texto).join(". "));
+       fala.lang = document.documentElement.lang || "pt-BR";
+       speechSynthesis.speak(fala);
+     }
+   }
   });
   doc.addEventListener("submit", (ev) => {
     if (!ev.target.classList || !ev.target.classList.contains("form-contatos") || !ev.target.contatos) return;

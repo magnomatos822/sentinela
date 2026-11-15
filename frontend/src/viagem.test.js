@@ -46,11 +46,12 @@ describe("viagem: o que tem no caminho", () => {
   const linha = amostrar(rota, SAIDA, 1);
   const noKm = (k) => linha.find((p) => p.km >= k);
 
-  it("monta corredor Overpass válido, sem lista inválida em around", () => {
+  it("monta consultas Overpass leves e válidas ao longo da rota", () => {
     const q = montarConsultaPontos([{ lat: -3.72, lon: -38.53 }, { lat: -3.74, lon: -38.55 }]);
     expect(q).toContain("nwr[\"amenity\"~\"^(fuel|hospital|police)$\"](");
-    expect(q).toContain("-3.767");
-    expect(q).not.toContain("around:2500");
+    expect(q).toContain("around:3500,-3.7200,-38.5300");
+    expect(q).toContain("around:3500,-3.7400,-38.5500");
+    expect(q).not.toContain("(-3.767");
     expect(q).toContain("out center tags");
   });
 

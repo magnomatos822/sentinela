@@ -172,7 +172,7 @@ def col_avisos():
 
 
 def col_voos(con):
-    erro, ac = None, None
+    erros, ac = [], None
     for u in (f"https://api.adsb.lol/v2/point/{LAT}/{LON}/{RAIO_NM}",
               f"https://api.airplanes.live/v2/point/{LAT}/{LON}/{RAIO_NM}"):
         try:
@@ -180,9 +180,9 @@ def col_voos(con):
             ac = d.get("ac") or d.get("aircraft") or []
             break
         except Exception as e:
-            erro = e
+            erros.append(e)
     if ac is None:
-        raise erro
+        raise erros[0] if erros else RuntimeError("nenhuma fonte ADS-B respondeu")
     no_ar = [a for a in ac if a.get("alt_baro") != "ground"]
     emerg = [a for a in ac if str(a.get("squawk")) in ("7500", "7600", "7700")]
     hora, n = agora().hour, len(no_ar)

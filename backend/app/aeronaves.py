@@ -45,16 +45,18 @@ def buscar_ao_vivo(lat, lon, raio_km):
         c = _cache_vivo.get(chave)
         if c and time.monotonic() - c[0] < AERONAVES_CACHE_S:
             return c[1]
-    erro = None
+    erros = []
     for u in FONTES:
         try:
             d = get_json(u.format(lat=chave[0], lon=chave[1], nm=chave[2]))
             ac = d.get("ac") or d.get("aircraft") or []
             break
         except Exception as e:
-            erro = e
+            erros.append(e)
     else:
-        raise erro
+        # Alguns provedores bloqueiam o IP do servidor com 403. Preserve o
+        # primeiro erro para não atribuir uma falha transitória ao reserva.
+        raise erros[0] if erros else RuntimeError("nenhuma fonte ADS-B respondeu")
     with _trava:
         _cache_vivo.clear()  # so o ultimo ponto consultado interessa
         _cache_vivo[chave] = (time.monotonic(), ac)

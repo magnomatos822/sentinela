@@ -68,7 +68,7 @@ def test_cada_um_ve_so_a_propria_casa(app):
     assert maria.get("/api/conta/casa").json() == {"casa": None}
 
 
-def test_migracao_do_admin_com_historico(monkeypatch):
+def test_admin_sem_casa_precisa_indicar_o_ponto(monkeypatch):
     c = contas.con()
     conv = contas.criar_convite(c, admin=True)
     uid = contas.aceitar_convite(c, conv["token"], "magno", "Magno", SENHA)
@@ -79,19 +79,15 @@ def test_migracao_do_admin_com_historico(monkeypatch):
     b.commit()
     b.close()
     c = casas.con()
-    assert casas.migrar_admin(c) == uid
-    casa = casas.obter(c, uid)
-    assert (casa["lat"], casa["lon"]) == (pytest.approx(config.CASA_LAT), pytest.approx(config.CASA_LON))
-    h = casas.historico(c, uid, ["clima"])
-    assert 1 in h["niveis"]["clima"]                                          # o historico do .env veio junto
-    assert casas.migrar_admin(c) is None                                      # so uma vez
+    assert casas.migrar_admin(c) is None
+    assert casas.obter(c, uid) is None
+    assert all(v is None for v in casas.historico(c, uid, ["clima"])["niveis"]["clima"])
     c.close()
 
 
-def test_primeiro_admin_ja_entra_com_a_casa_do_env(app):
+def test_primeiro_admin_comeca_sem_casa(app):
     adm = pessoa(app, "magno", admin=True)
-    casa = adm.get("/api/conta/casa").json()["casa"]
-    assert casa and (casa["lat"], casa["lon"]) == (pytest.approx(config.CASA_LAT), pytest.approx(config.CASA_LON))
+    assert adm.get("/api/conta/casa").json() == {"casa": None}
     assert pessoa(app, "maria").get("/api/conta/casa").json() == {"casa": None}   # convidada comum comeca sem casa
 
 

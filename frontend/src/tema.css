@@ -1,39 +1,33 @@
-/* Identidade HUD do Sentinela */
-:root{--bg:#04070b;--painel:rgba(8,18,26,.82);--linha:#143241;--cy:#3ee6ff;--tx:#d6f2f8;--mu:#7193a2;
+/* Identidade do Sentinela: risco visivel, interface calma e legivel. */
+:root{--bg:#04070b;--painel:#0b151d;--painel-2:#101e28;--linha:#203642;--cy:#3ee6ff;--tx:#d6f2f8;--mu:#8aa5b1;
 --v0:#33f29a;--v1:#ffc23d;--v2:#ff4d5e;--vx:#5b7480;--c:var(--vx);
 --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace}
 *{box-sizing:border-box}html{background:var(--bg)}
 body{margin:0;min-height:100vh;color:var(--tx);padding:18px 16px 28px;
 font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-background:radial-gradient(ellipse at 50% -10%,rgba(62,230,255,.13),transparent 60%),
-linear-gradient(rgba(62,230,255,.05) 1px,transparent 1px) 0 0/44px 44px,
-linear-gradient(90deg,rgba(62,230,255,.05) 1px,transparent 1px) 0 0/44px 44px,var(--bg)}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;
-background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
-body::after{content:"";position:fixed;left:0;right:0;top:-20vh;height:20vh;pointer-events:none;z-index:8;
-background:linear-gradient(transparent,rgba(62,230,255,.06),transparent);animation:varre 7s linear infinite}
-@keyframes varre{to{transform:translateY(140vh)}}
+background:radial-gradient(ellipse at 50% -10%,rgba(62,230,255,.1),transparent 58%),var(--bg)}
+body::before{display:none}
 @keyframes pisca{50%{opacity:.25}}
 @keyframes pulso{50%{box-shadow:0 0 34px -4px var(--c),inset 0 0 30px -12px var(--c)}}
-.app{display:grid;grid-template-columns:260px minmax(0,1fr);gap:18px;max-width:1440px;margin:0 auto}
+.app{display:grid;grid-template-columns:280px minmax(0,1fr);gap:24px;max-width:1480px;margin:0 auto}
 .lateral{position:sticky;top:18px;align-self:start;max-height:calc(100vh - 36px);overflow-y:auto;
 display:flex;flex-direction:column;gap:16px;padding:18px 14px;background:var(--painel);
-border:1px solid var(--linha);box-shadow:0 0 24px -12px var(--cy);font-family:var(--mono)}
+border:1px solid var(--linha);border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.22);font-family:inherit}
 .marca{font-size:19px;font-weight:700;line-height:1.25;letter-spacing:.18em;color:var(--cy);
 text-shadow:0 0 12px rgba(62,230,255,.55)}
 .marca span{color:var(--mu)}
 .sub{color:var(--mu);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
 .itens{position:relative;display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--linha);
 border-bottom:1px solid var(--linha);padding:10px 0}
-.item{display:flex;align-items:center;gap:10px;padding:8px 10px;color:var(--tx);font-size:11.5px;font-weight:600;
-letter-spacing:.08em;text-transform:uppercase;border-left:2px solid transparent;transition:background .15s}
-.item:hover{background:rgba(62,230,255,.06);color:var(--cy);text-decoration:none}
+.item{display:flex;align-items:center;gap:10px;padding:10px 12px;color:var(--tx);font-size:12px;font-weight:650;
+letter-spacing:.04em;text-transform:uppercase;border-left:0;border-radius:10px;transition:background .15s,color .15s}
+.item:hover{background:rgba(62,230,255,.08);color:var(--cy);text-decoration:none}
 .item .sec{flex:none}.item .nome{flex:1;min-width:0}.item .led{flex:none}
 .visao h2{margin:0 0 12px;font:600 13px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--tx)}
 .resumo{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}
-.mini{display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:var(--painel);color:var(--tx);
-border:1px solid var(--linha);border-left:3px solid var(--c);box-shadow:0 0 18px -12px var(--c);transition:box-shadow .15s}
-.mini:hover{text-decoration:none;color:var(--tx);box-shadow:0 0 22px -6px var(--c)}
+.mini{display:flex;flex-direction:column;gap:6px;padding:14px 16px;background:var(--painel);color:var(--tx);
+border:1px solid var(--linha);border-left:3px solid var(--c);border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.16);transition:transform .15s,box-shadow .15s}
+.mini:hover{text-decoration:none;color:var(--tx);transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.24)}
 .mini .cab{display:flex;align-items:center;gap:8px;font:600 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase}
 .mini .cab .tit{flex:1;min-width:0}.mini .res{margin:0;font-size:13px}
 .status{font-size:12px;letter-spacing:.14em;color:var(--c)}
@@ -41,8 +35,8 @@ border:1px solid var(--linha);border-left:3px solid var(--c);box-shadow:0 0 18px
 box-shadow:0 0 8px var(--c);animation:pisca 1.4s steps(2) infinite}
 .status.n2 .dot{animation-duration:.6s}
 .geral{position:relative;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 24px;
-padding:16px 20px;margin-bottom:18px;background:var(--painel);border:1px solid var(--c);font-family:var(--mono);
-box-shadow:0 0 22px -8px var(--c),inset 0 0 26px -14px var(--c)}
+padding:18px 20px;margin-bottom:18px;background:var(--painel);border:1px solid var(--c);border-radius:16px;font-family:var(--mono);
+box-shadow:0 8px 24px rgba(0,0,0,.2),inset 0 0 26px -14px var(--c)}
 .geral .rot{font-size:11px;letter-spacing:.3em;color:var(--mu)}
 .geral .val{font-size:30px;font-weight:700;letter-spacing:.16em;color:var(--c);text-shadow:0 0 14px var(--c)}
 .medidor{display:flex;gap:6px}
@@ -51,9 +45,9 @@ box-shadow:0 0 22px -8px var(--c),inset 0 0 26px -14px var(--c)}
 .medidor .s2{background:var(--v2);color:var(--v2)}
 .geral.n0 .s0,.geral.n1 .s0,.geral.n1 .s1,.geral.n2 i{opacity:1;box-shadow:0 0 12px currentColor}
 .geral.n2,.card.n2{animation:pulso 1.6s ease-in-out infinite}
-.card{position:relative;background:var(--painel);border:1px solid var(--linha);padding:14px 16px;min-width:0;
-box-shadow:0 0 20px -10px var(--c),inset 0 0 22px -16px var(--c)}
-.card::before,.geral::before{content:"";position:absolute;inset:-1px;pointer-events:none;background-repeat:no-repeat;
+.card{position:relative;background:var(--painel);border:1px solid var(--linha);padding:18px 20px;min-width:0;border-radius:16px;
+box-shadow:0 8px 24px rgba(0,0,0,.18),inset 0 0 22px -16px var(--c)}
+.card::before,.geral::before{display:none;content:"";position:absolute;inset:-1px;pointer-events:none;background-repeat:no-repeat;
 background-image:linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),
 linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),
 linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c));
@@ -80,8 +74,8 @@ border-top:1px solid var(--linha)}
 background:rgba(62,230,255,.08);border:1px solid var(--cy);padding:6px 10px}
 .mapa-ctl button:hover{background:rgba(62,230,255,.18)}.mapa-ctl button:disabled{opacity:.5;cursor:wait}
 .mapa-erro{font:600 11px var(--mono);color:var(--v1)}
-.mapa{position:relative;z-index:0;height:clamp(320px,58vh,560px);border:1px solid var(--linha);background:#070c11;
-box-shadow:inset 0 0 40px -10px rgba(62,230,255,.35)}
+.mapa{position:relative;z-index:0;height:clamp(320px,58vh,560px);border:1px solid var(--linha);border-radius:14px;background:#070c11;
+box-shadow:inset 0 0 40px -10px rgba(62,230,255,.35);overflow:hidden}
 .mapa .leaflet-tile-pane{filter:sepia(.35) hue-rotate(150deg) saturate(1.7) brightness(1.1) contrast(1.05)}
 .mapa.leaflet-container{font-family:var(--mono);background:#070c11}
 .mapa .leaflet-bar{border:1px solid var(--linha);box-shadow:none}
@@ -130,7 +124,7 @@ border-radius:0;box-shadow:0 0 18px -4px var(--cy)}
 
 /* --- especifico do frontend React --- */
 .item.ativo{border-left-color:var(--cy);border-bottom-color:var(--cy);color:var(--cy);
-background:rgba(62,230,255,.1);text-shadow:0 0 8px rgba(62,230,255,.5)}
+background:rgba(62,230,255,.12);text-shadow:none}
 .aviso{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:10px 14px;font:600 12px var(--mono);
 letter-spacing:.12em;text-transform:uppercase;color:var(--v1);border:1px solid var(--v1);background:rgba(255,194,61,.08)}
 .aviso .led{--c:var(--v1);animation:pisca .8s steps(2) infinite}

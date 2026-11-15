@@ -105,6 +105,25 @@ button.tile { cursor: pointer; }
 .com-seta { display: inline-flex; align-items: center; gap: 6px; }
 .seta { color: var(--acento); width: 26px; height: 26px; stroke-width: 2.6; transition: none; }
 .seta.peq { width: 18px; height: 18px; }
+.linha:active { background: color-mix(in srgb, var(--acento) 10%, transparent); }
+.navegacao-titulo { margin-top: 0; }
+.navegacao-nome { color: var(--fraco); font-size: 17px; }
+.navegacao-painel { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 14px; border: 1px solid var(--linha);
+  border-radius: 22px; background: var(--sup); background: linear-gradient(145deg, var(--sup), color-mix(in srgb, var(--acento) 8%, var(--sup))); box-shadow: var(--sombra); text-align: center; }
+.navegacao-seta { width: min(52vw, 220px); height: min(52vw, 220px); color: var(--acento); stroke-width: 1.5; filter: drop-shadow(0 6px 6px color-mix(in srgb, var(--acento) 25%, transparent)); transition: transform .18s ease-out; }
+.navegacao-modos { display: flex; gap: .6rem; margin: .8rem 0 1rem; }
+.navegacao-mapa { background: color-mix(in srgb, var(--texto) 7%, transparent); border-radius: 1rem; overflow: hidden; margin: .8rem 0; min-height: 180px; }
+.navegacao-mapa svg { display: block; width: 100%; height: 210px; }
+.navegacao-rota { fill: none; stroke: var(--acento); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.navegacao-destino { fill: var(--perigo); stroke: var(--fundo); stroke-width: 1.5; }
+.navegacao-atual { fill: var(--texto); stroke: var(--acento); stroke-width: 2; }
+.navegacao-passos { margin: .4rem 0 1rem; padding-left: 1.3rem; }
+.navegacao-passos li { margin: .35rem 0; }
+.navegacao-distancia { font-size: 34px; line-height: 1.1; }
+.navegacao-cardinal { color: var(--fraco); font: 700 14px/1.2 ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; }
+.navegacao-instrucao { margin: 4px 0 0; font-size: 16px; }
+.navegacao-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.navegacao-info .tile { min-height: 100px; }
 .travessia { background: var(--sup); border: 1px solid var(--linha); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .travessia-indicadores { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .travessia-indicadores .tile { min-height: 100px; padding: 11px; }

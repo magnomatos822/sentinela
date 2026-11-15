@@ -1,6 +1,7 @@
 // Contas (U1): entrar, aceitar convite, sair e a pagina "Pessoas" (convites e membros, so administrador).
 // A API exige login; 401 em qualquer consulta dispara EVENTO_SESSAO e o painel volta para a tela de entrar.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Button, Paper, TextField } from "@mui/material";
 
 export const EVENTO_SESSAO = "sentinela:sessao";
 const CHAVE_EU = "sentinela.eu";       // ultimo usuario, para abrir offline (as copias da API sao dele)
@@ -55,11 +56,11 @@ export function useConta() {
 function Cartao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <div className="conta-fundo">
-      <form className="conta-cartao" onSubmit={(e) => e.preventDefault()}>
+      <Paper component="form" className="conta-cartao" elevation={8} onSubmit={(e) => e.preventDefault()}>
         <div className="marca">SENTINELA <span>//</span></div>
         <h1>{titulo}</h1>
         {children}
-      </form>
+      </Paper>
     </div>
   );
 }
@@ -77,9 +78,9 @@ export function Entrar({ onEntrou }: { onEntrou: (u: Eu, senha: string) => void 
   return (
     <Cartao titulo="Entrar">
       <p className="sub">Acesso só para convidados.</p>
-      <input aria-label="Login" placeholder="login" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required />
-      <input aria-label="Senha" placeholder="senha" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
-      <button type="submit" onClick={enviar} disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</button>
+      <TextField label="Login" placeholder="login" autoComplete="username" slotProps={{ htmlInput: { "aria-label": "Login" } }} value={login} onChange={(e) => setLogin(e.target.value)} required fullWidth />
+      <TextField label="Senha" placeholder="senha" type="password" autoComplete="current-password" slotProps={{ htmlInput: { "aria-label": "Senha" } }} value={senha} onChange={(e) => setSenha(e.target.value)} required fullWidth />
+      <Button type="submit" variant="contained" onClick={enviar} disabled={enviando}>{enviando ? "Entrando…" : "Entrar"}</Button>
       {erro && <p className="conta-erro" role="alert">{erro}</p>}
     </Cartao>
   );

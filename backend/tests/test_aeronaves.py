@@ -127,6 +127,19 @@ def test_listar_reserva_quando_adsb_lol_falha(monkeypatch):
     assert av.listar(CASA_LAT, CASA_LON, 50)["ac"] == []
 
 
+def test_listar_preserva_erro_da_fonte_principal_se_reserva_for_403(monkeypatch):
+    principal = urllib.error.HTTPError("adsb", 503, "Service Unavailable", {}, None)
+    reserva = urllib.error.HTTPError("airplanes", 403, "Forbidden", {}, None)
+
+    def falsa(u):
+        raise principal if "adsb.lol" in u else reserva
+
+    monkeypatch.setattr(av, "get_json", falsa)
+    with pytest.raises(urllib.error.HTTPError) as erro:
+        av.listar(CASA_LAT, CASA_LON, 50)
+    assert erro.value.code == 503
+
+
 def test_api_aeronaves(monkeypatch):
     chamadas = []
     monkeypatch.setattr(av, "listar", lambda lat, lon, raio: chamadas.append((lat, lon, raio)) or

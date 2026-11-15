@@ -6,7 +6,7 @@
 - Ciclo de casas (thread, a cada CASAS_INTERVALO_MIN): para cada casa, o nivel de cada contexto pelas mesmas funcoes
   por ponto do painel (cache por ponto arredondado: casas vizinhas dividem as consultas) e grava em historico_casa.
   O ciclo de 15 min do .env (ciclo.py) continua igual: card-base, aeronaves e rede do servidor.
-- Migracao: o primeiro administrador sem casa recebe a do .env e os ultimos 7 dias do historico dela.
+- Cada conta precisa indicar a propria casa; o `.env` nunca preenche uma casa de pessoa.
 """
 import base64
 import os
@@ -114,24 +114,8 @@ def todas(c):
 
 
 def migrar_admin(c):
-    """Primeiro administrador sem casa recebe a do .env e os ultimos 7 dias do historico do ciclo de 15 min."""
-    if not config.CASAS_CHAVE:
-        return None
-    try:
-        adm = c.execute("SELECT id FROM usuarios WHERE admin=1 ORDER BY id LIMIT 1").fetchone()
-    except sqlite3.OperationalError:
-        return None   # tabela de usuarios ainda nao existe
-    if not adm or c.execute("SELECT 1 FROM casas WHERE usuario_id=?", (adm[0],)).fetchone():
-        return None
-    salvar(c, adm[0], "Casa", config.CASA_LAT, config.CASA_LON)
-    desde = (datetime.now(config.FUSO) - timedelta(days=7)).isoformat()
-    try:
-        c.execute("""INSERT INTO historico_casa(usuario_id, ts, vetor, nivel)
-                     SELECT ?, ts, vetor, nivel FROM leituras WHERE ts >= ? AND nivel IS NOT NULL""", (adm[0], desde))
-    except sqlite3.OperationalError:
-        pass   # sem leituras ainda
-    c.commit()
-    return adm[0]
+    """Compatibilidade antiga: casas nunca sao preenchidas a partir do `.env`."""
+    return None
 
 
 # --- coleta por casa -----------------------------------------------------------------------------

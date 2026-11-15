@@ -3,13 +3,23 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { GUIAS, ORDEM } from "../../crise/public/rua/guias.js";
-import { chegada, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, minutosAPe, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
+import { chegada, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, mediaCircular, minutosAPe, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
 import { abrir, derivar, entrarConta, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
 
 const FORTALEZA = { lat: -3.72, lon: -38.54 };
 const min = (ms) => Math.round(ms / 60000);
 
 describe("Modo Rua: contas no aparelho", () => {
+  it("calibra a direção pelos sensores e pela rotação da tela", () => {
+    expect(direcaoDoSensor({ webkitCompassHeading: 42 })).toBe(42);
+    expect(direcaoDoSensor({ alpha: 30 }, 90)).toBe(60);
+    expect(direcaoDoSensor({ alpha: 359 }, 0)).toBeCloseTo(1, 5);
+    expect(direcaoDoSensor({ beta: 10 })).toBeNull();
+    expect(mediaCircular([359, 1])).toBeCloseTo(0, 5);
+    expect(direcaoDoQuaternion([0, 0, 0, 1])).toBeCloseTo(0, 5);
+    expect(direcaoDoQuaternion([0, 0, Math.SQRT1_2, Math.SQRT1_2])).toBeCloseTo(270, 5);
+  });
+
   it("distância, rumo e ponto cardeal", () => {
     expect(distanciaKm({ lat: 0, lon: 0 }, { lat: 1, lon: 0 })).toBeCloseTo(111.19, 1);
     expect(rumo({ lat: 0, lon: 0 }, { lat: 1, lon: 0 })).toBeCloseTo(0, 5);

@@ -7,7 +7,9 @@ import { lerOverpass } from "./rua.js";
 import { alertas, amostrar, avisosNaRota, escuroNaRota, lerRota, maiorTrechoSem, passoPara, progresso, projetar,
   proximoAFrente, rotaNoBrasil, tempoNaRota, textoSmsViagem } from "./viagem.js";
 
-const ARMAZEM = { plano: "rua-viagem", contatos: "rua-contatos" };
+const ARMAZEM = { plano: "rua-viagem", contatos: "rua-contatos", pontos: "rua-pontos-cache-v1" };
+const VALIDADE_PONTOS_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_AREAS_PONTOS = 600;
 const NOMES = { posto: "Posto", hospital: "Hospital", policia: "Polícia" };
 const ler = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const gravar = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento */ } };
@@ -61,41 +63,136 @@ async function tempo(amostras) {
 }
 
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
-export const ESPERAS_OVERPASS = [3000];   // uma repeticao curta; a segunda tentativa usa um espelho
+export const ESPERAS_OVERPASS = [1500];   // uma repeticao curta; a segunda tentativa usa um espelho
+export const CONCORRENCIA_OVERPASS = 2;  // limita carga no serviço público e reduz a espera total
 export const OVERPASS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
 ];
+const NOMINATIM = [
+  ["posto", "gas station"],
+  ["hospital", "hospital"],
+  ["policia", "police station"],
+];
+let filaNominatim = Promise.resolve();
 
-/** Consulta um corredor retangular; a projecao posterior elimina pontos fora dos 3 km da rota. */
+/** Consulta pequenos raios ao longo da rota, evitando carregar uma caixa inteira de 100 km. */
 export function montarConsultaPontos(trecho) {
+  const buscas = trecho.map((p) =>
+    `nwr["amenity"~"^(fuel|hospital|police)$"](around:3500,${p.lat.toFixed(4)},${p.lon.toFixed(4)});`);
+  return `[out:json][timeout:15];(${buscas.join("")});out center tags;`;
+}
+
+function caixaNominatim(trecho) {
   const lat = trecho.map((p) => p.lat), lon = trecho.map((p) => p.lon);
   const margemLat = 3 / 111, centro = (Math.min(...lat) + Math.max(...lat)) / 2;
   const margemLon = 3 / (111 * Math.max(0.1, Math.cos(centro * Math.PI / 180)));
-  const sul = (Math.min(...lat) - margemLat).toFixed(4), norte = (Math.max(...lat) + margemLat).toFixed(4);
-  const oeste = (Math.min(...lon) - margemLon).toFixed(4), leste = (Math.max(...lon) + margemLon).toFixed(4);
-  return `[out:json][timeout:25];nwr["amenity"~"^(fuel|hospital|police)$"](${sul},${oeste},${norte},${leste});out center tags;`;
+  return [
+    Math.min(...lon) - margemLon, Math.max(...lat) + margemLat,
+    Math.max(...lon) + margemLon, Math.min(...lat) - margemLat,
+  ].map((v) => v.toFixed(4));
+}
+
+async function pontosNominatim(trecho) {
+  const [oeste, norte, leste, sul] = caixaNominatim(trecho);
+  const pontos = [];
+  for (const [tipo, busca] of NOMINATIM) {
+    const u = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=50&dedupe=1"
+      + `&bounded=1&viewbox=${oeste},${norte},${leste},${sul}&q=${encodeURIComponent(busca)}`;
+    const consulta = filaNominatim.then(() => json(u, { referrerPolicy: "strict-origin-when-cross-origin" }, 10000));
+    filaNominatim = consulta.then(() => espera(1100), () => espera(1100));
+    const resposta = await consulta;
+    for (const x of resposta) {
+      const lat = Number(x.lat), lon = Number(x.lon);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) pontos.push({ tipo, lat, lon, nome: x.display_name?.split(",")[0] || null, h24: false, tel: null });
+    }
+  }
+  return pontos;
+}
+
+const areaPonto = (p) => `${(Math.round(p.lat * 100) / 100).toFixed(2)},${(Math.round(p.lon * 100) / 100).toFixed(2)}`;
+const distanciaKm = (a, b) => {
+  const rad = Math.PI / 180, dLat = (a.lat - b.lat) * rad, dLon = (a.lon - b.lon) * rad;
+  const x = dLon * Math.cos((a.lat + b.lat) * rad / 2);
+  return 111.2 * Math.sqrt(dLat * dLat + x * x);
+};
+const lerCachePontos = () => {
+  const cache = ler(ARMAZEM.pontos);
+  return cache && typeof cache === "object" ? cache : {};
+};
+function guardarCachePontos(cache) {
+  const entradas = Object.entries(cache).sort((a, b) => b[1].atualizado - a[1].atualizado).slice(0, MAX_AREAS_PONTOS);
+  gravar(ARMAZEM.pontos, Object.fromEntries(entradas));
+}
+function cacheDoTrecho(trecho) {
+  const agora = Date.now(), cache = lerCachePontos(), pontos = [], vencidos = [], faltantes = [];
+  for (const chave of [...new Set(trecho.map(areaPonto))]) {
+    const entrada = cache[chave], [lat, lon] = chave.split(",").map(Number);
+    if (!entrada || !Array.isArray(entrada.pontos)) {
+      faltantes.push({ lat, lon });
+      continue;
+    }
+    pontos.push(...entrada.pontos);
+    if (agora - Number(entrada.atualizado) > VALIDADE_PONTOS_MS) {
+      vencidos.push({ lat, lon, atualizado: Number(entrada.atualizado) });
+      faltantes.push({ lat, lon });
+    }
+  }
+  return { cache, pontos, vencidos, faltantes };
+}
+function guardarPontosCache(cache, centros, pontos, fonte) {
+  const agora = Date.now();
+  for (const centro of centros) {
+    const chave = areaPonto(centro);
+    cache[chave] = {
+      atualizado: agora,
+      fonte,
+      pontos: pontos.filter((p) => distanciaKm(p, centro) <= 4),
+    };
+  }
+  guardarCachePontos(cache);
+}
+const unicosPontos = (pontos) => [...new Map(pontos.map((p) => [`${p.tipo}|${p.lat.toFixed(5)}|${p.lon.toFixed(5)}|${p.nome || ""}`, p])).values()];
+
+async function consultarTrecho(trecho) {
+  const cacheado = cacheDoTrecho(trecho);
+  if (!cacheado.faltantes.length) return { pontos: unicosPontos(cacheado.pontos), falha: null, vencidos: cacheado.vencidos };
+  const consulta = cacheado.faltantes.map((p) => ({ ...p, km: trecho.find((q) => areaPonto(q) === areaPonto(p))?.km || trecho[0].km }));
+  const q = montarConsultaPontos(consulta);
+  let pontos = null, fonte = "Overpass";
+  for (let tentativa = 0; pontos === null && tentativa <= ESPERAS_OVERPASS.length; tentativa++) {
+    if (tentativa) await espera(ESPERAS_OVERPASS[tentativa - 1]);
+    try { pontos = lerOverpass(await json(`${OVERPASS[tentativa % OVERPASS.length]}?data=${encodeURIComponent(q)}`, {}, 10000)); }
+    catch { /* tenta a fonte seguinte */ }
+  }
+  if (pontos === null) {
+    try { pontos = await pontosNominatim(consulta); fonte = "Nominatim"; }
+    catch { /* mantem as areas sem confirmacao nova */ }
+  }
+  if (pontos !== null) guardarPontosCache(cacheado.cache, cacheado.faltantes, pontos, fonte);
+  return {
+    pontos: unicosPontos([...cacheado.pontos, ...(pontos || [])]),
+    falha: pontos === null ? { kmIni: trecho[0].km, kmFim: trecho[trecho.length - 1].km } : null,
+    vencidos: cacheado.vencidos,
+  };
 }
 
 async function pontosAoLongo(linha, aoParcial) {
   const guia = linha.filter((p, i) => i % 5 === 0 || i === linha.length - 1);   // um ponto a cada ~5 km
-  const todos = [], falhas = [];
-  for (let i = 0; i < guia.length; i += 20) {                                    // corredores de ~100 km
-    const trecho = guia.slice(i, i + 21);
-    const q = montarConsultaPontos(trecho);
-    let ok = false;
-    for (let tentativa = 0; !ok && tentativa <= ESPERAS_OVERPASS.length; tentativa++) {
-      if (tentativa) await espera(ESPERAS_OVERPASS[tentativa - 1]);
-      const base = OVERPASS[tentativa % OVERPASS.length];
-      try {
-        todos.push(...lerOverpass(await json(`${base}?data=${encodeURIComponent(q)}`, {}, 35000)));
-        ok = true;
-      } catch { /* tenta de novo */ }
+  const trechos = [];
+  for (let i = 0; i < guia.length; i += 10) trechos.push(guia.slice(i, i + 11)); // ~50 km e 3,5 km de cada amostra
+  const resultados = Array(trechos.length);
+  let proximo = 0, concluido = 0;
+  const buscar = async () => {
+    while (proximo < trechos.length) {
+      const indice = proximo++, trecho = trechos[indice], resultado = await consultarTrecho(trecho);
+      resultados[indice] = resultado;
+      concluido++;
+      aoParcial(concluido / trechos.length, resultados.filter((x) => x && x.falha).length);
     }
-    if (!ok) falhas.push({ kmIni: trecho[0].km, kmFim: trecho[trecho.length - 1].km });
-    aoParcial(Math.min(1, (i + trecho.length) / guia.length), falhas.length);
-  }
-  return { pontos: todos, falhas };
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCORRENCIA_OVERPASS, trechos.length) }, buscar));
+  return { pontos: resultados.flatMap((x) => x.pontos), falhas: resultados.filter((x) => x.falha).map((x) => x.falha), total: trechos.length };
 }
 
 /** Monta o plano completo; cada fonte falha sozinha (o plano diz o que nao pode conferir). */
@@ -106,6 +203,8 @@ export async function planejar(origem, destino, saidaMs, aviso = () => {}) {
   const amostras = amostrar(rota, saidaMs, passoPara(rota.km));
   const plano = { destino, origem: { lat: Number(origem.lat.toFixed(2)), lon: Number(origem.lon.toFixed(2)) }, saida: saidaMs,
     rota: { km: rota.km, segundos: rota.segundos, fonte: rota.fonte }, linha, amostras, fora: [], criado: Date.now() };
+  aviso("Postos, hospitais e polícia ao longo da estrada (em paralelo)…");
+  const pontosPromise = pontosAoLongo(linha, (frac, nf) => aviso(`Postos e hospitais: ${Math.round(frac * 100)}%${nf ? ` (${nf} trecho(s) sem resposta)` : ""}`));
   aviso("Tempo na hora em que você passa em cada trecho…");
   try { plano.tempo = tempoNaRota(await tempo(amostras), amostras); } catch { plano.fora.push("tempo (Open-Meteo)"); }
   plano.avisosCobertos = rotaNoBrasil(linha);
@@ -114,13 +213,16 @@ export async function planejar(origem, destino, saidaMs, aviso = () => {}) {
     try { plano.avisos = avisosNaRota(await json("https://apiprevmet3.inmet.gov.br/avisos/ativos"), linha); } catch { plano.fora.push("avisos (INMET)"); }
   }
   plano.escuro = escuroNaRota(linha);
-  aviso("Postos, hospitais e polícia ao longo da estrada (pode levar 1 min)…");
-  const { pontos, falhas } = await pontosAoLongo(linha, (frac, nf) => aviso(`Postos e hospitais: ${Math.round(frac * 100)}%${nf ? ` (${nf} trecho(s) sem resposta)` : ""}`));
-  plano.pontos = projetar(pontos.filter((p) => NOMES[p.tipo]), linha);
-  plano.falhasPontos = falhas;
-  if (falhas.length) plano.fora.push("parte dos postos e hospitais (OpenStreetMap fora do ar; veja os trechos no caminho)");
-  plano.semPosto = maiorTrechoSem(plano.pontos, "posto", rota.km, falhas);
-  plano.semHospital = maiorTrechoSem(plano.pontos, "hospital", rota.km, falhas);
+  const { pontos: pontosTempo, falhas: falhasTempo, total: totalTrechosPontos } = await pontosPromise;
+  plano.pontos = projetar(pontosTempo.filter((p) => NOMES[p.tipo]), linha);
+  plano.falhasPontos = falhasTempo;
+  if (falhasTempo.length) {
+    plano.fora.push(falhasTempo.length === totalTrechosPontos
+      ? "postos, hospitais e polícia (OpenStreetMap indisponível)"
+      : "parte dos postos, hospitais e polícia (trechos não conferidos; veja os quilômetros no caminho)");
+  }
+  plano.semPosto = maiorTrechoSem(plano.pontos, "posto", rota.km, falhasTempo);
+  plano.semHospital = maiorTrechoSem(plano.pontos, "hospital", rota.km, falhasTempo);
   return plano;
 }
 
