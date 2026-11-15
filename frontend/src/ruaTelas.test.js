@@ -59,6 +59,34 @@ describe("Modo Rua · Agora", () => {
     expect(raiz.textContent).toContain("· vigia");
     expect(situacao(e).origem).toBe("vigia");
   });
+
+  it("mostra a travessia até o ponto seguro e a previsão visual", () => {
+    const e = estado({
+      seguro: { tipo: "hospital", lat: -3.751, lon: -38.541, nome: "Hospital Geral", h24: true },
+    });
+    e.r.rua.previsao = [
+      { t: "2026-11-13T19:00:00Z", chuva: 0, rajada: 12 },
+      { t: "2026-11-13T20:00:00Z", chuva: 8, rajada: 55 },
+    ];
+    const raiz = document.createElement("div");
+    renderAgora(e, raiz);
+    expect(raiz.querySelector(".travessia")).toBeTruthy();
+    expect(raiz.querySelector(".travessia").textContent).toContain("Hospital Geral");
+    expect(raiz.querySelectorAll(".grafico-col")).toHaveLength(2);
+    expect(raiz.querySelector('[data-acao="limpar-seguro"]')).toBeTruthy();
+  });
+
+  it("mostra riscos encontrados no trajeto conferido", () => {
+    const e = estado({
+      seguro: { tipo: "hospital", lat: -3.751, lon: -38.541, nome: "Hospital Geral" },
+      travessia: { criado: AGORA, rota: { km: 2.4, segundos: 1800 }, tempo: { trechos: [{ texto: "chuva forte", tIni: AGORA }] }, avisos: [], fora: [] },
+    });
+    const raiz = document.createElement("div");
+    renderAgora(e, raiz);
+    expect(raiz.textContent).toContain("Trajeto conferido · 2,4 km");
+    expect(raiz.textContent).toContain("chuva forte");
+    expect(raiz.querySelector('[data-acao="apagar-travessia"]')).toBeTruthy();
+  });
 });
 
 describe("Modo Rua · Perto", () => {
@@ -73,6 +101,7 @@ describe("Modo Rua · Perto", () => {
     expect(linhas[0].querySelector(".linha-sub").textContent).toBe("Hospital · 24 h");
     expect(raiz.querySelector(".linha-det a").getAttribute("href")).toBe("https://www.google.com/maps/dir/?api=1&destination=-3.751,-38.541&travelmode=walking");
     expect([...raiz.querySelectorAll(".linha-det a")][1].getAttribute("href")).toBe("tel:+55853101");
+    expect(raiz.querySelector('[data-acao="seguro"]').textContent).toBe("Escolher como ponto seguro");
     expect(raiz.querySelector("b")).toBeNull();
     renderPerto(estado({ filtro: "policia" }), raiz);
     expect([...raiz.querySelectorAll(".linha-nome")].map((x) => x.textContent)).toEqual(["2º DP"]);

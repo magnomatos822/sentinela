@@ -5,7 +5,7 @@ import { abrir, abrirChaveV3, baixar, cabecalho, derivar, eBinario } from "../co
 
 export { abrir, abrirChaveV3, cabecalho, derivar };
 
-export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u" };
+export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", seguro: "rua-seguro", travessia: "rua-travessia", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u" };
 export const ID_PESSOAL = /^[A-Za-z0-9]{8,40}$/;   // pasta do pacote pessoal (U4) no Firebase: /u/<id>/
 export const LONGE_DO_PACOTE_KM = 13;   // o pacote cobre 15 km da casa; alem disso busca perto de voce (com rede)
 

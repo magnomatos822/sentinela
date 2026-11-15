@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { alertas, amostrar, avisosNaRota, decodificar, dentroAnel, escuroNaRota, horaInmet, lerRota, maiorTrechoSem, naoConferido, passoPara,
   progresso, projetar, proximoAFrente, rotaNoBrasil, tempoNaRota, textoSmsViagem } from "../../crise/public/rua/viagem.js";
-import { renderPlano } from "../../crise/public/rua/viagem-ui.js";
+import { montarConsultaPontos, renderPlano } from "../../crise/public/rua/viagem-ui.js";
 
 const fixture = (n) => JSON.parse(readFileSync(`${process.cwd()}/src/teste/viagem/${n}.json`, "utf-8"));
 const SAIDA = Date.parse("2026-11-13T12:00:00Z");   // 09:00 em Fortaleza
@@ -45,6 +45,14 @@ describe("viagem: o que tem no caminho", () => {
   const rota = lerRota(fixture("osrm"));
   const linha = amostrar(rota, SAIDA, 1);
   const noKm = (k) => linha.find((p) => p.km >= k);
+
+  it("monta corredor Overpass válido, sem lista inválida em around", () => {
+    const q = montarConsultaPontos([{ lat: -3.72, lon: -38.53 }, { lat: -3.74, lon: -38.55 }]);
+    expect(q).toContain("nwr[\"amenity\"~\"^(fuel|hospital|police)$\"](");
+    expect(q).toContain("-3.767");
+    expect(q).not.toContain("around:2500");
+    expect(q).toContain("out center tags");
+  });
 
   it("avisos do INMET: só o polígono que a rota cruza enquanto vale", () => {
     expect(horaInmet("2026-11-13 09:08")).toBe(Date.parse("2026-11-13T12:08:00Z"));

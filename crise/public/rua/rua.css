@@ -105,6 +105,20 @@ button.tile { cursor: pointer; }
 .com-seta { display: inline-flex; align-items: center; gap: 6px; }
 .seta { color: var(--acento); width: 26px; height: 26px; stroke-width: 2.6; transition: none; }
 .seta.peq { width: 18px; height: 18px; }
+.travessia { background: var(--sup); border: 1px solid var(--linha); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.travessia-indicadores { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.travessia-indicadores .tile { min-height: 100px; padding: 11px; }
+.tempo-travessia { display: flex; align-items: center; gap: 8px; color: var(--fraco); font-size: 13px; }
+.tempo-barra { height: 8px; flex: 1; border-radius: 99px; background: linear-gradient(90deg, var(--n1), var(--n0)); }
+.grafico-risco { border-top: 1px solid var(--linha); padding-top: 8px; }
+.grafico-risco > .fraco { margin-bottom: 4px; }
+.grafico-risco { overflow-x: auto; }
+.grafico-col { display: inline-flex; width: 42px; height: 116px; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; vertical-align: bottom; }
+.hora-graf { color: var(--fraco); font-size: 10px; }
+.barras { height: 82px; width: 24px; display: flex; align-items: end; justify-content: center; gap: 2px; }
+.barra { display: block; width: 9px; min-height: 3px; border-radius: 4px 4px 0 0; }
+.barra.chuva { background: #368bd6; } .barra.rajada { background: #d5832d; }
+.riscos-travessia { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 
 /* titulos de aba */
 .titulo { font-size: 24px; display: flex; align-items: center; gap: 10px; margin-top: 4px; }

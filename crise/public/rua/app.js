@@ -3,8 +3,9 @@
 import { distanciaKm } from "./logica.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
   entrarConta, esquecerChaves, gravar, guardarChave, ler, modoRuaDaConta, pacotesRetrato } from "./rua.js";
-import { renderAgora, renderAjustes, renderGuias, renderPerto, renderSos } from "./telas.js";
+import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos } from "./telas.js";
 import { montarViagem } from "./viagem-ui.js";
+import { planejarTravessia } from "./travessia.js";
 
 export const ABAS = ["agora", "perto", "viagem", "guias", "sos", "ajustes"];
 export const abaDoHash = (h) => { const a = String(h || "").replace(/^#/, ""); return ABAS.includes(a) ? a : "agora"; };
@@ -45,7 +46,7 @@ export async function iniciar(doc = document) {
   const nav = doc.getElementById("abas"), sos = doc.getElementById("bt-sos"), casca = doc.getElementById("app"), usuario = doc.getElementById("usuario");
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
-    filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now() };
+    seguro: ler(ARMAZEM.seguro), travessia: ler(ARMAZEM.travessia), filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now() };
   aplicarTema(estado.tema, doc);
   const destino = destinoVoltar(location.pathname);
   for (const a of doc.querySelectorAll("[data-voltar]")) {
@@ -177,6 +178,24 @@ export async function iniciar(doc = document) {
     else if (acao === "ir-ajustes") irPara("ajustes");
     else if (acao === "filtro") { estado.filtro = valor; estado.aberto = null; desenhar(true); }
     else if (acao === "abrir-ponto") { estado.aberto = estado.aberto === valor ? null : valor; desenhar(true); }
+    else if (acao === "seguro") {
+      const p = pontosDe(estado).find((x) => `${x.tipo}:${x.lat.toFixed(4)},${x.lon.toFixed(4)}` === valor);
+      if (p) {
+        estado.seguro = p; estado.travessia = null;
+        gravar(ARMAZEM.seguro, p); gravar(ARMAZEM.travessia, null);
+        estado.aberto = null; irPara("agora");
+      }
+    }
+    else if (acao === "limpar-seguro") { estado.seguro = null; gravar(ARMAZEM.seguro, null); desenhar(true); }
+    else if (acao === "conferir-travessia" && estado.pos && estado.seguro && !estado.travessia) {
+      alvo.disabled = true;
+      try {
+        estado.travessia = await planejarTravessia(estado.pos, estado.seguro, Date.now(), (texto) => { alvo.textContent = texto; });
+        gravar(ARMAZEM.travessia, estado.travessia);
+      } catch { estado.travessia = { erro: "Não foi possível conferir o trajeto agora.", criado: Date.now() }; }
+      desenhar(true);
+    }
+    else if (acao === "apagar-travessia") { estado.travessia = null; gravar(ARMAZEM.travessia, null); desenhar(true); }
     else if (acao === "guia") { estado.guia = valor; desenhar(true); }
     else if (acao === "guia-voltar") { estado.guia = null; desenhar(true); }
     else if (acao === "casa-aqui" && estado.pos) { estado.casaPropria = estado.pos; gravar(ARMAZEM.casa, estado.pos); desenhar(true); }

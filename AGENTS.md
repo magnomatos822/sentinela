@@ -161,7 +161,7 @@ Regras:
   mais novo entre casa e vigia (`escolherDiagnostico`) e guarda a última cópia cifrada no aparelho. Configuração em
   `backup/README.md`.
 - Interface do Modo Rua (11/2026, "situação primeiro"): um app só em `crise/public/rua/index.html` com abas pelo endereço
-  (`#agora` `#perto` `#viagem` `#guias` `#sos` `#ajustes`; `viagem.html` redireciona para `#viagem`), botão SOS fixo e
+  (`#agora` `#perto` `#viagem` `#guias` `#sos` `#ajustes`), botão SOS fixo e
   ⚙ para ajustes. `rua.js` = dados (pacote, chave lembrada, vigia, Overpass), `telas.js` = desenho de cada aba a partir
   do estado (funções puras, testes em `frontend/src/ruaTelas.test.js`), `app.js` = efeitos (senha, GPS, bússola,
   navegação, ações por `data-acao`; não redesenha enquanto um campo está em uso), `icones.js` = ícones SVG montados
@@ -174,8 +174,8 @@ Regras:
   Nominatim (só o texto digitado), OSRM com Valhalla de reserva (origem arredondada a 2 casas), Open-Meteo multi-ponto
   na hora de passagem (pontos a cada `passoPara(km)` ≥ 30 km, no máximo 40; chuva ≥ 10 mm/h, rajada ≥ 60 km/h,
   visibilidade < 1 km, trovoada), INMET com polígono × rota na janela de validade (fora do retângulo do Brasil: "fonte não
-  cobre"), Overpass por linha (`around` sobre pontos a cada 5 km, trechos de ~150 km, 3 tentativas — o servidor público
-  devolve 502 quando lotado). Trecho cuja consulta falhou fica "não conferido" e nunca entra em "km sem posto"
+  cobre"), Overpass por corredores retangulares de até ~100 km, pontos a cada 5 km, uma repetição curta e espelho
+  (`overpass.kumi.systems`) quando o servidor público está lotado. Trecho cuja consulta falhou fica "não conferido" e nunca entra em "km sem posto"
   (`maiorTrechoSem(..., falhas)`). Escuro na estrada pelo pôr do sol calculado no aparelho, com "saia X min antes".
   Na estrada: km percorrido (ponto mais perto da linha de 1 km), próximo posto/hospital/polícia à frente, alertas adiante,
   SMS de saída. Lógica pura em `rua/viagem.js` (testes em `frontend/src/viagem.test.js` com respostas reais salvas em

@@ -167,6 +167,76 @@ export function renderAgora(e, raiz) {
       : `dados de ${hora(Date.parse(s.gerado))}${idade > 60 ? ` (há ${duracao(idade)})` : ""}${s.origem === "vigia" ? " · vigia" : ""}`,
     e.online ? "sinal" : "semSinal", e.online && (idade == null || idade <= 75) ? "" : "n1"));
   raiz.appendChild(grade);
+  const destino = e.seguro;
+  if (destino) {
+    const trav = el("section", "travessia");
+    trav.appendChild(el("h2", "sub", "Travessia até ponto seguro"));
+    trav.appendChild(el("p", "fraco", `${NOMES_TIPO[destino.tipo] || "Ponto"} · ${curto(destino.nome, 42) || "sem nome"}`));
+    if (!e.pos) trav.appendChild(el("p", "vazio", "Esperando a localização para calcular distância e tempo."));
+    else {
+      const kmDestino = distanciaKm(e.pos, destino);
+      const min = minutosAPe(kmDestino);
+      const chegada = e.agora + min * 60000;
+      const ld = luzDe(e);
+      const indicadores = el("div", "travessia-indicadores");
+      indicadores.appendChild(tile("Distância", km(kmDestino), "em linha reta; ruas podem ser mais longas", "local"));
+      indicadores.appendChild(tile("A pé", duracao(min), ld && ld.dia ? `chegada estimada ${hora(chegada)}` : "já está escuro", "casa", ld && ld.dia && chegada > ld.porMs ? "n1" : ""));
+      trav.appendChild(indicadores);
+      const faixa = el("div", "tempo-travessia");
+      faixa.appendChild(el("span", "", "agora"));
+      faixa.appendChild(el("span", "tempo-barra"));
+      faixa.appendChild(el("span", "", ld && ld.dia ? `chegada ${hora(chegada)}` : "no escuro"));
+      trav.appendChild(faixa);
+    }
+    const previsao = (e.r && e.r.rua && e.r.rua.previsao) || [];
+    if (previsao.length) {
+      const graf = el("div", "grafico-risco");
+      graf.appendChild(el("p", "fraco", "Previsão no ponto de referência · próximas 12 h"));
+      const maxChuva = Math.max(1, ...previsao.map((p) => Number(p.chuva) || 0));
+      const maxRajada = Math.max(1, ...previsao.map((p) => Number(p.rajada) || 0));
+      for (const p of previsao.slice(0, 12)) {
+        const col = el("div", "grafico-col");
+        col.title = `${hora(Date.parse(p.t))}: chuva ${p.chuva ?? 0} mm/h · rajada ${p.rajada ?? 0} km/h`;
+        const chuva = el("span", "barra chuva");
+        chuva.style.height = `${Math.max(3, Math.round((Number(p.chuva) || 0) / maxChuva * 100))}%`;
+        const rajada = el("span", "barra rajada");
+        rajada.style.height = `${Math.max(3, Math.round((Number(p.rajada) || 0) / maxRajada * 100))}%`;
+        col.appendChild(el("span", "hora-graf", hora(Date.parse(p.t))));
+        const barras = el("span", "barras");
+        barras.appendChild(chuva); barras.appendChild(rajada); col.appendChild(barras);
+        graf.appendChild(col);
+      }
+      trav.appendChild(graf);
+      trav.appendChild(el("p", "fraco", "Azul = chuva · laranja = rajada. A previsão é do ponto de referência; o trecho pode ter condições diferentes."));
+    } else trav.appendChild(el("p", "fraco", "Sem série meteorológica disponível para desenhar o risco da travessia."));
+    if (e.travessia && e.travessia.erro) trav.appendChild(el("p", "alerta", e.travessia.erro));
+    else if (e.travessia && e.travessia.rota) {
+      trav.appendChild(el("h3", "sub", `Trajeto conferido · ${km(e.travessia.rota.km)} · ${duracao(e.travessia.rota.segundos / 60)}`));
+      const riscosRota = [...(e.travessia.tempo && e.travessia.tempo.trechos || []).map((x) => `${x.texto} por volta de ${hora(x.tIni)}`),
+        ...(e.travessia.avisos || []).map((x) => `Aviso de ${x.evento} entre km ${Math.round(x.kmIni)} e ${Math.round(x.kmFim)}`)];
+      if (riscosRota.length) {
+        const ul = el("ul", "riscos-travessia");
+        riscosRota.forEach((x) => ul.appendChild(el("li", "n2", x)));
+        trav.appendChild(ul);
+      } else trav.appendChild(el("p", "", "Nenhum risco de chuva forte, rajada, baixa visibilidade ou aviso oficial foi encontrado nas amostras."));
+      if (e.travessia.fora && e.travessia.fora.length) trav.appendChild(el("p", "alerta", `Não foi possível conferir: ${e.travessia.fora.join(", ")}.`));
+      trav.appendChild(el("p", "fraco", `Conferido às ${hora(e.travessia.criado)}. Previsão e mapas podem mudar.`));
+      trav.appendChild(botao("Apagar conferência", "apagar-travessia", "bt fraco-bt"));
+    } else if (e.online && e.pos) {
+      trav.appendChild(botao("Conferir trajeto e riscos pela rede", "conferir-travessia", "bt"));
+    } else trav.appendChild(el("p", "fraco", "Para conferir o trajeto, conecte-se e permita a localização."));
+    const riscos = (s.diag && s.diag.itens || []).filter((i) => i.nivel > 0);
+    if (riscos.length) {
+      const ul = el("ul", "riscos-travessia");
+      for (const i of riscos) ul.appendChild(el("li", `n${i.nivel}`, `${i.texto} · ${i.fonte}`));
+      trav.appendChild(el("h3", "sub", "Situações conhecidas na área"));
+      trav.appendChild(ul);
+    }
+    trav.appendChild(el("p", "fraco", "O Modo Rua não confirma bloqueios, violência ou segurança de um caminho sem fonte local. Confira os avisos antes de sair."));
+    trav.appendChild(botao("Trocar ponto seguro", "ir-perto", "bt fraco-bt"));
+    trav.appendChild(botao("Remover ponto seguro", "limpar-seguro", "bt fraco-bt"));
+    raiz.appendChild(trav);
+  }
 }
 
 // --- PERTO ------------------------------------------------------------------------------------------------------
@@ -214,6 +284,9 @@ export function renderPerto(e, raiz) {
       acoes.appendChild(link("Ir com o Google Maps", `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking`, "bt"));
       if (p.tel) acoes.appendChild(link(`Ligar ${p.tel}`, tel(p.tel), "bt"));
       det.appendChild(acoes);
+      const idPonto = `${p.tipo}:${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+      det.appendChild(botao(e.seguro && `${e.seguro.tipo}:${e.seguro.lat.toFixed(4)},${e.seguro.lon.toFixed(4)}` === idPonto
+        ? "Ponto seguro escolhido" : "Escolher como ponto seguro", "seguro", "bt", { valor: idPonto }));
       li.appendChild(det);
     }
     ul.appendChild(li);

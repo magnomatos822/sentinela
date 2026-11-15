@@ -198,6 +198,21 @@ def _seguro(fn):
         return None
 
 
+def previsao_compacta(t):
+    """Série curta para o Modo Rua: só o agora e as próximas 12 horas."""
+    serie = (t or {}).get("serie") or []
+    agora = datetime.now(timezone.utc)
+    limite = agora + timedelta(hours=12)
+    saida = []
+    for p in serie:
+        quando = p.get("t")
+        if not isinstance(quando, datetime) or quando < agora - timedelta(minutes=30) or quando > limite:
+            continue
+        saida.append({"t": _iso(quando), "chuva": p.get("chuva"), "chuva_prob": p.get("chuva_prob"),
+                      "rajada": p.get("rajada"), "codigo": p.get("codigo"), "temp": p.get("temp")})
+    return saida
+
+
 def montar(lat, lon):
     """Parte "rua" do retrato de crise: casa (posicao exata, so dentro do pacote cifrado), diagnostico e pontos."""
     infra = _seguro(lambda: infraestrutura.para_ponto(lat, lon))
@@ -209,7 +224,8 @@ def montar(lat, lon):
                        avisos_ativos=[{**a, "fonte": av.get("fonte")} for a in av.get("ativos") or [] if a.get("atinge")] if av else None,
                        cidade=(noti or {}).get("cidade") if noti and not (noti.get("erros") or {}).get("cidade") else None,
                        serie=(t or {}).get("serie"), radar=(infra or {}).get("radar"))
-    return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "pontos": pontos(lat, lon),
+    return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "previsao": previsao_compacta(t),
+            "pontos": pontos(lat, lon),
             "gerado": datetime.now(timezone.utc).isoformat(),
             # vigia na nuvem: a pagina busca este endereco e usa o diagnostico mais novo (casa sem luz = so o vigia)
             "vigia_url": f"https://{VIGIA_SITE}.web.app/vigia.bin" if VIGIA_SITE else None}

@@ -1,4 +1,4 @@
-// Modo Rua · Viagem de carro (rua/viagem.html). Planeja com internet (rota, tempo na hora de passagem, avisos do
+// Modo Rua · Viagem de carro (aba #viagem). Planeja com internet (rota, tempo na hora de passagem, avisos do
 // INMET, postos/hospitais/policia ao longo da estrada) e guarda o plano no aparelho para a estrada sem sinal.
 // Terceiros recebem so o necessario: o nome digitado (Nominatim), a origem arredondada (~1 km) e a rota publica.
 // Nada vindo dos dados vira HTML: tudo e textContent.
@@ -61,25 +61,39 @@ async function tempo(amostras) {
 }
 
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
-export const ESPERAS_OVERPASS = [4000, 12000];   // o servidor publico devolve 502/429 quando lotado: tenta de novo
+export const ESPERAS_OVERPASS = [3000];   // uma repeticao curta; a segunda tentativa usa um espelho
+export const OVERPASS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
+
+/** Consulta um corredor retangular; a projecao posterior elimina pontos fora dos 3 km da rota. */
+export function montarConsultaPontos(trecho) {
+  const lat = trecho.map((p) => p.lat), lon = trecho.map((p) => p.lon);
+  const margemLat = 3 / 111, centro = (Math.min(...lat) + Math.max(...lat)) / 2;
+  const margemLon = 3 / (111 * Math.max(0.1, Math.cos(centro * Math.PI / 180)));
+  const sul = (Math.min(...lat) - margemLat).toFixed(4), norte = (Math.max(...lat) + margemLat).toFixed(4);
+  const oeste = (Math.min(...lon) - margemLon).toFixed(4), leste = (Math.max(...lon) + margemLon).toFixed(4);
+  return `[out:json][timeout:25];nwr["amenity"~"^(fuel|hospital|police)$"](${sul},${oeste},${norte},${leste});out center tags;`;
+}
 
 async function pontosAoLongo(linha, aoParcial) {
   const guia = linha.filter((p, i) => i % 5 === 0 || i === linha.length - 1);   // um ponto a cada ~5 km
   const todos = [], falhas = [];
-  for (let i = 0; i < guia.length; i += 30) {                                    // trechos de ~150 km
-    const trecho = guia.slice(i, i + 31);
-    const parte = trecho.map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join(",");
-    const q = `[out:json][timeout:60];(nwr["amenity"~"^(fuel|hospital|police)$"](around:2500,${parte}););out center tags;`;
+  for (let i = 0; i < guia.length; i += 20) {                                    // corredores de ~100 km
+    const trecho = guia.slice(i, i + 21);
+    const q = montarConsultaPontos(trecho);
     let ok = false;
     for (let tentativa = 0; !ok && tentativa <= ESPERAS_OVERPASS.length; tentativa++) {
       if (tentativa) await espera(ESPERAS_OVERPASS[tentativa - 1]);
+      const base = OVERPASS[tentativa % OVERPASS.length];
       try {
-        todos.push(...lerOverpass(await json(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`, {}, 70000)));
+        todos.push(...lerOverpass(await json(`${base}?data=${encodeURIComponent(q)}`, {}, 35000)));
         ok = true;
       } catch { /* tenta de novo */ }
     }
     if (!ok) falhas.push({ kmIni: trecho[0].km, kmFim: trecho[trecho.length - 1].km });
-    aoParcial(Math.min(1, (i + 30) / guia.length), falhas.length);
+    aoParcial(Math.min(1, (i + trecho.length) / guia.length), falhas.length);
   }
   return { pontos: todos, falhas };
 }
