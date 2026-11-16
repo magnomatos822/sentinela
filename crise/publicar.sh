@@ -20,7 +20,7 @@ manifesto() {
   # {"arquivos": {"caminho": "hash curto"}}: tudo o que o service worker guarda (dados e o proprio sw.js ficam fora)
   cd /tmp/pub || return 1
   printf '{"arquivos":{'
-  find . -type f ! -name sw.js ! -name manifesto.json ! -name '*.bin' ! -name retrato.json ! -path './u/*' | sed 's#^\./##' | sort | \
+  find . -type f ! -name sw.js ! -name manifesto.json ! -name '*.bin' ! -name retrato.json ! -path './u/*' ! -path './rua/vendor/*' | sed 's#^\./##' | sort | \
     while read -r f; do printf '"%s":"%s",' "$f" "$(sha256sum "$f" | cut -c1-16)"; done | sed 's/,$//'
   printf '}}\n'
 }

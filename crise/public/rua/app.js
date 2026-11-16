@@ -1,6 +1,7 @@
 // Modo Rua · app: abas (#agora #perto #viagem #guias #sos #ajustes), senha, GPS, bussola, vigia e acoes.
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
 import { direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
+import { anoDecimal, declinacao } from "./wmm.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
   chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, gravar, guardarChave, ler, marcarChaveLembrada, marcarChaveSessao,
   modoRuaDaConta, pacotesRetrato } from "./rua.js";
@@ -51,7 +52,8 @@ export async function iniciar(doc = document) {
     : navegacaoSalva ? { destino: navegacaoSalva, modo: null, rota: null, carregando: false, erro: null } : null;
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, bussolaFonte: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
-    seguro: ler(ARMAZEM.seguro), travessia: ler(ARMAZEM.travessia), navegacao, filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now() };
+    seguro: ler(ARMAZEM.seguro), travessia: ler(ARMAZEM.travessia), navegacao, filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now(),
+    velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null };
   aplicarTema(estado.tema, doc);
   const destino = destinoVoltar(location.pathname);
   for (const a of doc.querySelectorAll("[data-voltar]")) {
@@ -82,12 +84,14 @@ export async function iniciar(doc = document) {
     estado.agora = Date.now();
     const aba = abaDoHash(location.hash);
     for (const b of doc.querySelectorAll("#app [data-aba]")) b.setAttribute("aria-current", b.dataset.aba === aba ? "page" : "false");
+    if (estado.gpsPreciso) estado.gpsPreciso(aba === "viagem");
     if (aba === "viagem") {
       if (!viagem || !raiz.contains(viagem.raiz)) { raiz.textContent = ""; const div = doc.createElement("div"); raiz.appendChild(div); viagem = { raiz: div, ...montarViagem(div, estado) }; }
       else viagem.desenhar();
       return;
     }
     viagem = null;
+    doc.body.classList.remove("dirigindo-ativo");   // fora da Viagem (ex.: SOS) cabecalho e abas voltam
     ({ agora: renderAgora, perto: renderPerto, guias: renderGuias, sos: renderSos, ajustes: renderAjustes })[aba](estado, raiz);
   };
   const irPara = (aba) => { trocarAba(aba); estado.guia = null; window.scrollTo(0, 0); desenhar(true); };
@@ -149,10 +153,15 @@ export async function iniciar(doc = document) {
 
   // --- GPS (baixa precisao, leitura reaproveitada por 1 min: economia de bateria) ----------------------------
   let ultimaBusca = 0;
-  if ("geolocation" in navigator) {
-    navigator.geolocation.watchPosition((p) => {
+  let anterior = null;   // ultima leitura, para a velocidade quando o aparelho nao informa
+  const aoPosicao = (p) => {
       estado.pos = { lat: p.coords.latitude, lon: p.coords.longitude };
       estado.precisao = p.coords.accuracy;
+      const t = p.timestamp || Date.now();
+      if (typeof p.coords.speed === "number" && p.coords.speed >= 0) estado.velocidade = p.coords.speed * 3.6;
+      else if (anterior && t - anterior.t >= 1000) estado.velocidade = (distanciaKm(anterior, estado.pos) / ((t - anterior.t) / 3600000));
+      anterior = { ...estado.pos, t };
+      estado.velocidadeT = t;
       if (estado.direcao == null && typeof p.coords.heading === "number" && p.coords.heading >= 0) {
         estado.direcao = p.coords.heading;
         estado.bussolaFonte = "GPS em movimento";
@@ -174,7 +183,17 @@ export async function iniciar(doc = document) {
         }).catch(() => { nav.carregando = false; nav.erro = "Não foi possível recalcular agora."; desenhar(true); });
       }
       desenhar();
-    }, () => desenhar(), { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
+  };
+  if ("geolocation" in navigator) {
+    navigator.geolocation.watchPosition(aoPosicao, () => desenhar(), { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
+    // GPS preciso (leitura de ate 1 s) so com a aba Viagem aberta: dirigindo, leitura de 1 min atras = 1 km de atraso
+    let vigiaPreciso = null;
+    estado.gpsPreciso = (ligar) => {
+      if (ligar && vigiaPreciso == null) {
+        vigiaPreciso = navigator.geolocation.watchPosition(aoPosicao, () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+      } else if (!ligar && vigiaPreciso != null) { navigator.geolocation.clearWatch(vigiaPreciso); vigiaPreciso = null; }
+    };
+    estado.gpsPreciso(abaDoHash(location.hash) === "viagem");
   }
   const amostrasBussola = [];
   let ultimaBussolaEvento = 0;
@@ -182,8 +201,12 @@ export async function iniciar(doc = document) {
   let testeSensor = null;
   let recebeuAbsoluto = false;
   let sensorAbsoluto = null;
-  const atualizarBussola = (h, fonte) => {
-    if (h == null) return;
+  const atualizarBussola = (hMag, fonte) => {
+    if (hMag == null) return;
+    // bussola = norte magnetico; rumos = norte verdadeiro: soma a declinacao local (WMM). Sem posicao, usa a casa.
+    const ref = estado.pos || estado.casaPropria || (estado.r && estado.r.rua && estado.r.rua.casa);
+    estado.declinacao = ref ? declinacao(ref.lat, ref.lon, anoDecimal(Date.now())) : null;
+    const h = (hMag + (estado.declinacao || 0) + 360) % 360;
     amostrasBussola.push(h);
     if (amostrasBussola.length > 7) amostrasBussola.shift();
     const antes = estado.direcao;
@@ -227,7 +250,7 @@ export async function iniciar(doc = document) {
       const Sensor = window.AbsoluteOrientationSensor;
       if (typeof Sensor === "function") {
         try {
-          sensorAbsoluto = new Sensor({ frequency: 30, referenceFrame: "device" });
+          sensorAbsoluto = new Sensor({ frequency: 30, referenceFrame: "screen" });   // "screen": ja compensa a tela girada
           sensorAbsoluto.addEventListener("reading", () => {
             const h = direcaoDoQuaternion(sensorAbsoluto.quaternion);
             if (h != null) {

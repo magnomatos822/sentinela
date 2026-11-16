@@ -6,7 +6,9 @@ export const PASSO_KMH = 4.5;
 
 /** Converte os eventos de orientação para graus a partir do norte, corrigindo a rotação da tela. */
 export function direcaoDoSensor(ev, orientacao = 0) {
-  if (typeof ev?.webkitCompassHeading === "number") return (ev.webkitCompassHeading + 360) % 360;
+  // iPhone: webkitCompassHeading e medido a partir do topo do aparelho em pe; com a tela girada (celular deitado costuma
+  // virar a pagina para paisagem) o "para cima" da tela e outro lado do aparelho: soma o angulo da tela, como no Android
+  if (typeof ev?.webkitCompassHeading === "number") return (ev.webkitCompassHeading + orientacao + 720) % 360;
   if (typeof ev?.alpha !== "number") return null;
   return (360 - ev.alpha + orientacao + 360) % 360;
 }

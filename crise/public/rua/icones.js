@@ -33,6 +33,17 @@ const D = {
   escudo: "M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
   copiar: "M9 9h11v11H9zM5 15V4h11",
   info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 11v5M12 8h.01",
+  // manobras (setas de navegacao); o retorno e desenhado pela esquerda (mao de direcao a direita, como no Brasil)
+  "m-reto": "M12 21V4M5 11l7-7 7 7",
+  "m-direita": "M7 21v-8a4 4 0 0 1 4-4h9M15 4l5 5-5 5",
+  "m-esquerda": "M17 21v-8a4 4 0 0 0-4-4H4M9 4L4 9l5 5",
+  "m-leve-direita": "M9 21v-7l8-8M11 5h7v7",
+  "m-leve-esquerda": "M15 21v-7L7 6M13 5H6v7",
+  "m-fechada-direita": "M7 21V9a4 4 0 0 1 8 0v0l4 8M13 16l6 1 1-6",
+  "m-fechada-esquerda": "M17 21V9a4 4 0 0 0-8 0v0l-4 8M11 16l-6 1-1-6",
+  "m-retorno": "M17 21V9a5 5 0 0 0-10 0v7M3 12l4 4 4-4",
+  "m-rotatoria": "M12 22v-5.5M12 16.5a4.5 4.5 0 1 1 0-9a4.5 4.5 0 0 1 0 9zM12 7.5V2M8.5 5.5L12 2l3.5 3.5",
+  "m-chegada": "M6 21V4M6 4h11l-2.5 4L17 12H6",
 };
 
 /** <svg> do icone `nome` (decorativo: aria-hidden). */

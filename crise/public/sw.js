@@ -5,6 +5,7 @@
 const ARQUIVOS = "sentinela-arquivos";
 const DADOS = "sentinela-dados";
 const CHAVE_MANIFESTO = "__manifesto__";
+const CHAVE_MUDOU = "__mudou_em__";   // quando a ultima sincronizacao trouxe arquivos novos (a pagina compara com a hora em que abriu)
 const E_DADO = /\/(estado\.bin|pontos\.bin|retrato\.json|chave\.json)$/;   // inclui /u/<id>/ (pacote pessoal)
 
 const url = (caminho) => new URL(caminho, self.registration.scope).href;
@@ -31,6 +32,10 @@ async function sincronizar() {
     if (!(caminho in (novo.arquivos || {}))) await cache.delete(url(caminho));
   }
   await cache.put(CHAVE_MANIFESTO, new Response(JSON.stringify(novo), { headers: { "Content-Type": "application/json" } }));
+  if (baixados > 0 && Object.keys(velho.arquivos).length) {          // havia versao anterior: atualizacao, nao 1a instalacao
+    await cache.put(CHAVE_MUDOU, new Response(String(Date.now())));
+    atualizouVersao = true;
+  }
   // pasta "/" e o index.html sao a mesma pagina
   if (novo.arquivos && novo.arquivos["index.html"]) {
     const idx = await cache.match(url("index.html"));
@@ -43,10 +48,35 @@ async function sincronizar() {
   return baixados;
 }
 
-self.addEventListener("install", (e) => e.waitUntil(sincronizar().catch(() => -1).then(() => self.skipWaiting())));
+// uma sincronizacao por vez (abertura da pagina e pedido da pagina chegam juntos)
+let emCurso = null, atualizouVersao = false;
+const sincronizarUmaVez = () => (emCurso ??= sincronizar().catch(() => -1).finally(() => { emCurso = null; }));
+async function mudouEm() {
+  const r = await (await caches.open(ARQUIVOS)).match(CHAVE_MUDOU);
+  return r ? Number(await r.text()) || 0 : 0;
+}
+
+self.addEventListener("install", (e) => e.waitUntil(sincronizarUmaVez().then(() => self.skipWaiting())));
+// versao nova instalada: as paginas abertas ainda rodam o codigo antigo (no iPhone, o app da tela inicial so volta da
+// suspensao, sem recarregar). Recarrega cada uma, menos a aba Viagem (pode estar dirigindo): essa recarrega sozinha
+// quando parar, pelo atualizar.js.
 self.addEventListener("activate", (e) => e.waitUntil(
   caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== ARQUIVOS && k !== DADOS).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim())));
+    .then(() => self.clients.claim())
+    .then(async () => {
+      if (!atualizouVersao) return;
+      atualizouVersao = false;
+      for (const c of await self.clients.matchAll({ type: "window" })) {
+        if (!new URL(c.url).hash.startsWith("#viagem") && "navigate" in c) c.navigate(c.url).catch(() => {});
+      }
+    })));
+
+// a pagina pergunta (ao abrir e ao voltar para a frente): confere o manifesto e diz quando os arquivos mudaram
+self.addEventListener("message", (e) => {
+  if (!e.data || e.data.tipo !== "sincronizar" || !e.ports[0]) return;
+  const porta = e.ports[0];
+  e.waitUntil(sincronizarUmaVez().then(async (baixados) => porta.postMessage({ baixados, mudouEm: await mudouEm() })));
+});
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
@@ -60,10 +90,10 @@ self.addEventListener("fetch", (e) => {
     }).catch(() => caches.open(DADOS).then((c) => c.match(req)).then((r) => r || Response.error())));
     return;
   }
+  if (req.mode === "navigate") e.waitUntil(sincronizarUmaVez());   // confere atualizacoes (304 se nada mudou), ja no evento
   e.respondWith((async () => {
     const cache = await caches.open(ARQUIVOS);
     const temManifesto = await cache.match(CHAVE_MANIFESTO);
-    if (req.mode === "navigate") e.waitUntil(sincronizar().catch(() => -1));   // confere atualizacoes (304 se nada mudou)
     const guardado = await cache.match(req, { ignoreSearch: true });
     if (temManifesto && guardado) return guardado;
     try {

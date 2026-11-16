@@ -15,7 +15,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; connect-src 'self' https://overpass-api.de https://overpass.kumi.systems https://router.project-osrm.org https://valhalla1.openstreetmap.de https://api.open-meteo.com https://apiprevmet3.inmet.gov.br https://nominatim.openstreetmap.org; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self'; script-src 'self'"
+            "value": "default-src 'self'; connect-src 'self' https://overpass-api.de https://overpass.kumi.systems https://router.project-osrm.org https://valhalla1.openstreetmap.de https://api.open-meteo.com https://apiprevmet3.inmet.gov.br https://nominatim.openstreetmap.org https://tiles.openfreemap.org; img-src 'self' data: blob: https://tile.openstreetmap.org https://tiles.openfreemap.org; style-src 'self'; script-src 'self'"
           },
           {
             "key": "Referrer-Policy",

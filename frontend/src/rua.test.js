@@ -12,6 +12,8 @@ const min = (ms) => Math.round(ms / 60000);
 describe("Modo Rua: contas no aparelho", () => {
   it("calibra a direção pelos sensores e pela rotação da tela", () => {
     expect(direcaoDoSensor({ webkitCompassHeading: 42 })).toBe(42);
+    expect(direcaoDoSensor({ webkitCompassHeading: 42 }, 90)).toBe(132);          // iPhone deitado com a pagina em paisagem
+    expect(direcaoDoSensor({ webkitCompassHeading: 300 }, -90)).toBe(210);
     expect(direcaoDoSensor({ alpha: 30 }, 90)).toBe(60);
     expect(direcaoDoSensor({ alpha: 359 }, 0)).toBeCloseTo(1, 5);
     expect(direcaoDoSensor({ beta: 10 })).toBeNull();
@@ -116,5 +118,16 @@ describe("Modo Rua: dados", () => {
       { center: { lat: 1, lon: 2 }, tags: { public_transport: "station" } }, { lat: 1, lon: 2, tags: { amenity: "bench" } }] });
     expect(l).toEqual([{ tipo: "posto", lat: 1, lon: 2, nome: "Posto", h24: true, tel: null },
       { tipo: "estacao", lat: 1, lon: 2, nome: null, h24: false, tel: null }]);
+  });
+});
+
+describe("atualização do app no aparelho", async () => {
+  const { precisaRecarregar } = await import("../../crise/public/atualizar.js");
+  it("recarrega só se os arquivos mudaram depois que a página abriu", () => {
+    expect(precisaRecarregar({ baixados: 3, mudouEm: 2000 }, 1000)).toBe(true);
+    expect(precisaRecarregar({ baixados: 0, mudouEm: 2000 }, 1000)).toBe(true);   // baixado por outra conferencia, depois de abrir
+    expect(precisaRecarregar({ baixados: 0, mudouEm: 500 }, 1000)).toBe(false);   // a pagina ja abriu com a versao nova
+    expect(precisaRecarregar({ baixados: 0, mudouEm: 0 }, 1000)).toBe(false);
+    expect(precisaRecarregar(null, 1000)).toBe(false);                            // service worker antigo nao responde
   });
 });

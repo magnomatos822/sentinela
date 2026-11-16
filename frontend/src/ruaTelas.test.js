@@ -108,6 +108,25 @@ describe("Modo Rua · Perto", () => {
     expect(link.textContent).toContain("Google Maps");
     expect(link.target).toBe("_blank");
     expect(raiz.querySelector(".navegacao-mapa")).toBeNull();
+    expect(raiz.querySelector(".navegacao-painel .navegacao-seta")).toBeTruthy();   // a bussola vem junto, sempre
+    expect(raiz.querySelector('.navegacao-painel [data-acao="bussola"]').textContent).toBe("Ligar bússola");
+  });
+
+  it("sem internet: bússola e distância, sem botão do Google Maps, com aviso", () => {
+    const raiz = document.createElement("div");
+    renderPerto(estado({ navegacao: { destino: PONTOS[0], modo: null }, online: false, direcao: 200, bussolaFonte: "iPhone", declinacao: -20.2 }), raiz);
+    expect(raiz.querySelector('a[href*="google.com/maps"]')).toBeNull();
+    expect(raiz.querySelector(".navegacao-seta").style.transform).toMatch(/^rotate\(-?\d+deg\)$/);
+    expect(raiz.querySelector(".navegacao-distancia").textContent).toMatch(/^\d+ m$/);
+    expect(raiz.querySelector(".aviso-txt").textContent).toMatch(/^Sem internet: siga a seta da bússola/);
+    expect(raiz.textContent).toContain("declinação magnética de -20° corrigida");
+    expect(raiz.querySelector('a[href^="tel:"]').getAttribute("href")).toBe("tel:+55853101");   // ligar nao precisa de internet
+  });
+
+  it("perto do ponto diz que chegou", () => {
+    const raiz = document.createElement("div");
+    renderPerto(estado({ navegacao: { destino: PONTOS[0], modo: null }, pos: { lat: -3.7511, lon: -38.5411 } }), raiz);
+    expect(raiz.querySelector(".navegacao-distancia").textContent).toBe("Você chegou");
   });
 
   it("desenha ruas, origem e destino na rota calculada", () => {

@@ -281,6 +281,68 @@ export function renderAgora(e, raiz) {
 }
 
 // --- PERTO ------------------------------------------------------------------------------------------------------
+/** Rota pelas ruas calculada dentro do app (mapa de pecas, linha, passos e voz). */
+function desenharRotaNavegacao(e, nav, p, raiz) {
+  const map = el("div", "navegacao-mapa");
+  map.setAttribute("role", "img");
+  map.setAttribute("aria-label", "Mapa de ruas com a rota até o destino");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const coords = nav.rota.coords;
+  const pontosMapa = [...coords, [e.pos.lon, e.pos.lat], [p.lon, p.lat]];
+  const zoom = zoomMapa(pontosMapa);
+  const centro = mundo(
+    (Math.min(...pontosMapa.map(([lon]) => lon)) + Math.max(...pontosMapa.map(([lon]) => lon))) / 2,
+    (Math.min(...pontosMapa.map(([, lat]) => lat)) + Math.max(...pontosMapa.map(([, lat]) => lat))) / 2,
+    zoom,
+  );
+  const pontoSvg = ([lo, la]) => {
+    const xy = mundo(lo, la, zoom);
+    return [xy[0] - centro[0] + MAPA_W / 2, xy[1] - centro[1] + MAPA_H / 2];
+  };
+  svg.setAttribute("viewBox", `0 0 ${MAPA_W} ${MAPA_H}`);
+  const tileX = Math.floor(centro[0] / 256), tileY = Math.floor(centro[1] / 256);
+  for (let ty = tileY - 1; ty <= tileY + 1; ty++) {
+    for (let tx = tileX - 1; tx <= tileX + 1; tx++) {
+      const n = 2 ** zoom, x = (tx % n + n) % n;
+      imagemMapa(svg, tx * 256 - centro[0] + MAPA_W / 2, ty * 256 - centro[1] + MAPA_H / 2,
+        `https://tile.openstreetmap.org/${zoom}/${x}/${ty}.png`);
+    }
+  }
+  const linha = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  linha.setAttribute("points", coords.map((c) => pontoSvg(c).join(",")).join(" "));
+  linha.setAttribute("class", "navegacao-rota");
+  svg.appendChild(linha);
+  const destino = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  const dxy = pontoSvg([p.lon, p.lat]);
+  destino.setAttribute("cx", String(dxy[0])); destino.setAttribute("cy", String(dxy[1]));
+  destino.setAttribute("r", "3.5"); destino.setAttribute("class", "navegacao-destino");
+  svg.appendChild(destino);
+  const origem = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  const oxy = pontoSvg([e.pos.lon, e.pos.lat]);
+  origem.setAttribute("cx", String(oxy[0])); origem.setAttribute("cy", String(oxy[1]));
+  origem.setAttribute("r", "3.5"); origem.setAttribute("class", "navegacao-origem");
+  svg.appendChild(origem);
+  const atual = pontoMaisPerto(e.pos, nav.rota);
+  if (atual && coords[Math.round(atual.km)]) {
+    const marcador = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    const axy = pontoSvg(coords[Math.round(atual.km)]);
+    marcador.setAttribute("cx", String(axy[0])); marcador.setAttribute("cy", String(axy[1]));
+    marcador.setAttribute("r", "3"); marcador.setAttribute("class", "navegacao-atual");
+    svg.appendChild(marcador);
+  }
+  map.appendChild(svg); raiz.appendChild(map);
+  raiz.appendChild(el("p", "navegacao-mapa-fonte", "Mapa © OpenStreetMap · atualiza quando houver internet"));
+  raiz.appendChild(el("p", "navegacao-instrucao",
+    `${nav.modo === "carro" ? "De carro" : "A pé"} · ${km(nav.rota.km)} · ${duracao(nav.rota.segundos / 60)}`));
+  const passos = (nav.rota.passos || []).slice(0, 3);
+  if (passos.length) {
+    const lista = el("ul", "navegacao-passos");
+    passos.forEach((passo) => lista.appendChild(el("li", "", passo.texto)));
+    raiz.appendChild(lista);
+  }
+  raiz.appendChild(botao("Ouvir instruções", "voz-navegacao", "bt"));
+}
+
 export function renderNavegacao(e, raiz) {
   raiz.textContent = "";
   const nav = e.navegacao;
@@ -296,105 +358,55 @@ export function renderNavegacao(e, raiz) {
     return;
   }
   const kmDestino = distanciaKm(e.pos, p);
-  if (nav.destino && !nav.modo) {
-    raiz.appendChild(el("p", "navegacao-instrucao", "Use o Google Maps para receber a rota real pelas ruas e a navegação ao vivo."));
-    const externo = link("Navegar com Google Maps", urlGoogleMaps(p, "walking"), "bt cheio");
-    externo.target = "_blank";
-    externo.rel = "noopener";
-    raiz.appendChild(externo);
-    return;
-  }
-  if (nav.carregando) {
-    raiz.appendChild(el("p", "vazio", "Calculando a rota pelas ruas…"));
-    return;
-  }
-  if (nav.erro) raiz.appendChild(el("p", "alerta", nav.erro));
-  if (nav.rota && nav.rota.coords && nav.rota.coords.length) {
-    const map = el("div", "navegacao-mapa");
-    map.setAttribute("role", "img");
-    map.setAttribute("aria-label", "Mapa de ruas com a rota até o destino");
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const coords = nav.rota.coords;
-    const pontosMapa = [...coords, [e.pos.lon, e.pos.lat], [p.lon, p.lat]];
-    const zoom = zoomMapa(pontosMapa);
-    const centro = mundo(
-      (Math.min(...pontosMapa.map(([lon]) => lon)) + Math.max(...pontosMapa.map(([lon]) => lon))) / 2,
-      (Math.min(...pontosMapa.map(([, lat]) => lat)) + Math.max(...pontosMapa.map(([, lat]) => lat))) / 2,
-      zoom,
-    );
-    const pontoSvg = ([lo, la]) => {
-      const xy = mundo(lo, la, zoom);
-      return [xy[0] - centro[0] + MAPA_W / 2, xy[1] - centro[1] + MAPA_H / 2];
-    };
-    svg.setAttribute("viewBox", `0 0 ${MAPA_W} ${MAPA_H}`);
-    const tileX = Math.floor(centro[0] / 256), tileY = Math.floor(centro[1] / 256);
-    for (let ty = tileY - 1; ty <= tileY + 1; ty++) {
-      for (let tx = tileX - 1; tx <= tileX + 1; tx++) {
-        const n = 2 ** zoom, x = (tx % n + n) % n;
-        imagemMapa(svg, tx * 256 - centro[0] + MAPA_W / 2, ty * 256 - centro[1] + MAPA_H / 2,
-          `https://tile.openstreetmap.org/${zoom}/${x}/${ty}.png`);
-      }
-    }
-    const linha = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-    linha.setAttribute("points", coords.map((c) => pontoSvg(c).join(",")).join(" "));
-    linha.setAttribute("class", "navegacao-rota");
-    svg.appendChild(linha);
-    const destino = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    const dxy = pontoSvg([p.lon, p.lat]);
-    destino.setAttribute("cx", String(dxy[0])); destino.setAttribute("cy", String(dxy[1]));
-    destino.setAttribute("r", "3.5"); destino.setAttribute("class", "navegacao-destino");
-    svg.appendChild(destino);
-    const origem = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    const oxy = pontoSvg([e.pos.lon, e.pos.lat]);
-    origem.setAttribute("cx", String(oxy[0])); origem.setAttribute("cy", String(oxy[1]));
-    origem.setAttribute("r", "3.5"); origem.setAttribute("class", "navegacao-origem");
-    svg.appendChild(origem);
-    const atual = pontoMaisPerto(e.pos, nav.rota);
-    if (atual && coords[Math.round(atual.km)]) {
-      const marcador = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      const axy = pontoSvg(coords[Math.round(atual.km)]);
-      marcador.setAttribute("cx", String(axy[0])); marcador.setAttribute("cy", String(axy[1]));
-      marcador.setAttribute("r", "3"); marcador.setAttribute("class", "navegacao-atual");
-      svg.appendChild(marcador);
-    }
-    map.appendChild(svg); raiz.appendChild(map);
-    raiz.appendChild(el("p", "navegacao-mapa-fonte", "Mapa © OpenStreetMap · atualiza quando houver internet"));
-    raiz.appendChild(el("p", "navegacao-instrucao",
-      `${nav.modo === "carro" ? "De carro" : "A pé"} · ${km(nav.rota.km)} · ${duracao(nav.rota.segundos / 60)}`));
-    const passos = (nav.rota.passos || []).slice(0, 3);
-    if (passos.length) {
-      const lista = el("ul", "navegacao-passos");
-      passos.forEach((passo) => lista.appendChild(el("li", "", passo.texto)));
-      raiz.appendChild(lista);
-    }
-    raiz.appendChild(botao("Ouvir instruções", "voz-navegacao", "bt"));
-  }
+
+  // 1) bussola primeiro: so GPS e sensores do aparelho, funciona sem internet
   const graus = rumo(e.pos, p);
   const n = pontoCardeal(graus);
-  const setaDestino = seta(graus, e.direcao, "navegacao-seta");
   const painel = el("section", "navegacao-painel");
-  painel.appendChild(setaDestino);
-  painel.appendChild(el("strong", "navegacao-distancia", km(kmDestino)));
-  painel.appendChild(el("span", "navegacao-cardinal", `direção inicial ${n} · ${Math.round(graus)}°`));
-  if (e.direcao == null) {
-    painel.appendChild(el("p", "alerta", e.bussolaErro || "Aguardando leitura da bússola…"));
-    if (e.bussolaErro) painel.appendChild(botao("Tentar novamente", "bussola", "bt cheio"));
+  if (kmDestino < 0.03) {
+    painel.appendChild(icone("ok", "ic navegacao-seta chegou"));
+    painel.appendChild(el("strong", "navegacao-distancia", "Você chegou"));
+    painel.appendChild(el("span", "navegacao-cardinal", `a ${km(kmDestino)} do ponto marcado no mapa`));
   } else {
-    painel.appendChild(el("p", "navegacao-instrucao", "A seta aponta para o destino. Gire o telefone até ela ficar para cima."));
-    painel.appendChild(el("p", "fraco", `Sensor ativo${e.bussolaFonte ? ` · ${e.bussolaFonte}` : ""}.`));
-    painel.appendChild(botao("Recalibrar bússola", "bussola", "bt fraco-bt"));
+    if (e.direcao == null) painel.appendChild(el("span", "navegacao-norte", "N"));   // sem bussola a seta e relativa ao norte
+    painel.appendChild(seta(graus, e.direcao, `navegacao-seta${e.direcao == null ? " sem-bussola" : ""}`));
+    painel.appendChild(el("strong", "navegacao-distancia", km(kmDestino)));
+    painel.appendChild(el("span", "navegacao-cardinal", `em linha reta · ${n} · ${Math.round(graus)}°`));
+    if (e.direcao == null) {
+      painel.appendChild(el("p", "alerta", e.bussolaErro || "Ligue a bússola para a seta apontar o caminho."));
+      painel.appendChild(botao(e.bussolaErro ? "Tentar novamente" : "Ligar bússola", "bussola", "bt cheio"));
+      painel.appendChild(el("p", "fraco", `Sem bússola, siga para ${n} (${Math.round(graus)}° a partir do norte).`));
+    } else {
+      painel.appendChild(el("p", "navegacao-instrucao", "Segure o celular deitado e gire até a seta ficar para cima: essa é a direção."));
+      painel.appendChild(el("p", "fraco", `Bússola ativa${e.bussolaFonte ? ` · ${e.bussolaFonte}` : ""}${e.declinacao != null ? ` · declinação magnética de ${Math.round(e.declinacao)}° corrigida` : ""}.`));
+      painel.appendChild(botao("Recalibrar bússola", "bussola", "bt fraco-bt"));
+    }
   }
-  if (e.bussolaErro) painel.appendChild(el("p", "alerta", e.bussolaErro));
   raiz.appendChild(painel);
   const info = el("div", "navegacao-info");
-  info.appendChild(tile("A pé", duracao(minutosAPe(kmDestino)), "estimativa em linha reta; ruas podem ser mais longas", "local"));
-  info.appendChild(tile("Mapa", "rota", "abre instruções detalhadas", "mapa"));
+  info.appendChild(tile("A pé", duracao(minutosAPe(kmDestino)), "em linha reta; pelas ruas costuma ser mais", "local"));
+  info.appendChild(e.precisao
+    ? tile("GPS", `±${Math.round(e.precisao)} m`, e.precisao > 100 ? "impreciso: vá para céu aberto" : "precisão da posição agora", "sinal", e.precisao > 100 ? "n1" : "")
+    : tile("GPS", "—", "esperando a precisão", "sinal"));
   raiz.appendChild(info);
+
+  // 2) rota pelas ruas: precisa de internet
   const acoes = el("div", "acoes");
-  acoes.appendChild(link("Abrir rota detalhada", urlGoogleMaps(p, nav.modo === "carro" ? "driving" : "walking"), "bt cheio"));
+  if (e.online) {
+    const externo = link("Rota pelas ruas (Google Maps)", urlGoogleMaps(p, nav.modo === "carro" ? "driving" : "walking"), "bt cheio");
+    externo.target = "_blank";
+    externo.rel = "noopener";
+    acoes.appendChild(externo);
+  }
   if (p.tel) acoes.appendChild(link(`Ligar ${p.tel}`, tel(p.tel), "bt"));
-  raiz.appendChild(acoes);
-  raiz.appendChild(el("p", "rodape", "A rota fica guardada neste aparelho e é recalculada se você sair do caminho."));
+  if (acoes.children.length) raiz.appendChild(acoes);
+  if (!e.online) raiz.appendChild(el("p", "aviso-txt", "Sem internet: siga a seta da bússola. A rota pelas ruas abre quando houver sinal."));
+
+  // 3) rota calculada dentro do app (quando houver)
+  if (nav.carregando) raiz.appendChild(el("p", "vazio", "Calculando a rota pelas ruas…"));
+  if (nav.erro) raiz.appendChild(el("p", "alerta", nav.erro));
+  if (nav.rota && nav.rota.coords && nav.rota.coords.length && !nav.carregando) desenharRotaNavegacao(e, nav, p, raiz);
+  raiz.appendChild(el("p", "rodape", "A bússola usa só o GPS e os sensores do aparelho: funciona sem internet. Ponto do OpenStreetMap: onde fica, não se está aberto."));
 }
 
 export function renderPerto(e, raiz) {
@@ -571,7 +583,7 @@ export function renderAjustes(e, raiz) {
   f.appendChild(el("p", "fraco", "Ficam só neste aparelho."));
 
   const b = grupo(raiz, "Bússola");
-  b.appendChild(el("p", "fraco", e.direcao == null ? "Será ativada automaticamente ao escolher um objetivo em Perto." : `Ligada: as setas apontam para a frente do celular (${e.bussolaFonte || "sensor"}).`));
+  b.appendChild(el("p", "fraco", e.direcao == null ? "Será ativada automaticamente ao escolher um objetivo em Perto." : `Ligada: as setas apontam para a frente do celular (${e.bussolaFonte || "sensor"}${e.declinacao != null ? `; declinação magnética de ${Math.round(e.declinacao)}° corrigida` : ""}).`));
 
   const t = grupo(raiz, "Tema");
   const tem = el("div", "chips");
