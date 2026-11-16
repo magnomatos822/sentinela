@@ -218,8 +218,10 @@ Regras:
   (fora por 8 s, com internet, um a cada 30 s) e `reancorar` leva tempo, avisos, escuro e postos para o km da rota nova sem
   rede; ícone por forma de manobra (`formaManobra`, `m-*` em `icones.js`). Mapa com ruas no modo dirigindo
   (`mapa-vivo.js`): MapLibre GL 4.7.1 (build CSP, worker de arquivo próprio, conferido contra o pacote do npm) em
-  `rua/vendor/maplibre/` — fora do `manifesto.json`, então só baixa no celular de quem usa — com estilos da OpenFreeMap
-  (`liberty`/`dark`, sem chave; o servidor de peças vê a área do mapa, aceito pelo usuário para dirigir e andar);
+  `rua/vendor/maplibre/` — fora do `manifesto.json`, então só baixa no celular de quem usa — com o estilo `liberty` da OpenFreeMap
+  dia e noite (o `dark` deles é escuro demais para dirigir: água rgb(27,27,29) em fundo rgb(12,12,12)); à noite a paleta
+  `coresNoite` recolore o Liberty — fundo grafite, água azul, rodovias âmbar, avenidas claras, ruas com contraste ≥ 3,5:1,
+  nomes claros com halo, padrões de imagem quase transparentes — guardando as cores originais para voltar ao dia (sem chave; o servidor de peças vê a área do mapa, aceito pelo usuário para dirigir e andar);
   elemento fixo fora do que é redesenhado, câmera girada no sentido da rota, inclinada 45°, zoom de `alcanceDirigindo`
   (`zoomPara`), prédios 3D escondidos, rota pintada por risco acima das ruas e abaixo dos nomes; sem internet, sem WebGL
   ou com erro, usa `mapaEstrada`. CSP do Firebase e do nginx liberam `tiles.openfreemap.org`. A pé ainda usa o desenho

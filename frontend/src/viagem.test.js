@@ -7,7 +7,7 @@ import { alertas, amostrar, avisosNaRota, decodificar, dentroAnel, escuroNaRota,
   FORA_A_PE_KM, alcanceDirigindo, manobraAFrente, modoDirigindo, formaManobra, reancorar, FORA_CARRO_KM, linhaDaRota, linhaGrossa, pontoNaLinha } from "../../crise/public/rua/viagem.js";
 import { apoiosAPe, montarConsultaPontos, perfilViagem, renderPlano } from "../../crise/public/rua/viagem-ui.js";
 import { textoManobra } from "../../crise/public/rua/navegacao.js";
-import { zoomPara } from "../../crise/public/rua/mapa-vivo.js";
+import { coresNoite, zoomPara } from "../../crise/public/rua/mapa-vivo.js";
 
 const fixture = (n) => JSON.parse(readFileSync(`${process.cwd()}/src/teste/viagem/${n}.json`, "utf-8"));
 const SAIDA = Date.parse("2026-11-13T12:00:00Z");   // 09:00 em Fortaleza
@@ -573,5 +573,29 @@ describe("linha da rota segue as ruas", () => {
     const meio = pontoNaLinha(linha, 100.25);
     expect(meio.km).toBe(100.25);
     expect(progresso(meio, linha, FORA_CARRO_KM).km).toBeCloseTo(100.25, 1);
+  });
+});
+
+describe("mapa à noite", () => {
+  it("paleta da noite: água azul, rodovia âmbar, ruas visíveis, nomes claros com contorno", () => {
+    const c = (id, type, fonte, layout) => coresNoite({ id, type, "source-layer": fonte, layout });
+    expect(c("background", "background")).toEqual({ "background-color": "#1e232a" });
+    expect(c("water", "fill", "water")["fill-color"]).toBe("#1f4a73");
+    expect(c("waterway_river", "line", "waterway")["line-color"]).toBe("#3a7cb8");
+    expect(c("road_motorway", "line", "transportation")["line-color"]).toBe("#e2a54b");
+    expect(c("bridge_trunk_primary", "line", "transportation")["line-color"]).toBe("#d9dde3");
+    expect(c("road_minor", "line", "transportation")["line-color"]).toBe("#7f8792");
+    expect(c("road_minor_casing", "line", "transportation")["line-color"]).toBe("#0d1014");
+    expect(c("highway-name-major", "symbol", "transportation_name", { "text-field": "{name}" })).toEqual({ "text-color": "#eef0f3", "text-halo-color": "#14181d", "text-halo-width": 1.6 });
+    expect(c("water_name_line_label", "symbol", "water_name", { "text-field": "{name}" })["text-color"]).toBe("#9cc8f2");
+    expect(c("road_one_way_arrow", "symbol", "transportation", { "icon-image": "x" })).toEqual({});   // so icone: fica
+    expect(c("park", "fill", "park")["fill-color"]).toBe("#24352b");
+    expect(coresNoite({ id: "landcover_wetland", type: "fill", "source-layer": "landcover", paint: { "fill-pattern": "wetland_bg" } })).toEqual({ "fill-opacity": 0.12 });
+    // contraste das ruas contra o fundo (antes, no estilo dark, ~1,1:1)
+    const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const contraste = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    expect(contraste("#7f8792", "#1e232a")).toBeGreaterThan(3.5);                // rua comum
+    expect(contraste("#d9dde3", "#1e232a")).toBeGreaterThan(9);                  // avenida
+    expect(contraste("#eef0f3", "#14181d")).toBeGreaterThan(12);                 // nomes
   });
 });
