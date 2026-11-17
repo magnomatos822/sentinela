@@ -1,0 +1,102 @@
+// Modo Rua · cenario e plano (crise/public/rua/cenarios.js): condicoes combinadas e UMA decisao para ficar seguro.
+import { describe, expect, it } from "vitest";
+import { FICHAS, cenario, condicoesDoDiagnostico, plano, pontoPreferido } from "../../crise/public/rua/cenarios.js";
+import { distanciaKm, minutosAPe, minutosVeiculo } from "../../crise/public/rua/logica.js";
+
+const AGORA = Date.parse("2026-11-13T19:30:00Z");
+const CASA = { lat: -3.7171, lon: -38.5359 };
+const POS = { lat: -3.75, lon: -38.54 };                  // ~3,7 km ao sul da casa
+const dia = (min) => ({ dia: true, porMs: AGORA + min * 60000, nascerMs: AGORA - 10 * 3600_000 });
+const NOITE = { dia: false, porMs: AGORA - 3600_000, nascerMs: AGORA + 9 * 3600_000 };
+const ponto = (tipo, dlat, extra = {}) => ({ tipo, lat: POS.lat + dlat, lon: POS.lon, nome: `${tipo} teste`, h24: false, ...extra });
+const tipos = (c) => c.condicoes.map((x) => x.tipo);
+
+describe("condições", () => {
+  it("pacote antigo sem `condicoes`: deriva da situação e dos itens", () => {
+    const d = { situacao: "apagao_regional", itens: [{ tipo: "energia", nivel: 2 }, { tipo: "internet", nivel: 1 }] };
+    expect(condicoesDoDiagnostico(d)).toEqual([{ tipo: "apagao_regional", nivel: 2 }]);
+    const s = { situacao: "chuva", itens: [{ tipo: "chuva", nivel: 1 }, { tipo: "trafego", nivel: 1 }] };
+    expect(condicoesDoDiagnostico(s)).toEqual([{ tipo: "chuva", nivel: 1 }, { tipo: "sem_internet", nivel: 1 }]);
+    expect(condicoesDoDiagnostico({ situacao: "normal", itens: [] })).toEqual([]);
+    expect(condicoesDoDiagnostico({ condicoes: [{ tipo: "chuva", nivel: 1 }, { tipo: "desconhecida", nivel: 2 }] })).toEqual([{ tipo: "chuva", nivel: 1 }]);
+  });
+
+  it("combina diagnóstico e aparelho, ordena pela ficha; modificadores não decidem o plano", () => {
+    const diag = { condicoes: [{ tipo: "transporte", nivel: 0 }, { tipo: "chuva", nivel: 1 }, { tipo: "sem_internet", nivel: 1 }] };
+    const c = cenario({ diag, luz: NOITE, agora: AGORA, pos: POS, casa: CASA, ctx: "rural", online: false });
+    expect(tipos(c)).toEqual(["chuva", "transporte", "anoitecer", "sem_internet", "sem_rede", "rural"]);
+    expect(c.principal.tipo).toBe("chuva");
+    expect(c.nivel).toBe(1);
+    expect(c.guias).toEqual(["chuva", "transporte", "anoitecer", "sem_sinal", "acesso_rural"]);
+    // so modificadores: sem principal
+    expect(cenario({ online: false }).principal).toBeNull();
+  });
+
+  it("anoitecer: escuro, ou escurece antes de chegar + 30 min; perto de casa (≤ 1 km) não conta", () => {
+    const min = minutosAPe(distanciaKm(POS, CASA));
+    expect(tipos(cenario({ luz: dia(min + 10), agora: AGORA, pos: POS, casa: CASA }))).toEqual(["anoitecer"]);
+    expect(tipos(cenario({ luz: dia(min + 60), agora: AGORA, pos: POS, casa: CASA }))).toEqual([]);
+    expect(tipos(cenario({ luz: NOITE, agora: AGORA, pos: { lat: CASA.lat - 0.005, lon: CASA.lon }, casa: CASA }))).toEqual([]);
+    // rural conta de carro: 3,7 km de carro (~5 min) com 60 min de luz chega com folga; a pé nao chegaria
+    expect(tipos(cenario({ luz: dia(60), agora: AGORA, pos: POS, casa: CASA, ctx: "rural" }))).toEqual(["rural"]);
+    expect(tipos(cenario({ luz: dia(60), agora: AGORA, pos: POS, casa: CASA }))).toEqual(["anoitecer"]);
+  });
+});
+
+describe("plano", () => {
+  const cen = (condicoes, extra = {}) => cenario({ diag: { condicoes }, agora: AGORA, pos: POS, casa: CASA, ...extra });
+
+  it("chuva forte: abriga no lugar mais perto de qualquer tipo; casa a até 500 m e mais perto ganha", () => {
+    const pontos = [ponto("farmacia", 0.002), ponto("hospital", 0.01)];
+    const pl = plano({ cen: cen([{ tipo: "chuva", nivel: 1 }]), pos: POS, casa: CASA, pontos, agora: AGORA });
+    expect(pl.tipo).toBe("abrigo");
+    expect(pl.destino.tipo).toBe("farmacia");
+    expect(pl.texto).toBe("Abrigue-se: farmacia teste a 222 m.");
+    const perto = { lat: POS.lat + 0.001, lon: POS.lon };
+    const c2 = cenario({ diag: { condicoes: [{ tipo: "chuva", nivel: 1 }] }, pos: POS, casa: perto, agora: AGORA });
+    expect(plano({ cen: c2, pos: POS, casa: perto, pontos, agora: AGORA }).tipo).toBe("casa");
+    expect(plano({ cen: cen([{ tipo: "chuva", nivel: 1 }]), pos: POS, casa: CASA, pontos: [], agora: AGORA }).tipo).toBe("abrigo_sem_ponto");
+  });
+
+  it("aviso: prefere hospital/bombeiros/polícia; sem eles, o lugar mais perto", () => {
+    const pontos = [ponto("farmacia", 0.001), ponto("bombeiros", 0.006)];
+    expect(plano({ cen: cen([{ tipo: "aviso", nivel: 2 }]), pos: POS, casa: CASA, pontos, agora: AGORA }).destino.tipo).toBe("bombeiros");
+    expect(plano({ cen: cen([{ tipo: "aviso", nivel: 2 }]), pos: POS, casa: CASA, pontos: [pontos[0]], agora: AGORA }).destino.tipo).toBe("farmacia");
+  });
+
+  it("apagão: aberto 24 h ganha se estiver a até 1,5× do mais perto", () => {
+    const f = FICHAS.apagao_regional;
+    const hosp = ponto("hospital", 0.009), posto24 = ponto("posto", 0.012, { h24: true }), longe24 = ponto("posto", 0.03, { h24: true });
+    expect(pontoPreferido(f, [hosp, posto24], POS, 5).tipo).toBe("posto");
+    expect(pontoPreferido(f, [hosp, longe24], POS, 5).tipo).toBe("hospital");
+    expect(pontoPreferido(f, [ponto("farmacia", 0.001)], POS, 5)).toBeNull();          // farmacia nao e da ficha
+  });
+
+  it("casa com luz; longe e escurecendo: lugar 24 h ou carona; perto no escuro: vai assim mesmo", () => {
+    const min = minutosAPe(distanciaKm(POS, CASA));
+    const transporte = [{ tipo: "transporte", nivel: 0 }];
+    const pl = plano({ cen: cen(transporte), pos: POS, casa: CASA, pontos: [], luz: dia(min + 90), agora: AGORA });
+    expect(pl).toMatchObject({ tipo: "casa", minutos: min, modo: "a pé" });
+    expect(pl.texto).toMatch(/^Vá para casa agora: 1 h 0\d a pé; escurece em 2 h 3\d\.$/);
+    const pontos = [ponto("posto", 0.004, { h24: true, nome: "Posto 24" }), ponto("hospital", 0.002)];
+    const escuro = plano({ cen: cen(transporte), pos: POS, casa: CASA, pontos, luz: NOITE, agora: AGORA });
+    expect(escuro.tipo).toBe("ponto_24h");
+    expect(escuro.destino.nome).toBe("Posto 24");
+    expect(escuro.texto).toMatch(/^Já escureceu e a casa fica a 1 h 0\d a pé\. Espere em Posto 24 \(24 h, 44\d m\) ou peça carona\.$/);
+    const sem24 = plano({ cen: cen(transporte), pos: POS, casa: CASA, pontos: [pontos[1]], luz: NOITE, agora: AGORA });
+    expect(sem24.tipo).toBe("casa");
+    expect(sem24.texto).toMatch(/ruas iluminadas e movimentadas: .*; se puder, peça carona\.$/);
+  });
+
+  it("rural conta de carro; em casa fica; sem posição pede localização; normal mostra a casa", () => {
+    const rural = cenario({ diag: { condicoes: [{ tipo: "calor", nivel: 1 }] }, pos: POS, casa: CASA, ctx: "rural", luz: dia(300), agora: AGORA });
+    expect(plano({ cen: rural, pos: POS, casa: CASA, luz: dia(300), agora: AGORA, ctx: "rural" }))
+      .toMatchObject({ tipo: "casa", modo: "de carro", minutos: minutosVeiculo(distanciaKm(POS, CASA)) });
+    const emCasa = plano({ cen: cen([{ tipo: "chuva", nivel: 1 }]), pos: CASA, casa: CASA, agora: AGORA });
+    expect(emCasa.tipo).toBe("em_casa");
+    expect(emCasa.texto).toMatch(/^Você está em casa: fique e acompanhe\. Abrigue-se/);
+    expect(plano({ cen: cen([]), pos: null, casa: CASA }).tipo).toBe("sem_posicao");
+    expect(plano({ cen: cen([]), pos: POS, casa: CASA, agora: AGORA }).texto).toMatch(/^Nada fora do normal\. Casa a 3,7 km/);
+    expect(plano({ cen: cen([]), pos: POS, casa: null, agora: AGORA }).texto).toBe("Nada fora do normal agora.");
+  });
+});

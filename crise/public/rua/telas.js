@@ -6,6 +6,7 @@
 import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
 import { pontoMaisPerto } from "./navegacao.js";
+import { FICHAS, cenario, plano, pontoPreferido } from "./cenarios.js";
 import { distanciaKm, duracao, escolherDiagnostico, guiasPara, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
   pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
 
@@ -15,19 +16,12 @@ export const NIVEIS = [
   { palavra: "Perigo", classe: "n2", icone: "perigo" },
 ];
 export const NOMES_TIPO = { policia: "Polícia", bombeiros: "Bombeiros", hospital: "Hospital", upa: "Clínica/UPA", farmacia: "Farmácia",
-  posto: "Posto", estacao: "Estação", terminal: "Terminal" };
+  posto: "Posto", estacao: "Estação", terminal: "Terminal", casa: "Casa" };
 export const FILTROS = [
   ["todos", "Todos", null], ["saude", "Saúde", ["hospital", "upa"]], ["policia", "Polícia", ["policia"]],
   ["farmacia", "Farmácia", ["farmacia"]], ["posto", "Posto", ["posto"]], ["transporte", "Transporte", ["estacao", "terminal"]],
   ["bombeiros", "Bombeiros", ["bombeiros"]],
 ];
-const ACAO = {
-  apagao_regional: "Economize bateria e volte para casa antes de escurecer.",
-  queda_energia: "Economize bateria e planeje a volta para casa.",
-  transporte: "Decida cedo como voltar e avise alguém do seu caminho.",
-  aviso: "Siga o aviso oficial: veja o guia da situação.",
-  chuva: "Abrigue-se e não atravesse água corrente.",
-};
 const ICONE_GUIA = { apagao: "raio", transporte: "onibus", anoitecer: "lua", chuva: "chuva", calor: "calor", sem_sinal: "semSinal", acesso_rural: "carro" };
 
 // --- utilitarios -------------------------------------------------------------------------------------------------
@@ -101,30 +95,29 @@ export const casaDe = (e) => e.casaPropria || (e.r && e.r.rua && e.r.rua.casa) |
 export const pontosDe = (e) => (e.perto && e.perto.length ? e.perto : (e.r && e.r.rua && e.r.rua.pontos && e.r.rua.pontos.lista)) || [];
 export const luzDe = (e) => { const p = e.pos || casaDe(e); return p ? luz(p.lat, p.lon, e.agora) : null; };
 
-/** Estado geral da faixa: nivel (0-2), palavra, frase e a acao mais importante. */
+/** Estado geral: cenario (condicoes combinadas), plano (uma decisao) e a frase da faixa. `acao` = texto do plano. */
 export function situacao(e) {
   const rua = (e.r && e.r.rua) || {};
   const esc = escolherDiagnostico(rua, e.vigia);
   const d = esc.d;
   const l = luzDe(e);
-  let nivel = d && d.itens && d.itens.length ? Math.max(...d.itens.map((i) => i.nivel)) : 0;
-  let frase = d ? d.frase : "Ainda sem diagnóstico: o Sentinela da casa não publicou o Modo Rua.";
-  let acao = d && ACAO[d.situacao];
   const casa = casaDe(e);
-  const longe = e.pos && casa ? distanciaKm(e.pos, casa) : null;
-  if (!acao && l && longe != null && longe > 1) {
-    const min = minutosAPe(longe), falta = l.dia ? (l.porMs - e.agora) / 60000 : -1;
-    const normal = !d || d.situacao === "normal";
-    if (!l.dia) {
-      acao = "Prefira caminhos iluminados e movimentados, ou peça carona."; nivel = Math.max(nivel, 1);
-      if (normal) frase = `Escureceu e você está a ${km(longe)} de casa.`;
-    } else if (falta < min + 30) {
-      acao = `Escurece em ${duracao(falta)}: hora de voltar para casa.`; nivel = Math.max(nivel, 1);
-      if (normal) frase = `Você está a ${km(longe)} de casa (${duracao(min)} a pé) e o dia está acabando.`;
+  const cen = cenario({ diag: d, luz: l, agora: e.agora, pos: e.pos, casa, ctx: e.ctx, online: e.online !== false });
+  const pl = plano({ cen, pos: e.pos, casa, pontos: pontosDe(e), luz: l, agora: e.agora, ctx: e.ctx });
+  const p = cen.principal;
+  let frase = d ? d.frase : "Ainda sem diagnóstico: o Sentinela da casa não publicou o Modo Rua.";
+  if (p && (!d || d.situacao === "normal")) {
+    // condicao que a `situacao` do backend nao cobre (calor) ou que so o aparelho ve (anoitecer)
+    if (p.tipo === "anoitecer") {
+      const longe = km(cen.longeKm), modo = ajustesContexto(e.ctx).rural ? "de carro" : "a pé";
+      frase = l && !l.dia ? `Escureceu e você está a ${longe} de casa.`
+        : `Você está a ${longe} de casa (${duracao(p.minutos)} ${modo}) e o dia está acabando.`;
+    } else {
+      const item = d && (d.itens || []).find((i) => i.tipo === p.tipo);
+      frase = item ? `${item.texto}.` : `${FICHAS[p.tipo].titulo}.`;
     }
   }
-  if (!acao && d && d.situacao === "normal" && (d.guias || []).includes("sem_sinal")) acao = "Use SMS: este app funciona sem internet.";
-  return { nivel, frase, acao: acao || "Nada fora do normal agora.", diag: d, origem: esc.origem, gerado: esc.gerado };
+  return { nivel: cen.nivel, frase, acao: pl.texto, diag: d, origem: esc.origem, gerado: esc.gerado, cen, plano: pl };
 }
 
 // --- AGORA ------------------------------------------------------------------------------------------------------
@@ -142,6 +135,49 @@ function tile(rotulo, valor, sub, ic, classe = "", acao = null) {
   return t;
 }
 
+/** Linhas de detalhe de cada condicao: so o que ajuda a decidir naquela crise (dados do pacote e do aparelho). */
+function detalhesCondicao(c, e, s) {
+  const itens = (s.diag && s.diag.itens) || [];
+  const item = (tipo) => itens.find((i) => i.tipo === tipo);
+  const linhas = [];
+  const aj = ajustesContexto(e.ctx);
+  const apoio = (ficha, rotulo) => {
+    if (!e.pos) return;
+    const p = pontoPreferido(ficha, pontosDe(e), e.pos, aj.raioTipoKm);
+    if (p) linhas.push(`${rotulo}: ${curto(p.nome, 30) || NOMES_TIPO[p.tipo]} (${NOMES_TIPO[p.tipo]}${p.h24 ? ", 24 h" : ""}) a ${km(p.km)}`);
+  };
+  if (c.tipo === "aviso") for (const t of c.eventos || itens.filter((i) => i.tipo === "aviso").map((i) => i.texto)) linhas.push(t);
+  if (c.tipo === "chuva" && item("chuva")) linhas.push(`${item("chuva").texto}${item("chuva").t ? ` por volta de ${hora(Date.parse(item("chuva").t))}` : ""}`);
+  if (c.tipo === "calor" && item("calor")) linhas.push(`${item("calor").texto}${item("calor").t ? ` por volta de ${hora(Date.parse(item("calor").t))}` : ""}`);
+  if (c.tipo === "apagao_regional" || c.tipo === "queda_energia") apoio(FICHAS[c.tipo], "Costuma ter gerador");
+  if (c.tipo === "transporte") apoio(FICHAS.transporte, "Terminal mais perto");
+  if (c.tipo === "calor") apoio(FICHAS.calor, "Para se refrescar ou pedir ajuda");
+  if (c.tipo === "anoitecer") {
+    const l = luzDe(e);
+    linhas.push(l && l.dia ? `Escurece em ${duracao((l.porMs - e.agora) / 60000)}, às ${hora(l.porMs)}` : `Escuro desde ${l ? hora(l.porMs) : "—"}`);
+    if (c.minutos != null) linhas.push(`Casa: ${duracao(c.minutos)} ${aj.rural ? "de carro" : "a pé"}`);
+  }
+  return linhas;
+}
+
+function cartaoCondicao(c, e, s) {
+  const f = FICHAS[c.tipo];
+  const card = el("section", `cond n${c.nivel}`);
+  const cab = el("div", "cond-cab");
+  cab.appendChild(icone(f.icone, "ic"));
+  cab.appendChild(el("h2", "cond-tit", f.titulo));
+  card.appendChild(cab);
+  card.appendChild(el("p", "cond-acao", f.acao));
+  const det = detalhesCondicao(c, e, s);
+  if (det.length) {
+    const ul = el("ul", "cond-det");
+    det.forEach((t) => ul.appendChild(el("li", "", t)));
+    card.appendChild(ul);
+  }
+  if (f.guia && GUIAS[f.guia]) card.appendChild(botao("Como agir · passo a passo", "abrir-guia", "bt fraco-bt", { valor: f.guia }));
+  return card;
+}
+
 export function renderAgora(e, raiz) {
   raiz.textContent = "";
   const s = situacao(e);
@@ -153,10 +189,6 @@ export function renderAgora(e, raiz) {
   topo.appendChild(el("span", "faixa-palavra", n.palavra.toUpperCase()));
   faixa.appendChild(topo);
   faixa.appendChild(el("p", "faixa-frase", s.frase));
-  const acao = el("p", "faixa-acao");
-  acao.appendChild(icone("avancar"));
-  acao.appendChild(el("span", "", s.acao));
-  faixa.appendChild(acao);
   // detalhes e fontes so se pedir
   const por = el("details", "porque");
   por.appendChild(el("summary", "", "Por quê? Motivos e fontes"));
@@ -176,14 +208,41 @@ export function renderAgora(e, raiz) {
   faixa.appendChild(por);
   raiz.appendChild(faixa);
 
+  // seu plano: UMA decisao e o botao para ir
+  const pl = s.plano;
+  const sec = el("section", `plano p-${pl.tipo}`);
+  sec.appendChild(el("h2", "sub", "Seu plano"));
+  const frase = el("p", "plano-frase faixa-acao");
+  frase.appendChild(icone("avancar"));
+  frase.appendChild(el("span", "", pl.texto));
+  sec.appendChild(frase);
+  if (pl.destino) {
+    sec.appendChild(botao(pl.destino.tipo === "casa" ? "Ir para casa" : `Ir até ${NOMES_TIPO[pl.destino.tipo] || "o ponto"}`, "ir-plano", "bt cheio",
+      { valor: `${pl.destino.lat},${pl.destino.lon}`, tipo: pl.destino.tipo, nome: pl.destino.nome || "" }));
+  }
+  raiz.appendChild(sec);
+
+  // ate 3 cartoes de condicao (as que decidem); modificadores (sem rede, rural) viram notas curtas
+  const conds = s.cen.condicoes.filter((c) => !FICHAS[c.tipo].modificador).slice(0, 3);
+  for (const c of conds) raiz.appendChild(cartaoCondicao(c, e, s));
+  const mods = s.cen.condicoes.filter((c) => FICHAS[c.tipo].modificador);
+  if (mods.length) {
+    const notas = el("ul", "cond-notas");
+    for (const c of mods) {
+      const li = el("li", "");
+      li.appendChild(icone(FICHAS[c.tipo].icone, "ic"));
+      li.appendChild(el("span", "", `${FICHAS[c.tipo].titulo}: ${FICHAS[c.tipo].acao}`));
+      notas.appendChild(li);
+    }
+    raiz.appendChild(notas);
+  }
+
+  // blocos: so os relevantes para o cenario (casa sempre; escurece com risco de escuro; apoio no normal; rede com problema)
   const grade = el("div", "tiles");
   const l = luzDe(e);
-  if (!l) grade.appendChild(tile("Escurece", "—", "sem localização", "sol"));
-  else if (l.dia) grade.appendChild(tile("Escurece em", duracao((l.porMs - e.agora) / 60000), `às ${hora(l.porMs)}`, "sol", l.porMs - e.agora < 3600_000 ? "n1" : ""));
-  else grade.appendChild(tile("Escuro desde", hora(l.porMs), `amanhece ${hora(l.nascerMs)}`, "lua", "n1"));
-
   const casa = casaDe(e);
   const ajCasa = ajustesContexto(e.ctx);
+  const escuroImporta = s.cen.condicoes.some((c) => (FICHAS[c.tipo].conferir || []).includes("escuro")) || (l && (!l.dia || l.porMs - e.agora < 2 * 3600_000));
   if (!casa) grade.appendChild(tile("Casa", "—", "defina em ajustes", "casa", "", "ir-ajustes"));
   else if (!e.pos) grade.appendChild(tile("Casa", "—", "esperando localização", "casa"));
   else {
@@ -195,21 +254,29 @@ export function renderAgora(e, raiz) {
     const modoCasa = ajCasa.rural ? "de carro" : "a pé";
     grade.appendChild(tile("Casa", v, dist < 0.1 ? "você está em casa" : `${duracao(minCasa)} ${modoCasa} · ${pontoCardeal(g)}`, "casa"));
   }
-
-  const lista = e.pos ? pontosEssenciais(pontosDe(e).filter((p) => ["hospital", "upa", "policia"].includes(p.tipo)), e.pos, 1, ajCasa.raioTipoKm) : [];
-  if (lista.length) {
-    const p = lista[0];
-    const v = el("span", "com-seta");
-    v.appendChild(seta(p.graus, e.direcao));
-    v.appendChild(document.createTextNode(km(p.km)));
-    grade.appendChild(tile(NOMES_TIPO[p.tipo], v, curto(p.nome, 22) || "mais perto", ICONE_TIPO[p.tipo], "", "ir-perto"));
-  } else grade.appendChild(tile("Mais perto", "—", e.pos ? "nenhum ponto guardado aqui" : "esperando localização", "hospital", "", "ir-perto"));
-
+  if (escuroImporta) {
+    if (!l) grade.appendChild(tile("Escurece", "—", "sem localização", "sol"));
+    else if (l.dia) grade.appendChild(tile("Escurece em", duracao((l.porMs - e.agora) / 60000), `às ${hora(l.porMs)}`, "sol", l.porMs - e.agora < 3600_000 ? "n1" : ""));
+    else grade.appendChild(tile("Escuro desde", hora(l.porMs), `amanhece ${hora(l.nascerMs)}`, "lua", "n1"));
+  }
+  if (!s.cen.principal) {
+    const lista = e.pos ? pontosEssenciais(pontosDe(e).filter((p) => ["hospital", "upa", "policia"].includes(p.tipo)), e.pos, 1, ajCasa.raioTipoKm) : [];
+    if (lista.length) {
+      const p = lista[0];
+      const v = el("span", "com-seta");
+      v.appendChild(seta(p.graus, e.direcao));
+      v.appendChild(document.createTextNode(km(p.km)));
+      grade.appendChild(tile(NOMES_TIPO[p.tipo], v, curto(p.nome, 22) || "mais perto", ICONE_TIPO[p.tipo], "", "ir-perto"));
+    } else grade.appendChild(tile("Mais perto", "—", e.pos ? "nenhum ponto guardado aqui" : "esperando localização", "hospital", "", "ir-perto"));
+  }
   const idade = s.gerado ? idadeMin(s.gerado, e.agora) : null;
-  grade.appendChild(tile(e.online ? "Internet" : "Sem internet", e.online ? "conectado" : "offline",
-    idade == null ? "sem dados da casa"
-      : `dados de ${hora(Date.parse(s.gerado))}${idade > 60 ? ` (há ${duracao(idade)})` : ""}${s.origem === "vigia" ? " · vigia" : ""}`,
-    e.online ? "sinal" : "semSinal", e.online && (idade == null || idade <= 75) ? "" : "n1"));
+  const redeRuim = !e.online || idade == null || idade > 75;
+  if (redeRuim || !s.cen.principal) {
+    grade.appendChild(tile(e.online ? "Internet" : "Sem internet", e.online ? "conectado" : "offline",
+      idade == null ? "sem dados da casa"
+        : `dados de ${hora(Date.parse(s.gerado))}${idade > 60 ? ` (há ${duracao(idade)})` : ""}${s.origem === "vigia" ? " · vigia" : ""}`,
+      e.online ? "sinal" : "semSinal", redeRuim ? "n1" : ""));
+  }
   raiz.appendChild(grade);
   const destino = e.seguro;
   if (destino) {
@@ -352,7 +419,7 @@ export function renderNavegacao(e, raiz) {
   const p = nav.destino || nav;
   raiz.appendChild(botao("‹ Perto", "navegacao-voltar", "voltar"));
   const titulo = el("h1", "titulo navegacao-titulo");
-  titulo.appendChild(icone(ICONE_TIPO[p.tipo] || "local", "ic grande"));
+  titulo.appendChild(icone(ICONE_TIPO[p.tipo] || (p.tipo === "casa" ? "casa" : "local"), "ic grande"));
   titulo.appendChild(document.createTextNode(NOMES_TIPO[p.tipo] || "Destino"));
   raiz.appendChild(titulo);
   raiz.appendChild(el("p", "navegacao-nome", curto(p.nome, 60) || "Ponto sem nome no mapa"));

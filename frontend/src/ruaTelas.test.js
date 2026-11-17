@@ -17,24 +17,44 @@ const estado = (extra = {}) => ({
   contatos: [], tema: "auto", filtro: "todos", aberto: null, guia: null, lembrada: true, ...extra });
 
 describe("Modo Rua · Agora", () => {
-  it("estado normal: faixa, frase, ação e 4 blocos; detalhes só em 'por quê?'", () => {
+  it("anoitecer longe de casa: faixa, plano com destino 24 h, cartão da condição e só os blocos relevantes", () => {
     const raiz = document.createElement("div");
     renderAgora(estado(), raiz);
     expect(raiz.querySelector(".faixa").className).toContain("n1");          // escurece antes de chegar a pé
     expect(raiz.querySelector(".faixa-palavra").textContent).toBe("ATENÇÃO");
-    expect(raiz.querySelector(".faixa-acao").textContent).toMatch(/^Escurece em 5\d min: hora de voltar para casa\.$/);
     expect(raiz.querySelector(".faixa-frase").textContent).toMatch(/^Você está a 3,7 km de casa \(1 h 0\d a pé\) e o dia está acabando\.$/);
-    const tiles = [...raiz.querySelectorAll(".tile")];
-    expect(tiles).toHaveLength(4);
-    expect(tiles.map((t) => t.querySelector(".tile-rot").textContent)).toEqual(["Escurece em", "Casa", "Hospital", "Internet"]);
-    expect(tiles[1].querySelector(".tile-val").textContent).toBe("3,7 km");
-    expect(tiles[1].querySelector(".tile-sub").textContent).toMatch(/a pé · N$/);
-    expect(tiles[2].dataset.acao).toBe("ir-perto");
+    // plano: casa a 1 h a pé e escurece em ~56 min -> esperar no hospital 24 h a 157 m (nome longo encurtado)
+    const frase = raiz.querySelector(".plano-frase").textContent;
+    expect(frase).toMatch(/^Vai escurecer antes de chegar: casa a 1 h 0\d a pé\. Espere em Hospital <b>Geral<\/b> de Teste.*… \(24 h, 157 m\) ou peça carona\.$/);
+    expect(frase).not.toContain("muito comprido mesmo");                     // nome longo encurtado
+    const ir = raiz.querySelector('[data-acao="ir-plano"]');
+    expect(ir.textContent).toBe("Ir até Hospital");
+    expect(ir.dataset).toMatchObject({ valor: "-3.751,-38.541", tipo: "hospital" });
+    // um cartao: anoitecer, com hora do escuro, tempo ate casa e o guia
+    const cards = [...raiz.querySelectorAll(".cond")];
+    expect(cards.map((c) => c.querySelector(".cond-tit").textContent)).toEqual(["Anoitecer longe de casa"]);
+    expect([...cards[0].querySelectorAll(".cond-det li")].map((l) => l.textContent)).toEqual([
+      expect.stringMatching(/^Escurece em 5\d min, às \d\d:\d\d$/), expect.stringMatching(/^Casa: 1 h 0\d a pé$/)]);
+    expect(cards[0].querySelector('[data-acao="abrir-guia"]').dataset.valor).toBe("anoitecer");
+    // blocos: casa e escurece; sem "mais perto" (o plano ja escolheu) e sem internet (dados em dia)
+    expect([...raiz.querySelectorAll(".tile .tile-rot")].map((t) => t.textContent)).toEqual(["Casa", "Escurece em"]);
+    expect(raiz.querySelector(".tile .tile-sub").textContent).toMatch(/a pé · N$/);
     expect(raiz.querySelector(".porque").open).toBe(false);
     expect(raiz.querySelector("b")).toBeNull();                               // nome perigoso vira texto
   });
 
-  it("apagão: perigo, ação de economizar bateria e itens com fonte", () => {
+  it("dia tranquilo perto do meio-dia: plano normal, apoio mais perto e internet", () => {
+    const raiz = document.createElement("div");
+    renderAgora(estado({ agora: Date.parse("2026-11-13T15:00:00Z") }), raiz);
+    expect(raiz.querySelector(".faixa-palavra").textContent).toBe("NORMAL");
+    expect(raiz.querySelector(".plano-frase").textContent).toMatch(/^Nada fora do normal\. Casa a 3,7 km \(1 h 0\d a pé\)\.$/);
+    expect(raiz.querySelector('[data-acao="ir-plano"]').textContent).toBe("Ir para casa");
+    expect(raiz.querySelectorAll(".cond")).toHaveLength(0);
+    expect([...raiz.querySelectorAll(".tile .tile-rot")].map((t) => t.textContent)).toEqual(["Casa", "Hospital", "Internet"]);
+    expect(raiz.querySelector('.tile[data-acao="ir-perto"]')).toBeTruthy();
+  });
+
+  it("apagão + anoitecer + aparelho sem rede (pacote antigo): perigo, dois cartões e nota", () => {
     const d = diag({ situacao: "apagao_regional", frase: "Provável apagão regional.", guias: ["apagao"],
       itens: [{ tipo: "energia", nivel: 2, texto: "Queda de energia", fonte: "ONS" }] });
     const e = estado({ online: false });
@@ -43,11 +63,27 @@ describe("Modo Rua · Agora", () => {
     renderAgora(e, raiz);
     expect(raiz.querySelector(".faixa").className).toContain("n2");
     expect(raiz.querySelector(".faixa-palavra").textContent).toBe("PERIGO");
-    expect(raiz.querySelector(".faixa-acao").textContent).toBe("Economize bateria e volte para casa antes de escurecer.");
+    expect(raiz.querySelector(".faixa-frase").textContent).toBe("Provável apagão regional.");
     expect(raiz.querySelector(".porque li").textContent).toBe("Queda de energia · ONS");
-    const net = [...raiz.querySelectorAll(".tile")][3];
+    expect([...raiz.querySelectorAll(".cond-tit")].map((t) => t.textContent)).toEqual(["Apagão regional", "Anoitecer longe de casa"]);
+    expect(raiz.querySelector(".cond.n2 .cond-det li").textContent).toMatch(/^Costuma ter gerador: Hospital <b>Geral<\/b>.*… \(Hospital, 24 h\) a 157 m$/);
+    expect(raiz.querySelector(".cond-notas").textContent).toContain("Aparelho sem internet");
+    const net = [...raiz.querySelectorAll(".tile")].at(-1);
     expect(net.querySelector(".tile-rot").textContent).toBe("Sem internet");
     expect(net.className).toContain("n1");
+  });
+
+  it("calor (condição que a `situacao` do backend não cobre): frase do item, cartão e plano para casa com luz", () => {
+    const e = estado({ agora: Date.parse("2026-11-13T15:00:00Z") });
+    e.r.rua.diagnostico = diag({ condicoes: [{ tipo: "calor", nivel: 1, t: "2026-11-13T16:00:00Z" }],
+      itens: [{ tipo: "calor", nivel: 1, texto: "Calor extremo: sensação de 43 °C", fonte: "Open-Meteo", t: "2026-11-13T16:00:00Z" }] });
+    const raiz = document.createElement("div");
+    renderAgora(e, raiz);
+    expect(raiz.querySelector(".faixa-frase").textContent).toBe("Calor extremo: sensação de 43 °C.");
+    expect(raiz.querySelector(".plano-frase").textContent).toMatch(/^Vá para casa agora: 1 h 0\d a pé; escurece em/);
+    const det = [...raiz.querySelectorAll(".cond-det li")].map((l) => l.textContent);
+    expect(det[0]).toBe("Calor extremo: sensação de 43 °C por volta de 13:00");
+    expect(det[1]).toMatch(/^Para se refrescar ou pedir ajuda: Hospital .* \(Hospital, 24 h\) a 157 m$/);   // mais perto que a farmácia
   });
 
   it("sem posição e com vigia mais novo que a casa", () => {

@@ -14,7 +14,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from . import avisos, cache, conectividade, infraestrutura, local, noticias, tempo
-from .config import VIGIA_SITE, AMARELO, RUA_CHUVA_FORTE_MMH, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO
+from .config import VIGIA_SITE, AMARELO, LIMIAR, RUA_CHUVA_FORTE_MMH, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO
 from .util import get_json
 
 TIPOS_SEGUROS = [("policia", '["amenity"="police"]'), ("bombeiros", '["amenity"="fire_station"]'),
@@ -105,6 +105,15 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
         itens.append({"tipo": "chuva", "nivel": AMARELO, "t": _iso(pico["t"]),
                       "texto": f"Chuva forte prevista: {pico['chuva']:.0f} mm por hora", "fonte": "Open-Meteo"})
 
+    # calor: sensacao termica nas proximas 6 h, mesmos limiares do card Tempo (LIMIAR["sensacao_c"])
+    am_calor, vm_calor = LIMIAR["sensacao_c"]
+    quentes = [p for p in serie or [] if isinstance(p.get("t"), datetime) and agora - timedelta(minutes=30) <= p["t"] <= agora + timedelta(hours=6)
+               and (p.get("sensacao") or -99) >= am_calor]
+    pico_calor = max(quentes, key=lambda p: p["sensacao"]) if quentes else None
+    if pico_calor:
+        itens.append({"tipo": "calor", "nivel": VERMELHO if pico_calor["sensacao"] >= vm_calor else AMARELO, "t": _iso(pico_calor["t"]),
+                      "texto": f"Calor extremo: sensação de {pico_calor['sensacao']:.0f} °C", "fonte": "Open-Meteo"})
+
     # frase-resumo: o cruzamento de fontes independentes e o que diz "nao e so onde voce esta"
     if queda_energia and internet_caiu:
         situacao, frase = "apagao_regional", "Provável apagão regional: energia e internet caíram juntas na região. Não é só onde você está."
@@ -129,8 +138,31 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
         guias.append("transporte")
     if fortes or any(i["tipo"] == "aviso" for i in itens):
         guias.append("chuva")
+    if pico_calor:
+        guias.append("calor")
     return {"situacao": situacao, "frase": frase, "itens": sorted(itens, key=lambda i: -i["nivel"]), "guias": guias,
-            "fontes_fora": fora}
+            "fontes_fora": fora, "condicoes": condicoes(itens, queda_energia, internet_caiu)}
+
+
+def condicoes(itens, queda_energia, internet_caiu):
+    """Todas as condicoes ativas ao mesmo tempo (a `situacao` acima e so a principal, mantida para pacotes antigos e
+    para o vigia). O aparelho junta estas com as dele (anoitecer, sem rede, rural) e monta o plano (rua/cenarios.js).
+    Noticia sozinha so informa: transporte e falha noticiada entram com o nivel do item (0)."""
+    def item(tipo):
+        return [i for i in itens if i["tipo"] == tipo]
+    saida = []
+    if queda_energia:
+        e = item("energia")[0]
+        saida.append({"tipo": "apagao_regional" if internet_caiu else "queda_energia", "nivel": e["nivel"], "t": e.get("t")})
+    elif internet_caiu:
+        saida.append({"tipo": "sem_internet", "nivel": AMARELO})
+    if item("aviso"):
+        saida.append({"tipo": "aviso", "nivel": max(i["nivel"] for i in item("aviso")),
+                      "eventos": [i["texto"] for i in item("aviso")][:3]})
+    for tipo in ("chuva", "calor", "transporte"):
+        for i in item(tipo)[:1]:
+            saida.append({"tipo": tipo, "nivel": i["nivel"], "t": i.get("t")})
+    return saida
 
 
 # --- pontos seguros (OpenStreetMap) --------------------------------------------------------------
@@ -209,7 +241,8 @@ def previsao_compacta(t):
         if not isinstance(quando, datetime) or quando < agora - timedelta(minutes=30) or quando > limite:
             continue
         saida.append({"t": _iso(quando), "chuva": p.get("chuva"), "chuva_prob": p.get("chuva_prob"),
-                      "rajada": p.get("rajada"), "codigo": p.get("codigo"), "temp": p.get("temp")})
+                      "rajada": p.get("rajada"), "codigo": p.get("codigo"), "temp": p.get("temp"),
+                      "sensacao": p.get("sensacao")})
     return saida
 
 

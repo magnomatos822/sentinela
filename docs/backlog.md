@@ -24,3 +24,24 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   por reservatório no web service da ANA (`sarws.ana.gov.br/SarWebService.asmx/DadosHistoricosNordeste`, sem
   coordenadas — casar pelo código com a camada do SAR) para tendência de 30 dias; focos de calor do INPE a cada
   10 min (`dataserver-coids.inpe.br/queimadas/.../focos/csv/10min/`) como reserva do FIRMS.
+- **Conflitos, ataques e violência perto do usuário — sem fonte utilizável (levantamento de 17/11/2026, nada
+  implementado).** Pedido a partir do RedAlert (`github.com/PwnTheStack/RedAlert`, biblioteca C# BSD-3 que lê a API
+  do Comando da Frente Interna de Israel). Testado do servidor do usuário:
+  - **Pikud HaOref oficial** (`oref.org.il/WarningMessages/Alert/alerts.json` e histórico): 403 da CloudFront fora
+    de Israel. Só cobre Israel.
+  - **Tzofar** (`api.tzevaadom.co.il/notifications`, `/alerts-history`, `tzevaadom.co.il/static/cities.json`):
+    responde (200; CORS só para o próprio site), republica o Pikud HaOref com localidades, lat/lng e `countdown`.
+    **Descartado pelo usuário**: só Israel e app privado sem API documentada nem termos.
+  - **ACLED** (eventos georreferenciados no mundo todo, inclusive Brasil): API em `acleddata.com/api/acled/read` com
+    OAuth por e-mail + **senha da conta** (`/oauth/token`, `grant_type=password`). Nível **Open** (e-mail genérico,
+    gmail etc.) **sem API** e só dados agregados; **Research** (e-mail institucional, após análise) com API e eventos
+    com **12 meses de atraso**; dados recentes só em Partner/Enterprise (licença). Não serve sem licença.
+  - **UCDP GED** (`ucdpapi.pcr.uu.se`): 401, exige token; dados mensais.
+  - **ReliefWeb v2** (`api.reliefweb.int/v2`): 403 sem `appname` aprovado; relatórios, não eventos com coordenadas
+    (a v1 foi desativada, 410).
+  - **GDELT DOC** (`api.gdeltproject.org/api/v2/doc/doc`): responde sem chave, mas ~15 s por consulta e 429 com
+    consultas seguidas; derivado de texto de notícias (só serviria como contexto, e o card Notícias já faz isso).
+  - **alerts.in.ua** (Ucrânia): 403 (verificação de segurança; exige token). Só Ucrânia.
+  - Não testado: **Fogo Cruzado** (tiroteios georreferenciados em tempo real, API com cadastro gratuito; cobertura
+    conhecida Grande Rio, Recife, Salvador e Belém, sem Fortaleza).
+  Reavaliar se surgir licença do ACLED, cobertura do Fogo Cruzado onde há usuários, ou fonte oficial aberta.

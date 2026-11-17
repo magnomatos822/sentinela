@@ -128,7 +128,27 @@ main { max-width: 560px; margin: 0 auto; padding: 16px 16px calc(104px + env(saf
 .fonte { color: var(--fraco); font-weight: 400; font-size: 13px; }
 .manchete { color: var(--fraco); font-weight: 400; font-size: 13.5px; margin-top: 2px; }
 
+/* ---------- AGORA: seu plano (uma decisao) e cartoes por condicao ---------- */
+.plano { background: var(--sup); border: 1px solid var(--linha); border-radius: var(--raio); padding: 14px 16px 16px;
+  display: flex; flex-direction: column; gap: 10px; box-shadow: var(--sombra); }
+.plano .sub { margin: 0; }
+.plano .faixa-acao { margin: 0; padding: 0; background: none; font-size: 17px; }
+.plano .faixa-acao .ic { color: var(--acento); }
+.cond { background: var(--sup); border: 1px solid var(--linha); border-left: 4px solid var(--fraco); border-radius: var(--raio);
+  padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+.cond.n1 { border-left-color: var(--n1); } .cond.n2 { border-left-color: var(--n2); }
+.cond-cab { display: flex; align-items: center; gap: 8px; }
+.cond.n1 .cond-cab .ic { color: var(--n1); } .cond.n2 .cond-cab .ic { color: var(--n2); }
+.cond-tit { font-size: 16px; font-weight: 650; }
+.cond-acao { font-size: 15px; line-height: 1.4; }
+.cond-det { margin: 0; padding: 0 0 0 18px; color: var(--fraco); font-size: 14px; display: flex; flex-direction: column; gap: 3px; }
+.cond .bt { align-self: flex-start; margin-top: 4px; }
+.cond-notas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; color: var(--fraco); font-size: 14px; }
+.cond-notas li { display: flex; gap: 8px; align-items: flex-start; }
+.cond-notas .ic { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+
 /* ---------- AGORA: indicadores (um painel, divisorias finas) ---------- */
+.tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; min-height: 0; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--linha); border: 1px solid var(--linha);
   border-radius: var(--raio); overflow: hidden; box-shadow: var(--sombra); }
 .tile { position: relative; background: var(--sup); border: 0; padding: 14px 16px 16px; display: flex; flex-direction: column;

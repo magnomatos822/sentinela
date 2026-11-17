@@ -56,7 +56,26 @@ def test_chuva_forte_aviso_e_normal():
     d = rua.diagnostico(energia={"cobertura": True}, regional=IODA_OK, avisos_ativos=[], cidade={"itens": []}, serie=[], agora=AGORA)
     assert (d["situacao"], d["itens"], d["guias"]) == ("normal", [], [])
     d = rua.diagnostico(agora=AGORA)
-    assert len(d["fontes_fora"]) == 5 and d["situacao"] == "normal"
+    assert len(d["fontes_fora"]) == 5 and d["situacao"] == "normal" and d["condicoes"] == []
+
+
+def test_condicoes_combinadas_e_calor():
+    """Varias crises ao mesmo tempo: a `situacao` continua uma so (pacotes antigos), `condicoes` lista todas."""
+    serie = [{"t": AGORA + timedelta(hours=1), "chuva": 22.0, "sensacao": 30},
+             {"t": AGORA + timedelta(hours=2), "chuva": 1.0, "sensacao": 43.4},
+             {"t": AGORA + timedelta(hours=8), "chuva": 0, "sensacao": 50}]             # calor: so ate 6 h
+    av = [{"evento": "Tempestade", "severidade": "Grande perigo", "grau": 2, "fonte": "INMET"}]
+    cidade = {"itens": [noticia("Greve de ônibus", ["transporte"])]}
+    d = rua.diagnostico(energia=ENERGIA_QUEDA, regional=IODA_QUEDA, avisos_ativos=av, cidade=cidade, serie=serie, agora=AGORA)
+    assert d["situacao"] == "apagao_regional"
+    assert [(c["tipo"], c["nivel"]) for c in d["condicoes"]] == [
+        ("apagao_regional", VERMELHO), ("aviso", VERMELHO), ("chuva", AMARELO), ("calor", AMARELO), ("transporte", VERDE)]
+    assert d["condicoes"][1]["eventos"] == ["Tempestade (Grande perigo) na sua região"]
+    assert "calor" in d["guias"] and any(i["texto"] == "Calor extremo: sensação de 43 °C" for i in d["itens"])
+    # so internet: sem_internet; calor extremo (>= 46) vira perigo
+    d = rua.diagnostico(energia={"cobertura": True}, regional=IODA_QUEDA, avisos_ativos=[], cidade={"itens": []}, agora=AGORA,
+                        serie=[{"t": AGORA + timedelta(hours=1), "sensacao": 47}])
+    assert [(c["tipo"], c["nivel"]) for c in d["condicoes"]] == [("sem_internet", AMARELO), ("calor", VERMELHO)]
 
 
 def test_categoria_transporte_palavra_inteira_e_so_local():

@@ -355,6 +355,17 @@ export async function iniciar(doc = document) {
         } catch { nav.carregando = false; nav.erro = "Não foi possível calcular a rota agora."; desenhar(true); }
       }
     }
+    else if (acao === "ir-plano") {
+      // destino do plano (ponto do pacote ou a casa): mesma navegacao da aba Perto
+      const [lat, lon] = String(valor).split(",").map(Number);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        estado.navegacao = { destino: { tipo: alvo.dataset.tipo, nome: alvo.dataset.nome || null, lat, lon }, modo: null, rota: null, carregando: false, erro: null };
+        gravar(ARMAZEM.navegacao, estado.navegacao);
+        irPara("perto");
+        await ativarBussola();
+      }
+    }
+    else if (acao === "abrir-guia" && valor) { trocarAba("guias"); estado.guia = valor; window.scrollTo(0, 0); desenhar(true); }
     else if (acao === "navegacao-voltar") { estado.navegacao = null; gravar(ARMAZEM.navegacao, null); desenhar(true); }
     else if (acao === "seguro") {
       const p = pontosDe(estado).find((x) => `${x.tipo}:${x.lat.toFixed(4)},${x.lon.toFixed(4)}` === valor);

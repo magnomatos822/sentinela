@@ -1,0 +1,145 @@
+// Modo Rua · cenario: junta as condicoes ativas (do diagnostico da casa/vigia e do proprio aparelho) e monta UM plano
+// para a pessoa se colocar em seguranca. Funcoes puras, sem rede: o aparelho decide offline com o pacote guardado.
+// Nunca afirma que um caminho e seguro: so diz que riscos conhecidos ele cruza (violencia e bloqueios nao tem fonte).
+import { ajustesContexto, distanciaKm, duracao, maisPerto, minutosAPe, minutosVeiculo } from "./logica.js";
+
+/** Ficha de cada condicao. prioridade: menor = decide o plano. destino: "abrigo" (o lugar seguro mais perto) ou
+ *  "casa". preferidos: tipos de ponto do pacote (null = qualquer). h24: preferir aberto 24 h. conferir: o que olhar no
+ *  trajeto (fase 3). modificador: nao decide o plano, so ajusta (sem rede, rural). */
+export const FICHAS = {
+  aviso: { prioridade: 1, titulo: "Aviso oficial", destino: "abrigo", preferidos: ["hospital", "upa", "bombeiros", "policia"],
+    h24: false, conferir: ["avisos"], guia: "chuva", icone: "atencao",
+    acao: "Siga o aviso oficial e fique num lugar abrigado até ele passar." },
+  chuva: { prioridade: 2, titulo: "Chuva forte", destino: "abrigo", preferidos: null, h24: false, conferir: ["chuva"], guia: "chuva",
+    icone: "chuva", acao: "Abrigue-se num prédio firme; não atravesse rua alagada nem fique perto de canais." },
+  apagao_regional: { prioridade: 3, titulo: "Apagão regional", destino: "casa", preferidos: ["hospital", "posto", "bombeiros"],
+    h24: true, conferir: ["escuro"], guia: "apagao", icone: "raio",
+    acao: "Economize bateria e chegue a casa ou a um lugar com gerador antes de escurecer." },
+  queda_energia: { prioridade: 3, titulo: "Queda de energia", destino: "casa", preferidos: ["hospital", "posto", "bombeiros"],
+    h24: true, conferir: ["escuro"], guia: "apagao", icone: "raio", acao: "Economize bateria e planeje a volta para casa." },
+  transporte: { prioridade: 4, titulo: "Transporte parado", destino: "casa", preferidos: ["terminal", "estacao"], h24: false,
+    conferir: ["escuro"], guia: "transporte", icone: "onibus", acao: "Decida cedo como voltar e avise alguém do caminho." },
+  anoitecer: { prioridade: 5, titulo: "Anoitecer longe de casa", destino: "casa", preferidos: null, h24: true, conferir: ["escuro"],
+    guia: "anoitecer", icone: "lua", acao: "Volte por ruas iluminadas e movimentadas." },
+  calor: { prioridade: 6, titulo: "Calor extremo", destino: "casa", preferidos: ["farmacia", "hospital", "upa"], h24: false,
+    conferir: ["calor"], guia: "calor", icone: "calor", acao: "Beba água, fique na sombra e evite esforço entre 10 h e 16 h." },
+  sem_internet: { prioridade: 9, modificador: true, titulo: "Internet em queda na região", guia: "sem_sinal", icone: "semSinal",
+    acao: "Use SMS e ligação: este app funciona sem internet." },
+  sem_rede: { prioridade: 9, modificador: true, titulo: "Aparelho sem internet", guia: "sem_sinal", icone: "semSinal",
+    acao: "Tudo aqui funciona offline; dados da casa da última sincronização." },
+  rural: { prioridade: 9, modificador: true, titulo: "Área rural", guia: "acesso_rural", icone: "carro",
+    acao: "Apoios distantes: conte o tempo de carro e saia com tanque e bateria." },
+};
+
+const NIVEL_SITUACAO = (d, tipos) => Math.max(0, ...(d.itens || []).filter((i) => tipos.includes(i.tipo)).map((i) => i.nivel));
+
+/** Condicoes do diagnostico. Pacote antigo (sem `condicoes`): deriva da `situacao` e dos itens, como antes. */
+export function condicoesDoDiagnostico(d) {
+  if (!d) return [];
+  if (Array.isArray(d.condicoes)) return d.condicoes.filter((c) => FICHAS[c.tipo]);
+  const saida = [];
+  const mapa = { apagao_regional: ["energia", "internet", "trafego"], queda_energia: ["energia", "noticia_infra"],
+    transporte: ["transporte"], aviso: ["aviso"], chuva: ["chuva"] };
+  if (mapa[d.situacao]) saida.push({ tipo: d.situacao, nivel: NIVEL_SITUACAO(d, mapa[d.situacao]) });
+  if (d.situacao !== "apagao_regional" && (d.itens || []).some((i) => i.tipo === "internet" || i.tipo === "trafego"))
+    saida.push({ tipo: "sem_internet", nivel: 1 });
+  return saida;
+}
+
+/** Minutos ate a distancia no modo do contexto (rural = carro). */
+export const minutosPara = (km, ctx) => (ajustesContexto(ctx).rural ? minutosVeiculo(km) : minutosAPe(km));
+
+/**
+ * Cenario completo: condicoes do diagnostico + as do aparelho (anoitecer longe de casa, sem rede, rural), ordenadas
+ * pela ficha (prioridade, depois nivel). `principal` = a primeira que decide o plano (nao modificadora).
+ * entrada: {diag, luz, agora, pos, casa, ctx, online}
+ */
+export function cenario({ diag = null, luz = null, agora = Date.now(), pos = null, casa = null, ctx = null, online = true } = {}) {
+  const lista = condicoesDoDiagnostico(diag).map((c) => ({ ...c }));
+  const longe = pos && casa ? distanciaKm(pos, casa) : null;
+  if (luz && longe != null && longe > 1) {
+    const min = minutosPara(longe, ctx);
+    const falta = luz.dia ? (luz.porMs - agora) / 60000 : -1;
+    if (!luz.dia || falta < min + 30) lista.push({ tipo: "anoitecer", nivel: 1, minutos: min, faltaMin: luz.dia ? falta : null });
+  }
+  if (!online) lista.push({ tipo: "sem_rede", nivel: 0 });
+  if (ajustesContexto(ctx).rural) lista.push({ tipo: "rural", nivel: 0 });
+  const vistos = new Set();
+  const condicoes = lista.filter((c) => !vistos.has(c.tipo) && vistos.add(c.tipo))
+    .sort((a, b) => FICHAS[a.tipo].prioridade - FICHAS[b.tipo].prioridade || b.nivel - a.nivel);
+  const principal = condicoes.find((c) => !FICHAS[c.tipo].modificador) || null;
+  const guias = [...new Set(condicoes.map((c) => FICHAS[c.tipo].guia).filter(Boolean))];
+  return { condicoes, principal, nivel: Math.max(0, ...condicoes.map((c) => c.nivel)), guias, longeKm: longe };
+}
+
+/** Ponto preferido da ficha mais perto, a ate `raioKm`; com h24, um aberto 24 h ganha se estiver a ate 1,5x do mais perto. */
+export function pontoPreferido(ficha, pontos, pos, raioKm) {
+  const candidatos = maisPerto(pontos, pos, 30, ficha.preferidos || null).filter((p) => p.km <= raioKm);
+  if (!candidatos.length) return null;
+  if (ficha.h24) {
+    const h = candidatos.find((p) => p.h24);
+    if (h && h.km <= Math.max(candidatos[0].km * 1.5, candidatos[0].km + 0.3)) return h;
+  }
+  return candidatos[0];
+}
+
+const nomeCurto = (p, padrao) => (p.nome ? (p.nome.length > 40 ? `${p.nome.slice(0, 39)}…` : p.nome) : padrao);
+const kmTxt = (v) => (v < 1 ? `${Math.round(v * 1000)} m` : `${v.toFixed(1).replace(".", ",")} km`);
+const destinoCasa = (casa, km) => ({ tipo: "casa", nome: "Casa", lat: casa.lat, lon: casa.lon, km });
+
+/**
+ * O plano: UMA decisao para a pessoa se colocar em seguranca agora.
+ * tipo: sem_posicao | em_casa | abrigo | abrigo_sem_ponto | casa | ponto_24h | normal
+ * entrada: {cen (de cenario), pos, casa, pontos, luz, agora, ctx}
+ */
+export function plano({ cen, pos = null, casa = null, pontos = [], luz = null, agora = Date.now(), ctx = null }) {
+  const p = cen && cen.principal;
+  const ficha = p ? FICHAS[p.tipo] : null;
+  const aj = ajustesContexto(ctx);
+  const modo = aj.rural ? "de carro" : "a pé";
+  if (!pos) return { tipo: "sem_posicao", texto: "Ative a localização para montar o plano.", destino: null };
+  const kmCasa = casa ? distanciaKm(pos, casa) : null;
+  if (kmCasa != null && kmCasa < 0.1) {
+    return { tipo: "em_casa", destino: null,
+      texto: ficha ? `Você está em casa: fique e acompanhe. ${ficha.acao}` : "Você está em casa." };
+  }
+  const minCasa = kmCasa != null ? minutosPara(kmCasa, ctx) : null;
+
+  if (ficha && ficha.destino === "abrigo" && p.nivel >= 1) {
+    const ponto = pontoPreferido(ficha, pontos, pos, aj.raioTipoKm) || pontoPreferido({ preferidos: null }, pontos, pos, aj.raioTipoKm);
+    if (kmCasa != null && kmCasa <= 0.5 && (!ponto || kmCasa <= ponto.km)) {
+      return { tipo: "casa", destino: destinoCasa(casa, kmCasa), minutos: minCasa, modo,
+        texto: `Abrigue-se em casa: ${kmTxt(kmCasa)}, ${duracao(minCasa)} ${modo}.` };
+    }
+    if (ponto) {
+      return { tipo: "abrigo", destino: ponto, minutos: minutosPara(ponto.km, ctx), modo,
+        texto: `Abrigue-se: ${nomeCurto(ponto, "ponto mais perto")} a ${kmTxt(ponto.km)}${ponto.h24 ? ", aberto 24 h" : ""}.` };
+    }
+    return { tipo: "abrigo_sem_ponto", destino: null, texto: "Abrigue-se no prédio firme mais próximo e espere passar." };
+  }
+
+  if (ficha && casa) {
+    const escurece = luz && luz.dia ? (luz.porMs - agora) / 60000 : null;
+    const chegaComLuz = escurece != null && minCasa <= escurece;
+    if (chegaComLuz) {
+      return { tipo: "casa", destino: destinoCasa(casa, kmCasa), minutos: minCasa, modo,
+        texto: `Vá para casa agora: ${duracao(minCasa)} ${modo}; escurece em ${duracao(escurece)}.` };
+    }
+    // vai chegar no escuro (ou ja escureceu): perto, vai assim mesmo; longe, um lugar 24 h da ficha
+    if (minCasa > 30) {
+      const abertos = pontos.filter((x) => x.h24);   // um 24 h dos tipos da ficha; senao qualquer 24 h
+      const ponto = pontoPreferido(ficha, abertos, pos, aj.raioTipoKm) || pontoPreferido({ preferidos: null }, abertos, pos, aj.raioTipoKm);
+      if (ponto && ponto.km < kmCasa) {
+        return { tipo: "ponto_24h", destino: ponto, minutos: minutosPara(ponto.km, ctx), modo,
+          texto: `${escurece == null ? "Já escureceu e a casa fica a" : "Vai escurecer antes de chegar: casa a"} ${duracao(minCasa)} ${modo}. `
+            + `Espere em ${nomeCurto(ponto, "lugar 24 h")} (24 h, ${kmTxt(ponto.km)}) ou peça carona.` };
+      }
+    }
+    return { tipo: "casa", destino: destinoCasa(casa, kmCasa), minutos: minCasa, modo,
+      texto: `Vá para casa por ruas iluminadas e movimentadas: ${duracao(minCasa)} ${modo}${minCasa > 30 ? "; se puder, peça carona" : ""}.` };
+  }
+
+  if (ficha) return { tipo: "abrigo_sem_ponto", destino: null, texto: ficha.acao };
+  return { tipo: "normal", destino: kmCasa != null ? destinoCasa(casa, kmCasa) : null, minutos: minCasa, modo,
+    texto: kmCasa != null ? `Nada fora do normal. Casa a ${kmTxt(kmCasa)} (${duracao(minCasa)} ${modo}).` : "Nada fora do normal agora." };
+}
