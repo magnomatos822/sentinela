@@ -5,7 +5,7 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
 
 - Viagem de carro (R3, aba `#viagem` do Modo Rua — `viagem-ui.js: montarViagem` —, sem senha: só fontes públicas e o GPS): planeja com internet e
   guarda o plano no aparelho (`localStorage`) para a estrada sem sinal. Fontes chamadas pelo navegador, todas com CORS:
-  Nominatim (só o texto digitado), OSRM com Valhalla de reserva (origem arredondada a 2 casas), Open-Meteo multi-ponto
+  Nominatim (só o texto digitado), OSRM com Valhalla de reserva (origem arredondada a 3 casas, ~100 m: exceção à regra 7, ver "Modo a pé" abaixo), Open-Meteo multi-ponto
   na hora de passagem (pontos a cada `passoPara(km)` ≥ 30 km, no máximo 40; chuva ≥ 10 mm/h, rajada ≥ 60 km/h,
   visibilidade < 1 km, trovoada), INMET com polígono × rota na janela de validade (fora do retângulo do Brasil: "fonte não
   cobre"), Overpass por pequenos raios a cada 5 km, em lotes de até ~50 km, com cache local por área válido por 7 dias, uma repetição curta e espelho
