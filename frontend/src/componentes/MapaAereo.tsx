@@ -8,6 +8,12 @@ import { criarMapa, el, ll } from "../mapaBase";
 
 const ANEIS = [0.2, 0.5, 1];
 
+/** Hora ISO (UTC) no fuso do navegador; cópias offline antigas podem vir "HH:MM" — mostra como está. */
+function fmtHora(iso: string): string {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? iso : d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
 /** A foto da ultima coleta vira o mesmo formato do ao vivo (sem rota), para o mapa nunca ficar vazio. */
 export function daFoto(r: Radar): Aeronaves {
   return { ...r, ac: r.ac.map((a) => ({ ...a, matricula: "", vs: null, squawk: "", rota: null })) };
@@ -126,17 +132,17 @@ export function MapaAereo({ foto }: { foto: Radar }) {
     for (const f of ANEIS) {
       L.circle(ll(centro), { radius: dados.raio_km * f * 1000, className: "anel-mapa", interactive: false }).addTo(g);
     }
-    const { nome, ...apt } = dados.aeroporto;
-    if (distKm(centro, apt) <= dados.raio_km) {
+    const apt = dados.aeroporto;
+    if (apt && distKm(centro, apt) <= dados.raio_km) {
       L.circleMarker(ll(apt), { radius: 3, className: "apt-ref", interactive: false })
-        .bindTooltip(el("span", "", nome), { permanent: true, direction: "right", className: "rot-destino" })
+        .bindTooltip(el("span", "", apt.nome), { permanent: true, direction: "right", className: "rot-destino" })
         .addTo(g);
     }
     L.marker(ll(centro), { icon: L.divIcon({ className: "voce", iconSize: [14, 14] }), interactive: false, keyboard: false }).addTo(g);
     const caixa = L.latLng(centro.lat, centro.lon).toBounds(dados.raio_km * 2000);
     if (m.getSize().x > 0) m.fitBounds(caixa, { padding: [8, 8] });
     else m.setView(ll(centro), 9); // sem tamanho ainda (testes): evita zoom invalido
-  }, [centro.lat, centro.lon, dados.raio_km]); // eslint-disable-line -- centro e recriado a cada render
+  }, [centro.lat, centro.lon, dados.raio_km, dados.aeroporto?.nome]); // eslint-disable-line -- centro e recriado a cada render
 
   useEffect(() => {
     if (avioes.current) desenharAeronaves(avioes.current, dados.ac);
@@ -154,8 +160,8 @@ export function MapaAereo({ foto }: { foto: Radar }) {
       <div className="alvos">
         <div className="sub">
           {aoVivo
-            ? `${dados.ac.length} no raio de ${dados.raio_km} km · ao vivo ${dados.hora}`
-            : `${dados.ac.length} no raio de ${dados.raio_km} km · foto da coleta das ${dados.hora}` +
+            ? `${dados.ac.length} no raio de ${dados.raio_km} km · ao vivo ${fmtHora(dados.hora)}`
+            : `${dados.ac.length} no raio de ${dados.raio_km} km · foto da coleta das ${fmtHora(dados.hora)}` +
               (vivo.erro ? ` · ao vivo indisponível (${vivo.erro})` : "")}
         </div>
         <ul>

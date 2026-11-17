@@ -15,8 +15,8 @@ const FOR = { iata: "FOR", icao: "SBFZ", cidade: "Fortaleza", lat: -3.776, lon: 
 const GRU = { iata: "GRU", icao: "SBGR", cidade: "São Paulo", lat: -23.436, lon: -46.473 };
 
 const vivo: Aeronaves = {
-  hora: "13:40:05", centro: { lat: -3.7171, lon: -38.5359 }, raio_km: 50,
-  aeroporto: { nome: "SBFZ", lat: -3.7763, lon: -38.5326 },
+  hora: "2026-11-17T16:40:05+00:00", centro: { lat: -3.7171, lon: -38.5359 }, raio_km: 50,
+  aeroporto: { nome: "Pinto Martins International Airport (FOR)", lat: -3.7758, lon: -38.5322 },
   ac: [
     { id: "TAM3506", tipo: "A320", matricula: "PR-XYZ", lat: -4.1, lon: -38.6, km: 43, alt: 8000, rumo: 20, gs: 280,
       vs: -900, squawk: "", emerg: false, rota: { origem: GRU, destino: FOR, plausivel: true } },
@@ -42,7 +42,7 @@ describe("MapaAereo", () => {
     const { container } = montar();
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/aeronaves?raio_km=50", expect.anything());
-    expect(container.querySelector(".alvos .sub")?.textContent).toBe("3 no raio de 50 km · ao vivo 13:40:05");
+    expect(container.querySelector(".alvos .sub")?.textContent).toBe("3 no raio de 50 km · ao vivo 13:40"); // 16:40 UTC no fuso do navegador (America/Sao_Paulo nos testes)
     const itens = [...container.querySelectorAll(".alvos li")].map((li) => li.textContent);
     expect(itens[0]).toBe("TAM3506 · A320 · 43.0 km · 8000 ft · 519 km/h · GRU → FOR");
     expect(itens[1]).toContain("FOR → SSA (?)");
@@ -52,7 +52,7 @@ describe("MapaAereo", () => {
     expect(container.querySelectorAll("path.rota:not(.incerta):not(.apt-destino)")).toHaveLength(1);
     expect(container.querySelectorAll("path.rota.incerta:not(.apt-destino)")).toHaveLength(1);
     expect([...container.querySelectorAll(".rot-destino")].map((t) => t.textContent)).toEqual(
-      expect.arrayContaining(["FOR", "SSA", "SBFZ"]));
+      expect.arrayContaining(["FOR", "SSA", "Pinto Martins International Airport (FOR)"]));
     expect(container.querySelector(".voce")).toBeTruthy();
     const tiles = [...container.querySelectorAll("img.leaflet-tile")].map((t) => t.getAttribute("src") ?? "");
     expect(tiles.some((s) => s.includes("/World_Dark_Gray_Base/MapServer/tile/"))).toBe(true);
@@ -67,6 +67,15 @@ describe("MapaAereo", () => {
     await act(async () => {});
     expect(container.querySelector(".leaflet-marker-pane img")).toBeNull(); // so os tiles do fundo usam <img>
     expect(container.querySelector(".av-icone.emerg .av-rot")?.firstChild?.textContent).toBe("<img src=x");
+  });
+
+  it("aeroporto nulo no ao vivo: sem referencia, resto do mapa segue", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...vivo, aeroporto: null }), { status: 200 })));
+    const { container } = montar();
+    await act(async () => {});
+    expect(container.querySelectorAll(".apt-ref")).toHaveLength(0);
+    expect(container.querySelectorAll(".av-icone")).toHaveLength(3);
+    expect(container.querySelector(".alvos .sub")?.textContent).toContain("ao vivo 13:40");
   });
 
   it("falha do ao vivo mantem a foto e avisa", async () => {

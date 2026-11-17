@@ -108,6 +108,7 @@ def test_listar_raio_ordem_rota_e_cache(monkeypatch):
     monkeypatch.setattr(av, "get_json", f)
     r = av.listar(-3.717123, -38.535987, 50)
     assert [x["id"] for x in r["ac"]] == ["XAPET", "e", "TAM3506"]
+    assert "Pinto Martins" in r["aeroporto"]["nome"]  # referencia do ponto, nao fixa
     assert f.urls[0] == "https://api.adsb.lol/v2/point/-3.72/-38.54/28"  # arredondado; 50 km = 27 nm + 1
     tam = r["ac"][2]
     assert tam["rota"]["destino"]["iata"] == "FOR" and tam["rota"]["plausivel"] is True
@@ -140,13 +141,22 @@ def test_listar_preserva_erro_da_fonte_principal_se_reserva_for_403(monkeypatch)
     assert erro.value.code == 503
 
 
+def test_aeroporto_proximo_segue_o_ponto():
+    perto = av.aeroporto_proximo(CASA_LAT, CASA_LON)
+    assert "Pinto Martins" in perto["nome"] and perto["nome"].endswith("(FOR)")
+    sp = av.aeroporto_proximo(-23.436, -46.473)
+    assert sp["nome"] != perto["nome"] and av.dist_km(-23.436, -46.473, sp["lat"], sp["lon"]) < 5
+    assert "Heathrow" in av.aeroporto_proximo(51.47, -0.45)["nome"]  # dataset global
+
+
 def test_api_aeronaves(monkeypatch):
     chamadas = []
     monkeypatch.setattr(av, "listar", lambda lat, lon, raio: chamadas.append((lat, lon, raio)) or
-                        {"hora": "13:00:00", "centro": {"lat": lat, "lon": lon}, "raio_km": raio, "ac": []})
+                        {"hora": "2026-11-17T13:00:00+00:00", "centro": {"lat": lat, "lon": lon}, "raio_km": raio,
+                         "aeroporto": av.aeroporto_proximo(lat, lon), "ac": []})
     c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
     j = c.get("/api/aeronaves").json()
-    assert chamadas[-1] == (CASA_LAT, CASA_LON, 50) and j["aeroporto"]["nome"] == "SBFZ"
+    assert chamadas[-1] == (CASA_LAT, CASA_LON, 50) and "Pinto Martins" in j["aeroporto"]["nome"]
     assert c.get("/api/aeronaves?lat=-3.8&lon=-38.6&raio_km=30").status_code == 200
     assert chamadas[-1] == (-3.8, -38.6, 30)
     assert c.get("/api/aeronaves?raio_km=500").status_code == 422

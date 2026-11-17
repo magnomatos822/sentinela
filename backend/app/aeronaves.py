@@ -3,13 +3,18 @@
 O ADS-B nao transmite plano de voo; a origem/destino vem de uma base publica por indicativo
 (vrs-standing-data.adsb.lol), que pode estar desatualizada. Por isso cada rota leva `plausivel`:
 o rumo atual precisa apontar (mais ou menos) para o destino.
+
+Referencia de aeroporto do radar: o mais proximo do ponto pedido, do dataset OurAirports
+(app/dados/aeroportos.json, licenca ODbL, https://ourairports.com/data/) — nunca um aeroporto fixo.
 """
+import json
 import math
 import re
 import threading
 import time
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from .config import AERONAVES_CACHE_S, RAIO_NM, ROTA_APROXIMACAO, ROTA_DESVIO_MAX, ROTAS_TTL_S
 from .util import agora, dist_km, get_json
@@ -17,12 +22,31 @@ from .util import agora, dist_km, get_json
 FONTES = ("https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
           "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}")
 URL_ROTA = "https://vrs-standing-data.adsb.lol/routes/{p}/{cs}.json"
+ARQUIVO_AEROPORTOS = Path(__file__).parent / "dados" / "aeroportos.json"
 INDICATIVO = re.compile(r"^[A-Z0-9]{3,8}$")
 
 _trava = threading.Lock()
 _cache_vivo = {}   # (lat, lon, nm) -> (instante, [aeronaves cruas])
 _cache_rota = {}   # indicativo -> (expira_em, rota crua ou None)
+_aeroportos = None
 ROTA_FALHA_TTL_S = 300  # base fora do ar: tenta de novo logo
+
+
+def _carregar_aeroportos():
+    global _aeroportos
+    if _aeroportos is None:
+        _aeroportos = json.loads(ARQUIVO_AEROPORTOS.read_text(encoding="utf-8"))
+    return _aeroportos
+
+
+def aeroporto_proximo(lat, lon):
+    """Aeroporto mais proximo do ponto (nome, lat, lon), ou None se o dataset esta vazio."""
+    aps = _carregar_aeroportos()
+    if not aps:
+        return None
+    a = min(aps, key=lambda p: dist_km(lat, lon, p["la"], p["lo"]))
+    rotulo = a["n"] + (f" ({a['a']})" if a.get("a") else "")
+    return {"nome": rotulo, "lat": a["la"], "lon": a["lo"]}
 
 
 def rumo_graus(lat1, lon1, lat2, lon2):
@@ -139,5 +163,5 @@ def listar(lat, lon, raio_km):
             "emerg": str(a.get("squawk")) in ("7500", "7600", "7700"),
             "rota": montar_rota(rotas.get(cs), a["lat"], a["lon"], rumo, a.get("alt_baro")),
         })
-    return {"hora": agora().strftime("%H:%M:%S"), "centro": {"lat": lat, "lon": lon}, "raio_km": raio_km,
-            "ac": saida}
+    return {"hora": agora().isoformat(timespec="seconds"), "centro": {"lat": lat, "lon": lon},
+            "raio_km": raio_km, "aeroporto": aeroporto_proximo(lat, lon), "ac": saida}

@@ -10,11 +10,12 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-from .config import FUSO, TIMEOUT, UA, VERDE, AMARELO, VERMELHO
+from .config import TIMEOUT, UA, VERDE, AMARELO, VERMELHO
 
 
 def agora():
-    return datetime.now(FUSO)
+    """Agora em UTC: todo horario interno e de banco e UTC; o navegador converte para o fuso do usuario."""
+    return datetime.now(timezone.utc)
 
 
 def http_get(url, timeout=TIMEOUT):

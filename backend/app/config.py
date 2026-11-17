@@ -1,9 +1,9 @@
 """Configuracao. Todo limiar e uma heuristica, nao uma previsao.
 
 Valores ajustaveis por variavel de ambiente (docker-compose / .env); sem elas valem os padroes abaixo.
+Horarios internos do backend sao sempre UTC (util.agora); quem converte para o fuso do usuario e o navegador.
 """
 import os
-from datetime import timedelta, timezone
 
 
 def _env_float(nome, padrao):
@@ -11,13 +11,10 @@ def _env_float(nome, padrao):
     return float(v) if v not in (None, "") else padrao
 
 
-LAT, LON = -3.7319, -38.5267          # Fortaleza
-FUSO = timezone(timedelta(hours=-3))  # America/Fortaleza (sem horario de verao)
 RAIO_NM = 250                         # raio de busca de aeronaves (maximo das APIs)
-CASA_LAT = _env_float("CASA_LAT", -3.7171)  # centro do radar (aproximado por IP; troque pelo seu ponto)
+CASA_LAT = _env_float("CASA_LAT", -3.7171)  # ponto de reserva da instalacao (coleta de 15 min; sem posicao do usuario)
 CASA_LON = _env_float("CASA_LON", -38.5359)
 RADAR_KM = _env_float("RADAR_KM", 50)       # raio do radar de aeronaves no painel
-AEROPORTO = ("SBFZ", -3.7763, -38.5326)  # referencia fixa desenhada no radar
 RAIO_MAX_KM = 150                     # maior raio aceito por /api/aeronaves
 AERONAVES_CACHE_S = 10                # resposta ao vivo da adsb.lol reaproveitada por este tempo
 ROTAS_TTL_S = 6 * 3600                # rota por indicativo (base publica) reaproveitada por este tempo

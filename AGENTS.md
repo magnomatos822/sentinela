@@ -38,11 +38,18 @@ Regras:
 8. **Dados coletados periodicamente pelo backend** (thread de 15 min) são de um único ponto. O que precisa
    ser por usuário deve vir de rotas sob demanda com `lat`/`lon`, com cache por ponto arredondado.
 
-### Dívida atual (código ainda preso a Fortaleza) — migrar ao tocar em cada parte
+### O que já segue o princípio (a dívida do `config.py` foi quitada em 11/2026)
 
-- `backend/app/config.py`: `LAT`/`LON`, `FUSO` (UTC−3 fixo), `AEROPORTO` (SBFZ).
+- Horários internos do backend são UTC (`util.agora`); strings de hora que chegam ao painel são ISO e o
+  navegador formata no fuso do usuário (regra 6). Fontes por posição (Open-Meteo, mar, UV) já usavam o fuso do
+  local via `utc_offset_seconds`. A coleta de 15 min usa `CASA_LAT`/`CASA_LON` (a reserva do `.env`); não existe
+  mais ponto, fuso ou aeroporto fixos no código. Amostra de voo gravada na época do UTC−3 é convertida pela
+  linha de base de `col_voos` (offset do `ts`).
 - Já segue o princípio: barra lateral (país e posição do usuário, fuso do navegador), mapa de aeronaves
-  (`/api/aeronaves?lat&lon`) e avisos meteorológicos (`/api/avisos?lat&lon`, `app/avisos.py`: INMET no
+  (`/api/aeronaves?lat&lon`; a referência de aeroporto é a mais próxima do ponto — dataset OurAirports em
+  `app/dados/aeroportos.json`, ~9,7 mil aeroportos com IATA ou médio/grande, licença ODbL com crédito em
+  `aeronaves.py`; `aeroporto` pode ser `null` e o painel formata `hora` ISO no fuso do navegador)
+  e avisos meteorológicos (`/api/avisos?lat&lon`, `app/avisos.py`: INMET no
   Brasil, NWS nos EUA, agregador CAP da WMO nos demais; "atinge você" por polígono; o nível do card e o
   nível geral no navegador são recalculados para a posição do usuário), tempo (`/api/tempo?lat&lon`,
   `app/tempo.py`: Open-Meteo Forecast com `timezone=auto`, agora + séries + 7 dias + UV; nível nas próximas 48 h

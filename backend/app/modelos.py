@@ -34,10 +34,10 @@ class Aeronave(BaseModel):
 
 
 class Radar(BaseModel):
-    hora: str
+    hora: str                      # ISO em UTC; o navegador formata no fuso do usuario
     centro: Ponto
     raio_km: float
-    aeroporto: Aeroporto
+    aeroporto: Optional[Aeroporto]  # o mais proximo do centro (OurAirports); None se desconhecido
     ac: list[Aeronave]
 
 
@@ -62,10 +62,10 @@ class AeronaveVivo(Aeronave):
 
 
 class Aeronaves(BaseModel):
-    hora: str
+    hora: str                      # ISO em UTC; o navegador formata no fuso do usuario
     centro: Ponto
     raio_km: float
-    aeroporto: Aeroporto
+    aeroporto: Optional[Aeroporto]  # o mais proximo do centro (OurAirports); None se desconhecido
     ac: list[AeronaveVivo]
 
 

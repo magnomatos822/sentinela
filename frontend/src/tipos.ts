@@ -24,10 +24,10 @@ export interface Aeronave {
 }
 
 export interface Radar {
-  hora: string;
+  hora: string; // ISO em UTC; formatar no fuso do navegador
   centro: Ponto;
   raio_km: number;
-  aeroporto: Ponto & { nome: string };
+  aeroporto: (Ponto & { nome: string }) | null; // o mais próximo do centro; null se desconhecido
   ac: Aeronave[];
 }
 
@@ -53,10 +53,10 @@ export interface AeronaveVivo extends Aeronave {
 
 /** GET /api/aeronaves */
 export interface Aeronaves {
-  hora: string;
+  hora: string; // ISO em UTC; formatar no fuso do navegador
   centro: Ponto;
   raio_km: number;
-  aeroporto: Ponto & { nome: string };
+  aeroporto: (Ponto & { nome: string }) | null; // o mais próximo do centro; null se desconhecido
   ac: AeronaveVivo[];
 }
 

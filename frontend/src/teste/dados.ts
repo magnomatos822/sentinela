@@ -24,7 +24,8 @@ export function estadoTeste(): Estado {
       setor(6, "conectividade", "Conectividade e infraestrutura", 0),
       setor(7, "voos", "Tráfego aéreo", 0, {
         radar: {
-          hora: "13:16", centro: CENTRO, raio_km: 50, aeroporto: { nome: "SBFZ", lat: -3.7763, lon: -38.5326 },
+          hora: "2026-11-10T16:16:00+00:00", centro: CENTRO, raio_km: 50,
+          aeroporto: { nome: "Pinto Martins International Airport (FOR)", lat: -3.7758, lon: -38.5322 },
           ac: [
             { id: "NORTE20", tipo: "B738", ...em(20, 0), km: 20, alt: 12850, rumo: 90, gs: 300, emerg: false },
             { id: "LESTE30", tipo: "A321", ...em(0, 30), km: 30, alt: 3800, rumo: 0, gs: 250, emerg: false },

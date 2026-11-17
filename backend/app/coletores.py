@@ -5,8 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 from . import avisos, conectividade, economia, infraestrutura, mar, noticias, riscos, saude, tempo
-from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, LAT, LIMIAR, LON, RADAR_KM,
-                     RAIO_NM, VERDE)
+from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, LIMIAR, RADAR_KM, RAIO_NM, VERDE)
 from .util import R, agora, dist_km, get_json
 
 
@@ -173,8 +172,8 @@ def col_avisos():
 
 def col_voos(con):
     erros, ac = [], None
-    for u in (f"https://api.adsb.lol/v2/point/{LAT}/{LON}/{RAIO_NM}",
-              f"https://api.airplanes.live/v2/point/{LAT}/{LON}/{RAIO_NM}"):
+    for u in (f"https://api.adsb.lol/v2/point/{CASA_LAT}/{CASA_LON}/{RAIO_NM}",
+              f"https://api.airplanes.live/v2/point/{CASA_LAT}/{CASA_LON}/{RAIO_NM}"):
         try:
             d = get_json(u)
             ac = d.get("ac") or d.get("aircraft") or []
@@ -185,15 +184,17 @@ def col_voos(con):
         raise erros[0] if erros else RuntimeError("nenhuma fonte ADS-B respondeu")
     no_ar = [a for a in ac if a.get("alt_baro") != "ground"]
     emerg = [a for a in ac if str(a.get("squawk")) in ("7500", "7600", "7700")]
-    hora, n = agora().hour, len(no_ar)
-    # linha de base: mediana do mesmo horario (+-1 h) nos ultimos 30 dias
+    hora, n = agora().hour, len(no_ar)  # hora UTC
+    # linha de base: mediana do mesmo horario (+-1 h) nos ultimos 30 dias.
+    # Amostras gravadas quando o backend usava UTC-3 (ts terminado em -03:00) sao convertidas para UTC.
     desde = (agora() - timedelta(days=30)).isoformat()
     hist = []
-    for (dj,) in con.execute("SELECT dados FROM leituras WHERE vetor='voos' AND nivel IS NOT NULL "
-                             "AND ts>=?", (desde,)):
+    for ts, dj in con.execute("SELECT ts, dados FROM leituras WHERE vetor='voos' AND nivel IS NOT NULL "
+                              "AND ts>=?", (desde,)):
         try:
             x = json.loads(dj)
-            if min(abs(x["hora"] - hora), 24 - abs(x["hora"] - hora)) <= 1:
+            h = (x["hora"] + 3) % 24 if str(ts).endswith("-03:00") else x["hora"]
+            if min(abs(h - hora), 24 - abs(h - hora)) <= 1:
                 hist.append(x["n"])
         except Exception:
             pass
@@ -224,7 +225,7 @@ def col_voos(con):
                           "tipo": str(a.get("t") or ""), "lat": a["lat"], "lon": a["lon"], "km": km,
                           "alt": a.get("alt_baro"), "rumo": a.get("track"), "gs": a.get("gs"),
                           "emerg": str(a.get("squawk")) in ("7500", "7600", "7700")})
-    r["radar"] = {"hora": agora().strftime("%H:%M"), "ac": sorted(perto, key=lambda p: p["km"])}
+    r["radar"] = {"hora": agora().isoformat(timespec="seconds"), "ac": sorted(perto, key=lambda p: p["km"])}
     return r
 
 

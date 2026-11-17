@@ -154,7 +154,7 @@ def coletar(niveis=niveis_do_ponto, montar_pacotes=True):
     try:
         migrar_admin(c)
         lista = todas(c)
-        ts = datetime.now(config.FUSO).isoformat()
+        ts = _agora().isoformat()
         saida, detalhes = {}, {}
         for casa in lista:
             n = niveis(casa["lat"], casa["lon"])
@@ -175,7 +175,7 @@ def coletar(niveis=niveis_do_ponto, montar_pacotes=True):
                 pacotes.montar_todos()           # U4: pagina de crise e Modo Rua de cada pessoa
             except Exception as e:
                 print(f"casas: falha nos pacotes ({type(e).__name__})")
-        c.execute("DELETE FROM historico_casa WHERE ts < ?", ((datetime.now(config.FUSO) - timedelta(days=30)).isoformat(),))
+        c.execute("DELETE FROM historico_casa WHERE ts < ?", ((_agora() - timedelta(days=30)).isoformat(),))
         c.commit()
         return saida
     finally:
@@ -184,7 +184,7 @@ def coletar(niveis=niveis_do_ponto, montar_pacotes=True):
 
 def historico(c, usuario_id, chaves, dias=7, bloco_h=3, ate=None):
     """Maior nivel de cada contexto por bloco de horas, so desta casa (mesmo formato de banco.historico_niveis)."""
-    ate = ate or datetime.now(config.FUSO)
+    ate = ate or _agora()
     passo = timedelta(hours=bloco_h)
     ini = (ate - (dias * 24 // bloco_h) * passo).replace(minute=0, second=0, microsecond=0)
     ini = ini.replace(hour=ini.hour - ini.hour % bloco_h)

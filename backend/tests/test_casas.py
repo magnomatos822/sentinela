@@ -75,7 +75,8 @@ def test_admin_sem_casa_precisa_indicar_o_ponto(monkeypatch):
     c.close()
     import app.banco as banco
     b = banco.db()
-    b.execute("INSERT INTO leituras VALUES(?,?,?,?,?)", (__import__("datetime").datetime.now(config.FUSO).isoformat(), "clima", 1, "x", "{}"))
+    from app.util import agora
+    b.execute("INSERT INTO leituras VALUES(?,?,?,?,?)", (agora().isoformat(), "clima", 1, "x", "{}"))
     b.commit()
     b.close()
     c = casas.con()

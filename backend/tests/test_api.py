@@ -55,7 +55,8 @@ def test_estado_formato_do_contrato():
     eco = next(s for s in j["setores"] if s["chave"] == "economia")
     assert eco["nivel"] is None and eco["rotulo"] == "SEM DADOS" and eco["radar"] is None
     voos = next(s for s in j["setores"] if s["chave"] == "voos")
-    assert voos["radar"]["raio_km"] == 50 and voos["radar"]["aeroporto"]["nome"] == "SBFZ"
+    # aeroporto de referencia = o mais proximo do centro do radar (default dos testes: Fortaleza)
+    assert voos["radar"]["raio_km"] == 50 and "Pinto Martins" in voos["radar"]["aeroporto"]["nome"]
     assert voos["radar"]["ac"][1]["alt"] == "ground" and voos["radar"]["ac"][0]["alt"] == 12850
     ins = next(s for s in j["setores"] if s["chave"] == "avisos")
     assert ins["resumo"] == "resumo avisos <b>cru</b>"  # texto cru: o React escapa

@@ -17,8 +17,7 @@ from fastapi.responses import JSONResponse
 from . import config
 from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, alertas, casas, contas, noticias, pacotes, lugares, observatorio, riscos, saude, tempo, tendencias
 from .coletores import VETORES
-from .config import (AEROPORTO, CASA_LAT, CASA_LON, INTERVALO_MIN, LAT, LON, RADAR_KM, RAIO_MAX_KM, RAIO_NM,
-                     ROTULO)
+from .config import (CASA_LAT, CASA_LON, INTERVALO_MIN, RADAR_KM, RAIO_MAX_KM, RAIO_NM, ROTULO)
 from .modelos import (Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, LocalUsuario, MarCosta, RiscosCard, Saude,
                       SaudeCard, TempoCard)
 from .util import agora
@@ -33,15 +32,14 @@ def montar_estado(res, geral, quando):
         r = res[chave]
         radar = None
         if r.get("radar"):
-            nome, la, lo = AEROPORTO
             radar = {**r["radar"], "centro": {"lat": CASA_LAT, "lon": CASA_LON}, "raio_km": RADAR_KM,
-                     "aeroporto": {"nome": nome, "lat": la, "lon": lo}}
+                     "aeroporto": aeronaves.aeroporto_proximo(CASA_LAT, CASA_LON)}
         setores.append({"chave": chave, "codigo": f"SEC-{i:02d}", "titulo": titulo, "nivel": r["nivel"],
                         "rotulo": ROTULO[r["nivel"]], "resumo": r["resumo"],
                         "detalhes": [{"t": d["t"], "u": d.get("u") or None} for d in r["detalhes"]],
                         "radar": radar})
     return Estado(atualizado_em=quando, geral=geral, rede=res["conectividade"]["nivel"],
-                  local={"lat": LAT, "lon": LON, "raio_nm": RAIO_NM}, setores=setores)
+                  local={"lat": CASA_LAT, "lon": CASA_LON, "raio_nm": RAIO_NM}, setores=setores)
 
 
 class Ocupado(Exception):
@@ -611,12 +609,10 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
                           raio_km: float = Query(RADAR_KM, gt=0, le=RAIO_MAX_KM)):
         """Aeronaves agora (cache de 10 s) num raio do ponto; sem lat/lon usa CASA_LAT/CASA_LON."""
         try:
-            r = aeronaves.listar(lat, lon, raio_km)
+            return aeronaves.listar(lat, lon, raio_km)  # inclui o aeroporto mais proximo do ponto
         except Exception as e:
             log.warning("aeronaves ao vivo indisponiveis: %s", e)
             raise HTTPException(502, f"fonte ADS-B indisponível ({type(e).__name__})")
-        nome, la, lo = AEROPORTO
-        return {**r, "aeroporto": {"nome": nome, "lat": la, "lon": lo}}
 
     @app.post("/api/coletar", response_model=Estado)
     def coletar():

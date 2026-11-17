@@ -1,12 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 
 from app import banco
 from app.api import Monitor, create_app
-from app.config import FUSO
 
-ATE = datetime(2026, 11, 12, 10, 30, tzinfo=FUSO)
+ATE = datetime(2026, 11, 12, 10, 30, tzinfo=timezone.utc)
 
 
 def gravar(con, quando, vetor, nivel):
@@ -23,7 +22,7 @@ def test_blocos_de_3h_com_o_maior_nivel():
     gravar(con, ATE - timedelta(hours=1), "clima", None)
     con.commit()
     h = banco.historico_niveis(con, ["saude", "clima"], dias=7, ate=ATE)
-    assert h["inicio"] == datetime(2026, 11, 5, 9, 0, tzinfo=FUSO) and h["bloco_h"] == 3 and h["blocos"] == 57
+    assert h["inicio"] == datetime(2026, 11, 5, 9, 0, tzinfo=timezone.utc) and h["bloco_h"] == 3 and h["blocos"] == 57
     assert h["niveis"]["saude"][-1] == 1 and h["niveis"]["saude"][-2] == 2 and h["niveis"]["saude"][0] is None
     assert set(h["niveis"]) == {"saude", "clima"} and all(v is None for v in h["niveis"]["clima"])
     con.close()
@@ -31,7 +30,7 @@ def test_blocos_de_3h_com_o_maior_nivel():
 
 def test_rota():
     con = banco.db()
-    gravar(con, datetime.now(FUSO) - timedelta(minutes=5), "saude", 1)
+    gravar(con, datetime.now(timezone.utc) - timedelta(minutes=5), "saude", 1)
     con.commit()
     con.close()
     c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
