@@ -63,7 +63,13 @@ describe("Painel", () => {
     const { container } = render(<Painel leitura={ok} />);
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/local", expect.anything());
-    expect(container.querySelector(".marca")?.textContent).toBe("SENTINELA //BR");
+    expect(container.querySelector(".marca")?.textContent).toBe("SentinelaBrasil · posição aproximada");   // a origem curta so aparece no celular (CSS)
+    // celular: "detalhes" abre e fecha localizacao, casa, conta e status
+    const bt = container.querySelector<HTMLButtonElement>(".lateral-detalhes")!;
+    expect(bt.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(bt);
+    expect(container.querySelector(".lateral")?.className).toContain("aberta");
+    expect(bt.textContent).toBe("fechar");
     expect(container.querySelector(".loc-val")?.textContent).toBe("Brasil");
     expect(screen.getByText("-3.717, -38.536 · posição aproximada (permita a localização)")).toBeTruthy();
     expect(container.textContent).not.toMatch(/\.env/);                  // detalhe de instalacao nao aparece

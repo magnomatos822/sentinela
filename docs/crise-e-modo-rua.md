@@ -60,6 +60,21 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
     (`ordemApoios`); check-in (`checkin` em `viagem.js`): a caminho → "Avisar que saí" abaixo do painel; chegou (≤ 50 m)
     → "Avisar que cheguei bem"; atrasado (prevista + max(10 min, 30 %)) → "Está tudo bem?" com "Estou bem" e "Preciso de
     ajuda" (SMS com a posição). Web não envia SMS sozinha nem avisa em segundo plano: só com o app aberto.
+  - **Perto e Guias (fase 4):** com crise, o primeiro filtro da aba Perto é "Para {crise}" (tipos preferidos da ficha;
+    abertos 24 h primeiro quando a ficha pede; sem tipo preferido, qualquer lugar pela distância), escolhido enquanto
+    `filtro` é `null` (não escolhido), com uma linha que explica a escolha. O selo "agora" dos Guias vem de `cen.guias`
+    (prioridade das fichas), não mais de `guiasPara`.
+  - **Incêndio e rural (fase 5):** `rua.diagnostico(fogo=…)` recebe o bloco `ambiente.fogo` do ponto da casa (FIRMS com
+    chave; no Brasil o SIPAM, sem chave) e usa a regra do card Riscos (`ambiente.motivos_fogo`): item com fonte,
+    `situacao` "incendio", guia "incendio" e condição com km e posição do incêndio mais perto; sem fonte, "incêndios
+    (FIRMS/SIPAM)" em `fontes_fora`. O vigia também consulta (no GitHub não há `FIRMS_MAP_KEY`: só SIPAM). Ficha
+    `incendio` (prioridade da chuva, hospital/clínica pela fumaça); com a casa a ≤ 3 km do fogo o plano não manda para
+    casa, e sim ao lugar preferido a ≥ 5 km do fogo. Cartão com distância e direção a partir da casa; guia "Incêndio e
+    fumaça". Seca/água ficam fora do Modo Rua (decisão do usuário: não pede ação na rua; estão no card Infraestrutura).
+    Rural: a busca de pontos usa `caixaKm`/`cacheMin` do contexto (10 km / 60 min) e, perto da casa, completa o pacote
+    (`juntarPontos`); `buscarAcesso` acha a estrada pavimentada mais próxima (motorway/trunk/primary/secondary, Overpass
+    pela área arredondada, guardada em `rua-acesso`), mostrada no SOS e no fim do SMS de ajuda ("Acesso pela CE-060 a
+    ~2 km daqui."). Teste com resposta real do Overpass em `frontend/src/teste/rua/acesso-quixeramobim.json`.
 
 ## Economia de dados e kit do pendrive
 

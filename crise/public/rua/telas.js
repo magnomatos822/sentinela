@@ -6,7 +6,7 @@
 import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
 import { FICHAS, cenario, plano, pontoPreferido } from "./cenarios.js";
-import { distanciaKm, duracao, escolherDiagnostico, guiasPara, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
+import { distanciaKm, duracao, escolherDiagnostico, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
   pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
 
 export const NIVEIS = [
@@ -21,7 +21,7 @@ export const FILTROS = [
   ["farmacia", "Farmácia", ["farmacia"]], ["posto", "Posto", ["posto"]], ["transporte", "Transporte", ["estacao", "terminal"]],
   ["bombeiros", "Bombeiros", ["bombeiros"]],
 ];
-const ICONE_GUIA = { apagao: "raio", transporte: "onibus", anoitecer: "lua", chuva: "chuva", calor: "calor", sem_sinal: "semSinal", acesso_rural: "carro" };
+const ICONE_GUIA = { apagao: "raio", transporte: "onibus", anoitecer: "lua", chuva: "chuva", incendio: "bombeiros", desordem: "escudo", protesto: "atencao", calor: "calor", sem_sinal: "semSinal", acesso_rural: "carro" };
 
 // --- utilitarios -------------------------------------------------------------------------------------------------
 export function el(tag, classe, texto) {
@@ -119,6 +119,20 @@ function detalhesCondicao(c, e, s) {
   };
   if (c.tipo === "aviso") for (const t of c.eventos || itens.filter((i) => i.tipo === "aviso").map((i) => i.texto)) linhas.push(t);
   if (c.tipo === "chuva" && item("chuva")) linhas.push(`${item("chuva").texto}${item("chuva").t ? ` por volta de ${hora(Date.parse(item("chuva").t))}` : ""}`);
+  if (c.tipo === "incendio") {
+    const i = item("incendio");
+    const casa = casaDe(e);
+    const onde = casa && c.lat != null ? `, ${pontoCardeal(rumo(casa, { lat: c.lat, lon: c.lon }))} da casa` : "";
+    linhas.push(`${i ? i.texto : "Incêndio perto"}${c.km != null ? ` · a ${km(c.km)}${onde}` : ""}`);
+    if (i && i.fonte) linhas.push(`Fonte: ${i.fonte}`);
+  }
+  if (c.tipo === "desordem" || c.tipo === "protesto") {
+    const i = item(c.tipo);
+    linhas.push(`Notícias da cidade, sem localização exata${c.veiculos ? ` · ${c.veiculos} veículos em 6 h` : ""}`);
+    for (const m of (i && i.manchetes) || []) linhas.push(`“${curto(m, 90)}”`);
+    if (c.tipo === "protesto" && (c.ruas || []).length) linhas.push(`Ruas fechadas agora perto da casa (TomTom): ${c.ruas.join("; ")}`);
+    if (c.tipo === "desordem") apoio(FICHAS.desordem, "Lugar movimentado mais perto");
+  }
   if (c.tipo === "calor" && item("calor")) linhas.push(`${item("calor").texto}${item("calor").t ? ` por volta de ${hora(Date.parse(item("calor").t))}` : ""}`);
   if (c.tipo === "apagao_regional" || c.tipo === "queda_energia") apoio(FICHAS[c.tipo], "Costuma ter gerador");
   if (c.tipo === "transporte") apoio(FICHAS.transporte, "Terminal mais perto");
@@ -323,25 +337,46 @@ export function renderNavegacao(e, raiz) {
   raiz.appendChild(el("p", "rodape", "A bússola usa só o GPS e os sensores do aparelho: funciona sem internet. Ponto do OpenStreetMap: onde fica, não se está aberto."));
 }
 
+/** Rotulo do filtro da crise na aba Perto ("Para o apagão") e a linha que explica a escolha. */
+const PARA_CRISE = { aviso: "o aviso", chuva: "a chuva", incendio: "o incêndio", desordem: "a desordem", protesto: "o protesto", apagao_regional: "o apagão", queda_energia: "a falta de luz",
+  transporte: "a greve", anoitecer: "a noite", calor: "o calor" };
+function notaCrise(f) {
+  const nomes = (f.preferidos || []).map((t) => NOMES_TIPO[t].toLowerCase());
+  const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0];
+  const base = f.destino === "abrigo" && !f.preferidos ? "o lugar firme mais perto, de qualquer tipo"
+    : f.preferidos && f.preferidos.includes("posto") ? `lugares que costumam ter gerador: ${lista}` : lista;
+  return `${f.titulo}: ${base}${f.h24 ? " (abertos 24 h primeiro)" : ""}.`;
+}
+
 export function renderPerto(e, raiz) {
   raiz.textContent = "";
   if (e.navegacao) { renderNavegacao(e, raiz); return; }
   raiz.appendChild(el("h1", "titulo", "Perto de você"));
   raiz.appendChild(el("p", "titulo-sub", "Serviços essenciais ordenados pela distância. Toque para ver o caminho."));
+  // com crise: um primeiro filtro "Para {crise}" com os tipos da ficha, escolhido ate a pessoa tocar em outro (filtro null)
+  const principal = situacao(e).cen.principal;
+  const ficha = principal ? FICHAS[principal.tipo] : null;
+  const filtro = e.filtro === "crise" && !ficha ? "todos" : (e.filtro || (ficha ? "crise" : "todos"));
   const chips = el("div", "chips");
   chips.setAttribute("role", "toolbar");
-  for (const [id, rotulo] of FILTROS) {
-    const b = botao(rotulo, "filtro", `chip${(e.filtro || "todos") === id ? " ativo" : ""}`, { valor: id });
-    b.setAttribute("aria-pressed", String((e.filtro || "todos") === id));
+  const opcoes = ficha ? [["crise", `Para ${PARA_CRISE[principal.tipo] || ficha.titulo.toLowerCase()}`, ficha.preferidos], ...FILTROS] : FILTROS;
+  for (const [id, rotulo] of opcoes) {
+    const b = botao(rotulo, "filtro", `chip${filtro === id ? " ativo" : ""}${id === "crise" ? " chip-crise" : ""}`, { valor: id });
+    b.setAttribute("aria-pressed", String(filtro === id));
     chips.appendChild(b);
   }
   raiz.appendChild(chips);
+  if (filtro === "crise") raiz.appendChild(el("p", "crise-nota", notaCrise(ficha)));
   if (!e.pos) { raiz.appendChild(el("p", "vazio", "Esperando a localização do aparelho (permita o acesso à localização).")); return; }
-  const tipos = (FILTROS.find(([id]) => id === (e.filtro || "todos")) || FILTROS[0])[2];
+  const tipos = (opcoes.find(([id]) => id === filtro) || FILTROS[0])[2];
   const todos = pontosDe(e);
   const aj = ajustesContexto(e.ctx);
   const pts = tipos ? pontosEssenciais(todos.filter((p) => tipos.includes(p.tipo)), e.pos, 20, aj.raioTipoKm)
     : pontosEssenciais(todos, e.pos, 20, aj.raioTipoKm);
+  if (filtro === "crise" && ficha.h24) {   // apagao, anoitecer: os abertos 24 h dentro do raio primeiro, depois pela distancia
+    const aberto = (p) => (p.h24 && p.km <= aj.raioTipoKm ? 1 : 0);
+    pts.sort((a, b) => aberto(b) - aberto(a) || a.km - b.km);
+  }
   if (aj.rural) raiz.appendChild(el("p", "ctx-selo", `Área rural · apoios a até ${aj.raioTipoKm} km · considere ir de carro`));
   if (!pts.length) {
     const pend = e.r && e.r.rua && e.r.rua.pontos && e.r.rua.pontos.pendente;
@@ -408,11 +443,30 @@ export function renderSos(e, raiz) {
     raiz.appendChild(mais);
   }
 
+  // rural: estrada pavimentada mais proxima, para quem vem buscar (guardada no aparelho; vale sem sinal)
+  const acesso = ajustesContexto(e.ctx).rural && e.acesso && !e.acesso.nenhum && e.pos ? e.acesso : null;
+  let extraSms = null;
+  if (acesso) {
+    const kmAc = distanciaKm(e.pos, acesso), g = rumo(e.pos, acesso);
+    const nome = acesso.nome || "estrada pavimentada";
+    const bloco = el("section", "acesso");
+    bloco.appendChild(el("h2", "sub", "Acesso pavimentado mais próximo"));
+    const v = el("p", "acesso-val com-seta");
+    v.appendChild(seta(g, e.direcao));
+    v.appendChild(document.createTextNode(`${nome} a ${km(kmAc)} · ${pontoCardeal(g)}`));
+    bloco.appendChild(v);
+    bloco.appendChild(el("p", "fraco", `Onde um carro ou ambulância chega mais fácil. Conferido às ${hora(acesso.em)} (OpenStreetMap).`));
+    raiz.appendChild(bloco);
+    extraSms = `Acesso pela ${nome} a ~${Math.max(1, Math.round(kmAc))} km daqui.`;
+  } else if (ajustesContexto(e.ctx).rural && e.acesso && e.acesso.nenhum) {
+    raiz.appendChild(el("p", "fraco", `Nenhuma estrada pavimentada mapeada a até ${e.acesso.raioKm} km.`));
+  }
+
   raiz.appendChild(el("h2", "sub", "Avisar a família por SMS"));
   const sms = el("div", "acoes");
   const contatos = e.contatos || [];
   sms.appendChild(link("Estou bem", linkSms(contatos, textoSms("bem", e.pos, e.agora)), "bt"));
-  sms.appendChild(link("Preciso de ajuda", linkSms(contatos, textoSms("ajuda", e.pos, e.agora)), "bt perigo"));
+  sms.appendChild(link("Preciso de ajuda", linkSms(contatos, textoSms("ajuda", e.pos, e.agora, extraSms)), "bt perigo"));
   raiz.appendChild(sms);
   raiz.appendChild(el("p", "fraco", contatos.length ? `Para: ${contatos.join(", ")}` : "Sem contatos salvos: o SMS abre para você escolher. Salve em ajustes."));
 
@@ -430,7 +484,7 @@ export function renderSos(e, raiz) {
 export function renderGuias(e, raiz) {
   raiz.textContent = "";
   const s = situacao(e);
-  const destaque = guiasPara(s.diag, luzDe(e), e.agora, !e.online);
+  const destaque = s.cen.guias.filter((g) => GUIAS[g]);   // condicoes do cenario, na prioridade das fichas
   const { rural } = ajustesContexto(e.ctx);
   if (e.guia && GUIAS[e.guia]) {
     const g = GUIAS[e.guia];

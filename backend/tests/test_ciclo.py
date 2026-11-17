@@ -44,6 +44,23 @@ def test_coletar_fonte_falha_usa_ultimo_dado_bom(monkeypatch):
     assert geral == 0 and anterior == 1  # geral anterior era AMARELO (economia)
 
 
+def test_notificar_titulo_sem_cidade_com_acento(monkeypatch):
+    """Regra 1: nada de cidade fixa; o titulo leva o nivel, com acento em RFC 2047 (cabecalho HTTP e latin-1)."""
+    import base64
+    enviados = []
+
+    class Resp:
+        def close(self):
+            pass
+    monkeypatch.setattr(ciclo.config, "NTFY_TOPIC", "topico-teste")
+    monkeypatch.setattr(ciclo.urllib.request, "urlopen", lambda req, timeout=None: enviados.append(req) or Resp())
+    monkeypatch.setattr(ciclo, "VETORES", vetores(0))
+    ciclo.notificar(1, {"conectividade": R(1, "x"), "voos": R(0, "y"), "economia": R(1, "z")})
+    titulo = enviados[0].get_header("Title")
+    assert titulo.startswith("=?UTF-8?B?") and base64.b64decode(titulo[10:-2]).decode() == "Sentinela: Atenção"
+    assert "Fortaleza" not in titulo and enviados[0].data.decode().startswith("Nível: Atenção")
+
+
 def test_notificar_sem_topico_nao_faz_nada(monkeypatch):
     chamou = []
     monkeypatch.setattr(ciclo.urllib.request, "urlopen", lambda *a, **k: chamou.append(a))

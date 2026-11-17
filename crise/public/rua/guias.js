@@ -53,6 +53,39 @@ export const GUIAS = {
       "Defesa Civil: 199. Bombeiros: 193.",
     ],
   },
+  incendio: {
+    titulo: "Incêndio e fumaça",
+    passos: [
+      "Afaste-se do fogo e da fumaça, nunca na direção deles; prefira áreas abertas ou já queimadas, asfalto e ruas largas.",
+      "Fumaça densa: cubra nariz e boca com um pano úmido e fique abaixado, onde o ar é mais limpo.",
+      "Em lugar fechado: feche portas e janelas, desligue o ar que puxa ar de fora e vede as frestas com panos molhados.",
+      "De carro: janelas fechadas, ar na recirculação e faróis acesos; se a fumaça cobrir a estrada, não siga.",
+      "Falta de ar, tosse forte ou dor no peito: procure atendimento (SAMU 192); crianças, idosos e quem tem asma primeiro.",
+      "Fogo começando ou se aproximando de casas: Bombeiros 193, Defesa Civil 199.",
+    ],
+  },
+  desordem: {
+    titulo: "Ataques e desordem na cidade",
+    passos: [
+      "Se der, volte para casa agora, enquanto ainda há ônibus, comércio aberto e gente na rua.",
+      "O transporte pode parar sem aviso: não conte com o último horário; combine carona ou táxi cedo.",
+      "Evite ruas vazias, paradas de ônibus isoladas e veículos parados de forma estranha.",
+      "Se não der para chegar, fique num lugar movimentado e com segurança (hospital, posto 24 h) e avise a família.",
+      "Não espalhe boatos: confira os avisos da Secretaria de Segurança e da prefeitura.",
+      "Perigo imediato: Polícia 190.",
+    ],
+  },
+  protesto: {
+    titulo: "Protesto violento",
+    passos: [
+      "Afaste-se da aglomeração e dos pontos de confronto; não vá ver nem filme de perto.",
+      "Saia pelas ruas laterais, no sentido contrário ao movimento da multidão.",
+      "Gás lacrimogêneo: afaste-se contra o vento, não esfregue os olhos e lave com água corrente.",
+      "Preso na multidão: proteja o peito com os braços, fique de pé e siga o fluxo até uma saída lateral.",
+      "Ruas bloqueadas e transporte desviado: planeje outro caminho e avise a família.",
+      "Feridos: SAMU 192. Perigo imediato: Polícia 190.",
+    ],
+  },
   calor: {
     titulo: "Calor",
     passos: [
@@ -93,7 +126,7 @@ export const GUIAS = {
   },
 };
 
-export const ORDEM = ["apagao", "transporte", "anoitecer", "chuva", "calor", "sem_sinal"];
+export const ORDEM = ["apagao", "transporte", "desordem", "protesto", "anoitecer", "chuva", "incendio", "calor", "sem_sinal"];
 
 /** Passos do guia para o contexto: a variante rural quando existe, senao a comum. */
 export function passosDe(chave, rural = false) {

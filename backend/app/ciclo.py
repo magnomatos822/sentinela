@@ -2,7 +2,7 @@
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from . import config, tendencias
+from . import alertas, config, tendencias
 from .banco import db, gravar, ultimo_bom
 from .coletores import VETORES
 from .config import ROTULO, TIMEOUT, UA, VERDE
@@ -54,7 +54,7 @@ def notificar(geral, res):
     corpo = ("Nível: %s\n" % ROTULO[geral]) + "\n".join(motivos[:5])
     try:
         req = urllib.request.Request(f"https://ntfy.sh/{topico}", data=corpo.encode("utf-8"),
-                                     headers={"Title": "Sentinela Fortaleza", "User-Agent": UA})
+                                     headers={"Title": alertas.titulo_ntfy(f"Sentinela: {ROTULO[geral]}"), "User-Agent": UA})
         urllib.request.urlopen(req, timeout=TIMEOUT).close()
     except Exception as e:
         print("  (falha ao notificar: %s)" % type(e).__name__)

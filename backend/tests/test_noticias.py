@@ -70,6 +70,20 @@ def test_categorias_palavra_inteira_exclusoes_e_ignorados():
     assert n.categorias("Apagão deixa cidade sem energia; protestos") == ["infraestrutura", "social"]
 
 
+def test_categorias_desordem_e_protesto_violento():
+    """Ondas de ataques (como as do Ceara) e protestos com violencia: so a cidade; palavras especificas."""
+    assert n.categorias("Ônibus incendiados e comércio fechado após ordem de facção em Fortaleza") == ["conflito", "desordem"]
+    assert n.categorias("Sindiônibus anuncia frota recolhida após ataques a ônibus") == ["desordem"]
+    assert "desordem" in n.categorias("Governo pede Força Nacional após onda de ataques no Ceará")
+    assert n.categorias("Protesto termina em quebra-quebra e barricadas na Avenida Bezerra de Menezes") == ["social", "protesto_violento"]
+    assert n.categorias("Manifestantes feridos em confronto com a polícia") == ["protesto_violento"]
+    # falsos positivos: saque do FGTS, ataque no futebol, tumulto so como parte de outra palavra
+    assert n.categorias("Saque do FGTS: veja o calendário") == []
+    assert n.categorias("Ataque do Fortaleza decide o jogo") == []
+    assert n.categorias("Tumultuada sessão na Câmara aprova projeto") == []
+    assert {"desordem", "protesto_violento"} <= n.SO_LOCAL            # nunca entram no "mundo"
+
+
 def test_agrupar_mesma_historia_em_varias_fontes():
     itens = [{"titulo": "Millions join Spain's general strike over housing", "fonte": "BBC", "data": "2026-11-12T13:00:00+00:00", "categorias": ["social"]},
              {"titulo": "Spain general strike: millions join over housing", "fonte": "DW", "data": "2026-11-12T14:00:00+00:00", "categorias": ["social"]},

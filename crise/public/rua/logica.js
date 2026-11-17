@@ -163,12 +163,13 @@ export function guiasPara(diag, l, agora = Date.now(), semRede = false) {
 }
 
 /** Texto do SMS (posicao com 4 casas, ~10 m: e para a familia, nao para um servico de terceiros). */
-export function textoSms(tipo, pos, agora = Date.now()) {
+export function textoSms(tipo, pos, agora = Date.now(), extra = null) {
   const h = new Date(agora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const inicio = tipo === "ajuda" ? "PRECISO DE AJUDA." : "Estou bem.";
-  if (!pos) return `${inicio} (${h}, sem localização no momento)`;
+  const fim = extra ? ` ${extra}` : "";   // ex.: acesso pavimentado mais proximo, para quem vem buscar
+  if (!pos) return `${inicio} (${h}, sem localização no momento)${fim}`;
   const ll = `${pos.lat.toFixed(4)},${pos.lon.toFixed(4)}`;
-  return `${inicio} Minha posição às ${h}: ${ll} https://maps.google.com/?q=${ll}`;
+  return `${inicio} Minha posição às ${h}: ${ll} https://maps.google.com/?q=${ll}${fim}`;
 }
 
 /** Link sms: para varios numeros ("?&body=" funciona no Android e no iPhone). */

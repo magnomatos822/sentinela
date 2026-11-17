@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { GUIAS, ORDEM, ordemPara, passosDe } from "../../crise/public/rua/guias.js";
 import { chegada, contexto, ajustesContexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, mediaCircular, minutosAPe, minutosVeiculo, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
-import { abrir, derivar, entrarConta, falhaPacote, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
+import { abrir, acessoMaisPerto, buscarAcesso, buscarPerto, caixaDe, derivar, entrarConta, falhaPacote, juntarPontos, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
 
 const FORTALEZA = { lat: -3.72, lon: -38.54 };
 const min = (ms) => Math.round(ms / 60000);
@@ -177,5 +177,55 @@ describe("atualização do app no aparelho", async () => {
     expect(precisaRecarregar({ baixados: 0, mudouEm: 500 }, 1000)).toBe(false);   // a pagina ja abriu com a versao nova
     expect(precisaRecarregar({ baixados: 0, mudouEm: 0 }, 1000)).toBe(false);
     expect(precisaRecarregar(null, 1000)).toBe(false);                            // service worker antigo nao responde
+  });
+});
+
+describe("Modo Rua · rural: busca maior e acesso pavimentado (fase 5)", () => {
+  const RESP = JSON.parse(readFileSync(`${process.cwd()}/src/teste/rua/acesso-quixeramobim.json`, "utf-8"));   // Overpass real, 11/2026
+  const SITIO = { lat: -5.2401, lon: -39.3402 };                       // ponto rural escolhido para o teste
+
+  it("caixa em volta da área arredondada: 3 km na cidade, 10 km no rural", () => {
+    const [s3, o3, n3, l3] = caixaDe(SITIO, 3).split(",").map(Number);
+    expect((n3 - s3) / 2 * 111).toBeCloseTo(3, 1);
+    expect((s3 + n3) / 2).toBeCloseTo(-5.24, 3);                       // centro = area arredondada, nao o ponto exato
+    const [s10, , n10] = caixaDe(SITIO, 10).split(",").map(Number);
+    expect((n10 - s10) / 2 * 111).toBeCloseTo(10, 1);
+    expect(l3 - o3).toBeCloseTo(n3 - s3, 2);                             // perto do equador, quase iguais
+    const [sN, oN, nN, lN] = caixaDe({ lat: 60.1, lon: 10 }, 3).split(",").map(Number);   // a 60° a correcao aparece: ~2x
+    expect((lN - oN) / (nN - sN)).toBeCloseTo(2, 1);
+  });
+
+  it("acesso mais perto na resposta real: sigla da via e distância ao ponto mais próximo dela", () => {
+    const a = acessoMaisPerto(RESP, SITIO);
+    expect(["CE-060", "CE-166", "Rodovia do Algodão"]).toContain(a.nome);
+    expect(["primary", "secondary"]).toContain(a.via);
+    expect(a.km).toBeLessThan(10);
+    // nenhum vertice de nenhuma via esta mais perto que o escolhido
+    const todos = RESP.elements.flatMap((w) => w.geometry).map((g) => distanciaKm(SITIO, g));
+    expect(Math.min(...todos)).toBeCloseTo(a.km, 1);
+    expect(acessoMaisPerto({ elements: [] }, SITIO)).toBeNull();
+  });
+
+  it("buscarAcesso e buscarPerto mandam só a área arredondada; sem via devolve 'nenhum'", async () => {
+    const urls = [];
+    const f = async (url) => { urls.push(decodeURIComponent(url)); return { ok: true, json: async () => ({ elements: [] }) }; };
+    expect(await buscarAcesso(SITIO, f, 10, 123)).toEqual({ nenhum: true, raioKm: 10, em: 123 });
+    await buscarPerto(SITIO, f, 10);
+    expect(urls[0]).toContain(`[bbox:${caixaDe(SITIO, 10)}]`);
+    expect(urls[0]).toContain('way["highway"~"^(motorway|trunk|primary|secondary)$"]');
+    expect(urls[1]).toContain(`[bbox:${caixaDe(SITIO, 10)}]`);
+    expect(urls.join(" ")).not.toContain("5.2401");                    // posicao exata nao sai do aparelho
+  });
+
+  it("juntar pontos do pacote com os buscados, sem repetir", () => {
+    const a = [{ tipo: "posto", lat: -5.1, lon: -39.1 }], b = [{ tipo: "posto", lat: -5.10001, lon: -39.10001 }, { tipo: "hospital", lat: -5.2, lon: -39.2 }];
+    expect(juntarPontos(a, b).map((p) => p.tipo)).toEqual(["posto", "hospital"]);
+    expect(juntarPontos(null, b)).toHaveLength(2);
+  });
+
+  it("SMS de ajuda com o acesso pavimentado no fim", () => {
+    const t = textoSms("ajuda", { lat: -5.2401, lon: -39.3402 }, Date.parse("2026-11-12T21:40Z"), "Acesso pela CE-060 a ~2 km daqui.");
+    expect(t).toMatch(/^PRECISO DE AJUDA\. Minha posição às 18:40: -5\.2401,-39\.3402 https:\/\/maps\.google\.com\/\?q=-5\.2401,-39\.3402 Acesso pela CE-060 a ~2 km daqui\.$/);
+    expect(textoSms("bem", null, Date.parse("2026-11-12T21:40Z"), "x")).toBe("Estou bem. (18:40, sem localização no momento) x");
   });
 });

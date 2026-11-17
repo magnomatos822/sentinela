@@ -34,7 +34,6 @@ export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade,
   return (
     <section className={`card ${cls(setor.nivel)}`} aria-labelledby={`tit-${setor.chave}`}>
       <h2>
-        <span className="sec">{setor.codigo}</span>
         <span className="tit" id={`tit-${setor.chave}`}>{setor.titulo}</span>
         <Tag rotulo={setor.rotulo} />
       </h2>

@@ -14,7 +14,7 @@ const estado = (extra = {}) => ({
   r: { lugar: "Fortaleza (CE)", emergencia: [{ nome: "SAMU", numero: "192" }, { nome: "Bombeiros", numero: "193" }, { nome: "Polícia Militar", numero: "190" },
     { nome: "Defesa Civil", numero: "199" }], rua: { casa: CASA, gerado: "2026-11-13T19:20:00Z", diagnostico: diag(), pontos: { lista: PONTOS } } },
   vigia: null, vigiaErro: null, pos: POS, precisao: 30, direcao: null, online: true, agora: AGORA, perto: null, casaPropria: null,
-  contatos: [], tema: "auto", filtro: "todos", aberto: null, guia: null, lembrada: true, ...extra });
+  contatos: [], tema: "auto", filtro: null, aberto: null, guia: null, lembrada: true, ...extra });
 
 describe("Modo Rua · Agora", () => {
   it("anoitecer longe de casa: faixa, plano com destino 24 h, cartão da condição e só os blocos relevantes", () => {
@@ -104,6 +104,77 @@ describe("Modo Rua · Agora", () => {
   });
 });
 
+describe("Modo Rua · incêndio e rural (fase 5)", () => {
+  const MEIO_DIA = Date.parse("2026-11-13T15:00:00Z");
+  const comFogo = () => {
+    const e = estado({ agora: MEIO_DIA });
+    e.r.rua.diagnostico = diag({ situacao: "incendio", frase: "Incêndio a 9 km (12 foco(s), 24 h): há fogo perto da casa.",
+      condicoes: [{ tipo: "incendio", nivel: 1, km: 9.2, lat: -3.64, lon: -38.5359 }],
+      itens: [{ tipo: "incendio", nivel: 1, texto: "Incêndio a 9 km (12 foco(s), 24 h)", fonte: "SIPAM (BDQueimadas)" }] });
+    return e;
+  };
+
+  it("cartão do incêndio com distância, direção a partir da casa e fonte; guia e filtro da crise", () => {
+    const raiz = document.createElement("div");
+    renderAgora(comFogo(), raiz);
+    expect(raiz.querySelector(".faixa-frase").textContent).toBe("Incêndio a 9 km (12 foco(s), 24 h): há fogo perto da casa.");
+    const card = raiz.querySelector(".cond");
+    expect(card.querySelector(".cond-tit").textContent).toBe("Incêndio perto");
+    expect([...card.querySelectorAll(".cond-det li")].map((l) => l.textContent))
+      .toEqual(["Incêndio a 9 km (12 foco(s), 24 h) · a 9,2 km, N da casa", "Fonte: SIPAM (BDQueimadas)"]);
+    expect(card.querySelector('[data-acao="abrir-guia"]').dataset.valor).toBe("incendio");
+    renderPerto(comFogo(), raiz);
+    expect(raiz.querySelector(".chip.ativo").textContent).toBe("Para o incêndio");
+    expect(raiz.querySelector(".crise-nota").textContent).toBe("Incêndio perto: hospital e clínica/upa.");
+  });
+
+  it("SOS no rural: acesso pavimentado com seta e no SMS de ajuda; na cidade não aparece", () => {
+    const acesso = { nome: "CE-060", via: "primary", lat: -3.76, lon: -38.52, km: 2, em: MEIO_DIA - 600000 };
+    const raiz = document.createElement("div");
+    renderSos(estado({ ctx: "rural", acesso, agora: MEIO_DIA }), raiz);
+    expect(raiz.querySelector(".acesso-val").textContent).toMatch(/^CE-060 a 2,\d km · (SE|S|L)$/);
+    const ajuda = [...raiz.querySelectorAll("a")].find((a) => a.textContent === "Preciso de ajuda");
+    expect(decodeURIComponent(ajuda.getAttribute("href"))).toMatch(/ Acesso pela CE-060 a ~2 km daqui\.$/);
+    renderSos(estado({ ctx: "urbano", acesso, agora: MEIO_DIA }), raiz);
+    expect(raiz.querySelector(".acesso")).toBeNull();
+    renderSos(estado({ ctx: "rural", acesso: { nenhum: true, raioKm: 10, em: MEIO_DIA }, agora: MEIO_DIA }), raiz);
+    expect(raiz.textContent).toContain("Nenhuma estrada pavimentada mapeada a até 10 km.");
+  });
+});
+
+describe("Modo Rua · desordem e protesto (notícias confirmadas)", () => {
+  const MEIO_DIA = Date.parse("2026-11-13T15:00:00Z");
+  it("desordem: cartão com aviso de que é notícia da cidade, manchetes, lugar movimentado; plano de ir para casa", () => {
+    const e = estado({ agora: MEIO_DIA });
+    e.r.rua.diagnostico = diag({ situacao: "desordem", frase: "Notícias de ataques e desordem na sua cidade em vários veículos: transporte e comércio podem parar.",
+      condicoes: [{ tipo: "desordem", nivel: 1, veiculos: 3, ruas: [] }],
+      itens: [{ tipo: "desordem", nivel: 1, texto: "Notícias de ataques ou desordem na sua cidade (3 veículo(s) em 6 h)", fonte: "imprensa",
+        manchetes: ["Ônibus incendiados em Fortaleza", "Comércio fechado após ordem de facção"] }] });
+    const raiz = document.createElement("div");
+    renderAgora(e, raiz);
+    expect(raiz.querySelector(".faixa-palavra").textContent).toBe("ATENÇÃO");
+    expect(raiz.querySelector(".cond-tit").textContent).toBe("Desordem na cidade");
+    const det = [...raiz.querySelectorAll(".cond-det li")].map((l) => l.textContent);
+    expect(det[0]).toBe("Notícias da cidade, sem localização exata · 3 veículos em 6 h");
+    expect(det[1]).toBe("“Ônibus incendiados em Fortaleza”");
+    expect(det.at(-1)).toMatch(/^Lugar movimentado mais perto: Hospital .* \(Hospital, 24 h\) a 157 m$/);
+    expect(raiz.querySelector(".plano-frase").textContent).toMatch(/^Vá para casa agora/);
+    expect(raiz.querySelector('.cond [data-acao="abrir-guia"]').dataset.valor).toBe("desordem");
+  });
+
+  it("protesto: ruas fechadas perto da casa (TomTom) no cartão; filtro da aba Perto", () => {
+    const e = estado({ agora: MEIO_DIA });
+    e.r.rua.diagnostico = diag({ situacao: "protesto", condicoes: [{ tipo: "protesto", nivel: 1, veiculos: 4, ruas: ["Av. Duque de Caxias → Rua Senador Pompeu"] }],
+      itens: [{ tipo: "protesto", nivel: 1, texto: "Notícias de protesto com violência na sua cidade (4 veículo(s) em 6 h)", fonte: "imprensa", manchetes: ["Quebra-quebra no Centro"] }] });
+    const raiz = document.createElement("div");
+    renderAgora(e, raiz);
+    const det = [...raiz.querySelectorAll(".cond-det li")].map((l) => l.textContent);
+    expect(det).toContain("Ruas fechadas agora perto da casa (TomTom): Av. Duque de Caxias → Rua Senador Pompeu");
+    renderPerto(e, raiz);
+    expect(raiz.querySelector(".chip.ativo").textContent).toBe("Para o protesto");
+  });
+});
+
 describe("Modo Rua · Perto", () => {
   it("abre navegação visual para o objetivo selecionado", () => {
     const raiz = document.createElement("div");
@@ -165,6 +236,43 @@ describe("Modo Rua · Perto", () => {
     expect(raiz.querySelector(".navegacao-titulo").textContent).toBe("Casa");
   });
 
+  it("crise: primeiro filtro 'Para o apagão' já escolhido, abertos 24 h primeiro e a nota da escolha", () => {
+    const pts = [...PONTOS, { tipo: "posto", lat: -3.7525, lon: -38.54, nome: "Posto 24", h24: true, tel: null },
+      { tipo: "posto", lat: -3.7505, lon: -38.54, nome: "Posto dia", h24: false, tel: null }];
+    const e = estado({ agora: Date.parse("2026-11-13T15:00:00Z") });
+    e.r.rua.pontos.lista = pts;
+    e.r.rua.diagnostico = diag({ situacao: "apagao_regional", condicoes: [{ tipo: "apagao_regional", nivel: 2 }] });
+    const raiz = document.createElement("div");
+    renderPerto(e, raiz);
+    const chips = [...raiz.querySelectorAll(".chip")];
+    expect(chips[0].textContent).toBe("Para o apagão");
+    expect(chips[0].className).toContain("ativo");
+    expect(raiz.querySelector(".crise-nota").textContent).toBe("Apagão regional: lugares que costumam ter gerador: hospital, posto e bombeiros (abertos 24 h primeiro).");
+    // hospital (24 h) e posto 24 h antes do posto que fecha, mesmo ele estando mais perto; farmácia e polícia ficam fora
+    expect([...raiz.querySelectorAll(".linha-nome")].map((n) => n.textContent)).toEqual([
+      expect.stringMatching(/^Hospital/), "Posto 24", "Posto dia"]);
+    // a pessoa escolhe "Todos": volta à lista de sempre
+    renderPerto({ ...e, filtro: "todos" }, raiz);
+    expect(raiz.querySelector(".chip.ativo").textContent).toBe("Todos");
+    expect(raiz.querySelector(".crise-nota")).toBeNull();
+    expect(raiz.querySelectorAll(".linha")).toHaveLength(5);
+  });
+
+  it("chuva: filtro da crise com qualquer tipo, pela distância; sem crise, igual a antes", () => {
+    const e = estado({ agora: Date.parse("2026-11-13T15:00:00Z") });
+    e.r.rua.diagnostico = diag({ situacao: "chuva", condicoes: [{ tipo: "chuva", nivel: 1 }] });
+    const raiz = document.createElement("div");
+    renderPerto(e, raiz);
+    expect(raiz.querySelector(".chip.ativo").textContent).toBe("Para a chuva");
+    expect(raiz.querySelector(".crise-nota").textContent).toBe("Chuva forte: o lugar firme mais perto, de qualquer tipo.");
+    expect(raiz.querySelectorAll(".linha")).toHaveLength(3);
+    renderPerto(estado({ agora: Date.parse("2026-11-13T15:00:00Z") }), raiz);   // dia tranquilo
+    expect(raiz.querySelector(".chip-crise")).toBeNull();
+    expect(raiz.querySelector(".chip.ativo").textContent).toBe("Todos");
+    renderPerto({ ...estado({ agora: Date.parse("2026-11-13T15:00:00Z") }), filtro: "crise" }, raiz);   // crise acabou com o filtro marcado
+    expect(raiz.querySelector(".chip.ativo").textContent).toBe("Todos");
+  });
+
   it("contexto rural: selo, raio ampliado e tempo de carro no bloco Casa", () => {
     const raizP = document.createElement("div");
     renderPerto(estado({ ctx: "rural" }), raizP);
@@ -188,7 +296,7 @@ describe("Modo Rua · Perto", () => {
   it("filtros, uma linha por ponto e detalhe com Google Maps e telefone", () => {
     const raiz = document.createElement("div");
     const id = "hospital:-3.7510,-38.5410";
-    renderPerto(estado({ aberto: id }), raiz);
+    renderPerto(estado({ aberto: id, agora: Date.parse("2026-11-13T15:00:00Z") }), raiz);   // meio-dia: sem crise
     expect([...raiz.querySelectorAll(".chip")].map((c) => c.textContent)).toEqual(["Todos", "Saúde", "Polícia", "Farmácia", "Posto", "Transporte", "Bombeiros"]);
     const linhas = [...raiz.querySelectorAll(".linha")];
     expect(linhas).toHaveLength(3);
@@ -228,13 +336,13 @@ describe("Modo Rua · SOS", () => {
 describe("Modo Rua · Guias e Ajustes", () => {
   it("guias com destaque da situação e passo a passo", () => {
     const e = estado();
-    e.r.rua.diagnostico = diag({ guias: ["apagao"] });
+    e.r.rua.diagnostico = diag({ situacao: "apagao_regional", guias: ["apagao"], condicoes: [{ tipo: "apagao_regional", nivel: 2 }] });
     const raiz = document.createElement("div");
     renderGuias(e, raiz);
     const bts = [...raiz.querySelectorAll(".guia-bt")];
     expect(bts[0].textContent).toBe("Apagãoagora");
     expect(bts[1].textContent).toBe("Anoitecer longe de casaagora");               // escurece em menos de 1 h
-    expect(bts).toHaveLength(7);
+    expect(bts).toHaveLength(10);
     expect(bts.at(-1).textContent).toBe("Longe da cidade");                        // na cidade, por último
     expect(raiz.querySelector(".ctx-selo")).toBeNull();
     renderGuias({ ...e, guia: "chuva" }, raiz);
@@ -245,15 +353,26 @@ describe("Modo Rua · Guias e Ajustes", () => {
     expect(raiz.querySelector(".passos li").textContent).toMatch(/tempo a pé/);
   });
 
+  it("guias: destaque pelo cenário (calor, que o diagnóstico antigo não destacava)", () => {
+    const e = estado({ agora: Date.parse("2026-11-13T15:00:00Z") });
+    e.r.rua.diagnostico = diag({ condicoes: [{ tipo: "calor", nivel: 1 }] });
+    const raiz = document.createElement("div");
+    renderGuias(e, raiz);
+    expect(raiz.querySelector(".guia-bt").textContent).toBe("Caloragora");
+    expect(raiz.querySelectorAll(".guia-bt.destaque")).toHaveLength(1);
+  });
+
   it("guias no rural: 'Longe da cidade' primeiro e passos adaptados", () => {
     const e = estado({ ctx: "rural" });
     const raiz = document.createElement("div");
     renderGuias(e, raiz);
     expect(raiz.querySelector(".ctx-selo").textContent).toBe("Área rural · passos adaptados");
     const nomes = [...raiz.querySelectorAll(".guia-bt")].map((b) => b.textContent);
-    expect(nomes[0]).toBe("Anoitecer longe de casaagora");                         // destaque continua na frente
-    expect(nomes[1]).toBe("Longe da cidade");
-    expect(nomes).toHaveLength(7);
+    // de carro, 3,7 km sao ~5 min: chega antes de escurecer, entao o anoitecer nao e condicao; o rural e
+    expect(nomes[0]).toBe("Longe da cidadeagora");
+    expect(nomes[1]).toBe("Apagão");                                              // sem destaque: a ordem de sempre
+    expect(raiz.querySelectorAll(".guia-bt.destaque")).toHaveLength(1);
+    expect(nomes).toHaveLength(10);
     renderGuias({ ...e, guia: "anoitecer" }, raiz);
     expect(raiz.querySelector(".ctx-selo")).toBeTruthy();
     expect(raiz.querySelector(".passos li").textContent).toMatch(/tempo de carro/);

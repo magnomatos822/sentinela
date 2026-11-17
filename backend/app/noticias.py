@@ -59,8 +59,21 @@ CATEGORIAS = {
     "social": ["greve geral", "general strike", "toque de recolher", "curfew", "protesto", "protestos", "protest",
                "protests", "manifestacao", "manifestacoes", "estado de emergencia", "state of emergency",
                "calamidade", "calamidade publica", "evacuacao", "evacuation", "lei marcial", "martial law"],
+    # desordem urbana por crime (ondas de ataques como as do Ceara): rua esvazia, transporte e comercio param. So a cidade.
+    # "saque" sozinho fica de fora: no Brasil e quase sempre saque do FGTS/banco.
+    "desordem": ["onibus incendiado", "onibus incendiados", "onibus queimado", "onibus queimados", "ataque a onibus",
+                 "ataques a onibus", "ataques contra onibus", "comercio fechado", "comercios fechados", "comercio fecha",
+                 "lojas fechadas", "frota recolhida", "onibus recolhidos", "recolhimento da frota", "toque de recolher",
+                 "arrastao", "arrastoes", "saques a lojas", "saque a lojas", "saques no comercio", "lojas saqueadas",
+                 "saqueadas", "saqueados", "ordem de faccao", "ordem da faccao", "salve da faccao", "forca nacional",
+                 "onda de ataques", "ataques criminosos"],
+    # protesto com violencia: aglomeracao, confronto e ruas bloqueadas. So a cidade.
+    "protesto_violento": ["quebra-quebra", "quebra quebra", "barricada", "barricadas", "pneus queimados", "queima de pneus",
+                          "confronto com a policia", "confronto com policiais", "confrontos com a policia", "bloqueio de via",
+                          "bloqueiam a via", "protesto com feridos", "manifestantes feridos", "bombas de gas",
+                          "bala de borracha", "balas de borracha", "tumulto", "tumultos"],
 }
-SO_LOCAL = {"transporte"}  # categorias que nao fazem uma manchete internacional entrar na lista do mundo
+SO_LOCAL = {"transporte", "desordem", "protesto_violento"}  # categorias que nao fazem uma manchete internacional entrar na lista do mundo
 EXCLUSOES = ["fim do surto", "fim da epidemia", "ends outbreak", "end of outbreak", "end to ebola", "outbreak over",
              "last patient", "ultimo paciente", "countdown to end", "simulado", "drill", "filme", "serie de tv",
              "jogo", "game review"]

@@ -239,6 +239,8 @@ RADAR_VELHO_S = 6 * 3600
 RUA_PONTOS_RAIO_M = 15000             # pontos seguros (OSM) em volta da casa guardados no celular para uso offline
 RUA_PONTOS_CACHE_S = 7 * 86400        # mudam devagar; o Overpass e lento (consulta em segundo plano)
 RUA_CHUVA_FORTE_MMH = 10              # chuva prevista >= isso por hora nas proximas 3 h entra no diagnostico
+RUA_DESORDEM_H = 6                    # desordem/protesto violento: noticias da cidade das ultimas 6 h...
+RUA_DESORDEM_FONTES = 3               # ...em pelo menos 3 veiculos distintos = atencao (noticia nunca passa disso)
 RUA_NOTICIAS_H = 12                   # noticias de crise da cidade mais novas que isso entram no diagnostico
 TOMTOM_KEY = os.environ.get("TOMTOM_KEY") or ""   # vias (TomTom Traffic Incidents, chave gratuita); vazio = bloco inativo
 VIAS_RAIO_KM = 10                     # ocorrencias de transito a ate isso do usuario

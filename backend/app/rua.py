@@ -13,8 +13,8 @@ import re
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from . import avisos, cache, conectividade, infraestrutura, local, noticias, tempo
-from .config import VIGIA_SITE, AMARELO, LIMIAR, RUA_CHUVA_FORTE_MMH, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO
+from . import ambiente, avisos, cache, conectividade, infraestrutura, local, noticias, tempo
+from .config import VIGIA_SITE, AMARELO, LIMIAR, RUA_CHUVA_FORTE_MMH, RUA_DESORDEM_FONTES, RUA_DESORDEM_H, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO
 from .util import get_json
 
 TIPOS_SEGUROS = [("policia", '["amenity"="police"]'), ("bombeiros", '["amenity"="fire_station"]'),
@@ -30,7 +30,15 @@ def _iso(t):
 
 
 # --- diagnostico ---------------------------------------------------------------------------------
-def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, serie=None, agora=None, radar=None):
+def _data_noticia(it):
+    try:
+        return datetime.fromisoformat(it["data"]) if it.get("data") else None
+    except ValueError:
+        return None
+
+
+def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, serie=None, agora=None, radar=None, fogo=None,
+                vias=None):
     """{"situacao", "frase", "itens": [{tipo, nivel, texto, fonte}], "guias": [...]}. Entradas ausentes (fonte fora)
     simplesmente nao geram item; `fontes_fora` lista o que nao pode ser conferido."""
     agora = agora or datetime.now(timezone.utc)
@@ -87,7 +95,27 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
                       "texto": f"Notícias de greve ou paralisação do transporte na sua cidade ({len(fontes)} veículo(s) em {RUA_NOTICIAS_H} h)",
                       "fonte": "imprensa", "manchetes": [it["titulo"] for it in transporte[:3]]})
     apagao_noticia = [it for it in recentes if "infraestrutura" in it["categorias"]]
-    outras = [it for it in recentes if it not in transporte and it not in apagao_noticia]
+    # desordem por crime e protesto violento: so a cidade, sem bairro (texto nao localiza). Atencao so com varios veiculos
+    # distintos nas ultimas RUA_DESORDEM_H horas (como o card Economia faz com falha de Pix); abaixo disso, so informa.
+    urbanos = {}
+    for cat, texto in (("desordem", "Notícias de ataques ou desordem na sua cidade"),
+                       ("protesto_violento", "Notícias de protesto com violência na sua cidade")):
+        lista = [it for it in recentes if cat in it["categorias"]]
+        if not lista:
+            continue
+        novas = [it for it in lista if _data_noticia(it) and agora - _data_noticia(it) <= timedelta(hours=RUA_DESORDEM_H)]
+        veiculos = {f for it in novas for f in (it.get("fontes") or [it.get("fonte")]) if f}
+        tipo = "desordem" if cat == "desordem" else "protesto"
+        item = {"tipo": tipo, "nivel": AMARELO if len(veiculos) >= RUA_DESORDEM_FONTES else VERDE,
+                "texto": f"{texto} ({len(veiculos)} veículo(s) em {RUA_DESORDEM_H} h)", "fonte": "imprensa",
+                "manchetes": [it["titulo"] for it in (novas or lista)[:3]], "veiculos": len(veiculos)}
+        if tipo == "protesto" and vias and vias.get("ativo"):   # ruas fechadas agora perto da casa (TomTom): a unica pista de onde
+            item["ruas"] = [" → ".join(x for x in (v.get("de"), v.get("para")) if x) or v.get("descricao") or "via sem nome"
+                            for v in vias.get("lista") or [] if v.get("nova")][:5]
+        itens.append(item)
+        urbanos[tipo] = item
+    outras = [it for it in recentes if it not in transporte and it not in apagao_noticia
+              and not {"desordem", "protesto_violento"} & set(it["categorias"])]
     if apagao_noticia:
         itens.append({"tipo": "noticia_infra", "nivel": VERDE,
                       "texto": f"Notícias de falha de energia, água ou internet na sua cidade ({len(apagao_noticia)} em {RUA_NOTICIAS_H} h)",
@@ -104,6 +132,20 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
         pico = max(fortes, key=lambda p: p["chuva"])
         itens.append({"tipo": "chuva", "nivel": AMARELO, "t": _iso(pico["t"]),
                       "texto": f"Chuva forte prevista: {pico['chuva']:.0f} mm por hora", "fonte": "Open-Meteo"})
+
+    # incendio perto da casa: mesma regra do card Riscos (ambiente.motivos_fogo: um incendio a ate 10 km ou 5 no raio)
+    incendio = None
+    if not fogo or not fogo.get("ativo"):
+        fora.append("incêndios (FIRMS/SIPAM)")
+    else:
+        motivos = ambiente.motivos_fogo(fogo)
+        if motivos:
+            nivel_fogo = max(n for n, _ in motivos)
+            perto = (fogo.get("incendios") or [{}])[0]
+            incendio = {"tipo": "incendio", "nivel": nivel_fogo, "fonte": ", ".join(fogo.get("satelites") or []) or "FIRMS/SIPAM",
+                        "texto": motivos[0][1][0].upper() + motivos[0][1][1:], "km": perto.get("km"),
+                        "lat": perto.get("lat"), "lon": perto.get("lon")}
+            itens.append(incendio)
 
     # calor: sensacao termica nas proximas 6 h, mesmos limiares do card Tempo (LIMIAR["sensacao_c"])
     am_calor, vm_calor = LIMIAR["sensacao_c"]
@@ -125,6 +167,12 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
         situacao, frase = "transporte", "Notícias de greve ou paralisação do transporte na sua cidade."
     elif any(i["tipo"] == "aviso" for i in itens):
         situacao, frase = "aviso", "Há aviso oficial ativo para a sua região."
+    elif incendio:
+        situacao, frase = "incendio", f"{incendio['texto']}: há fogo perto da casa."
+    elif urbanos.get("desordem", {}).get("nivel") == AMARELO:
+        situacao, frase = "desordem", "Notícias de ataques e desordem na sua cidade em vários veículos: transporte e comércio podem parar."
+    elif urbanos.get("protesto", {}).get("nivel") == AMARELO:
+        situacao, frase = "protesto", "Notícias de protesto com violência na sua cidade em vários veículos."
     elif fortes:
         situacao, frase = "chuva", "Chuva forte prevista nas próximas 3 horas."
     else:
@@ -138,6 +186,11 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
         guias.append("transporte")
     if fortes or any(i["tipo"] == "aviso" for i in itens):
         guias.append("chuva")
+    if incendio:
+        guias.append("incendio")
+    for tipo, item in urbanos.items():
+        if item["nivel"] == AMARELO:
+            guias.append(tipo)
     if pico_calor:
         guias.append("calor")
     return {"situacao": situacao, "frase": frase, "itens": sorted(itens, key=lambda i: -i["nivel"]), "guias": guias,
@@ -159,6 +212,11 @@ def condicoes(itens, queda_energia, internet_caiu):
     if item("aviso"):
         saida.append({"tipo": "aviso", "nivel": max(i["nivel"] for i in item("aviso")),
                       "eventos": [i["texto"] for i in item("aviso")][:3]})
+    for tipo in ("desordem", "protesto"):   # so confirmadas por varios veiculos viram condicao
+        for i in [x for x in item(tipo) if x["nivel"] >= AMARELO][:1]:
+            saida.append({"tipo": tipo, "nivel": i["nivel"], "veiculos": i.get("veiculos"), "ruas": i.get("ruas") or []})
+    for i in item("incendio")[:1]:   # posicao do incendio mais perto: o aparelho decide se a casa fica na direcao do fogo
+        saida.append({"tipo": "incendio", "nivel": i["nivel"], "km": i.get("km"), "lat": i.get("lat"), "lon": i.get("lon")})
     for tipo in ("chuva", "calor", "transporte"):
         for i in item(tipo)[:1]:
             saida.append({"tipo": tipo, "nivel": i["nivel"], "t": i.get("t")})
@@ -256,7 +314,8 @@ def montar(lat, lon):
                        regional=_seguro(lambda: conectividade.regional_para(lat, lon)),
                        avisos_ativos=[{**a, "fonte": av.get("fonte")} for a in av.get("ativos") or [] if a.get("atinge")] if av else None,
                        cidade=(noti or {}).get("cidade") if noti and not (noti.get("erros") or {}).get("cidade") else None,
-                       serie=(t or {}).get("serie"), radar=(infra or {}).get("radar"))
+                       serie=(t or {}).get("serie"), radar=(infra or {}).get("radar"),
+                       fogo=_seguro(lambda: ambiente.fogo(lat, lon)), vias=(infra or {}).get("vias"))
     return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "previsao": previsao_compacta(t),
             "pontos": pontos(lat, lon),
             "gerado": datetime.now(timezone.utc).isoformat(),

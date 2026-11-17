@@ -217,6 +217,9 @@ button.tile::after { content: ""; position: absolute; top: 18px; right: 16px; wi
   color: var(--texto); font: 500 14px/1 var(--fonte); cursor: pointer; transition: background .15s, border-color .15s; }
 .chip:hover { border-color: var(--fraco); }
 .chip.ativo { background: var(--texto); border-color: var(--texto); color: var(--fundo); font-weight: 600; }
+.chip-crise { border-color: var(--n1); font-weight: 600; }
+.chip-crise.ativo { background: var(--n1); border-color: var(--n1); color: var(--sobre-cor); }
+.crise-nota { margin: 0; font-size: 14px; color: var(--fraco); }
 .lista { list-style: none; margin: 0; padding: 0; background: var(--sup); border: 1px solid var(--linha); border-radius: var(--raio); overflow: hidden; box-shadow: var(--sombra); }
 .lista li + li { border-top: 1px solid var(--linha); }
 .lista li.aberto { background: var(--sup2); }
@@ -255,6 +258,9 @@ button.tile::after { content: ""; position: absolute; top: 18px; right: 16px; wi
 .mais-lista li + li { border-top: 1px solid var(--linha); }
 .mais-lista .bt { width: 100%; justify-content: flex-start; border: 0; border-radius: 0; color: var(--texto); font-weight: 500; padding-inline: 16px; }
 .coord { background: var(--sup); border: 1px solid var(--linha); border-radius: var(--raio); padding: 16px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--sombra); }
+.acesso { background: var(--sup); border: 1px solid var(--linha); border-radius: var(--raio); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--sombra); }
+.acesso .sub { margin: 0; }
+.acesso-val { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .coord-num { font: 600 22px/1.2 var(--mono); letter-spacing: -.01em; }
 .coord .bt { margin-top: 6px; }
 

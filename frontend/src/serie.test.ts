@@ -44,3 +44,15 @@ describe("caminho", () => {
     expect(caminho(pts, x, y, 300_000)).toBe("M0.0 1.0L5.0 2.0M15.0 3.0L20.0 4.0M40.0 5.0");
   });
 });
+
+describe("rotuloEixo (SerieTempo)", () => {
+  it("casas decimais pelo passo entre marcas, vírgula decimal, sem rótulos repetidos com chuva fraca", async () => {
+    const { rotuloEixo } = await import("./componentes/SerieTempo");
+    expect([0, 0.05, 0.1, 0.15].map((v) => rotuloEixo(v, 0.05))).toEqual(["0,00", "0,05", "0,10", "0,15"]);
+    expect([0, 0.25, 0.5].map((v) => rotuloEixo(v, 0.25))).toEqual(["0,00", "0,25", "0,50"]);
+    expect([0, 0.2, 0.4].map((v) => rotuloEixo(v, 0.2))).toEqual(["0,0", "0,2", "0,4"]);
+    expect([0, 10, 20, 1000].map((v) => rotuloEixo(v, 10))).toEqual(["0", "10", "20", "1000"]);
+    const r = [0.02, 0.04, 0.06, 0.08, 0.1].map((v) => rotuloEixo(v, 0.02));
+    expect(new Set(r).size).toBe(r.length);
+  });
+});

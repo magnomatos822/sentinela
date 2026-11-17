@@ -191,7 +191,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora, l
   const f = fontes(cards);
   return (
     <section className="visao" aria-labelledby="tit-visao">
-      <h2 id="tit-visao"><span className="sec">SEC-00</span> Visão geral</h2>
+      <h2 id="tit-visao">Visão geral</h2>
       <Briefing estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} />
       <Matriz lista={dominios(estado, cards)} agora={agora} ancora={link} hist={perto} />
       <Proximas48 cards={cards} agora={agora} ancora={link} />

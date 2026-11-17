@@ -3,7 +3,7 @@
 import { ajustesContexto, contexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
 import { FICHAS } from "./cenarios.js";
 import { anoDecimal, declinacao } from "./wmm.js";
-import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
+import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarAcesso, buscarPerto, cabecalho, juntarPontos, carregarVigia, chaveGuardada,
   chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, falhaPacote, gravar, guardarChave, ler, marcarChaveLembrada,
   marcarChaveSessao, modoRuaDaConta, pacotesRetrato } from "./rua.js";
 import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos, situacao } from "./telas.js";
@@ -52,7 +52,7 @@ export async function iniciar(doc = document) {
     : navegacaoSalva ? { destino: navegacaoSalva, modo: null, rota: null, carregando: false, erro: null } : null;
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, bussolaFonte: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
-    navegacao, filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now(),
+    navegacao, acesso: ler(ARMAZEM.acesso), filtro: null, aberto: null, guia: null, lembrada: false, agora: Date.now(),
     velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null,
     ctx: null, ctxAnt: null, ctxServ1: 0, ctxServ3: 0, ctxConf: 0 };
   aplicarTema(estado.tema, doc);
@@ -204,11 +204,18 @@ export async function iniciar(doc = document) {
         estado.bussolaFonte = "GPS em movimento";
       }
       const casa = estado.casaPropria || (estado.r && estado.r.rua && estado.r.rua.casa);
+      // longe da casa (fora do pacote) ou no rural: busca pontos com a caixa e o intervalo do contexto (rural 10 km / 60 min);
+      // no rural perto da casa, completa o pacote em vez de trocar. No rural, tambem o acesso pavimentado mais proximo.
       const longe = casa && distanciaKm(estado.pos, casa) > LONGE_DO_PACOTE_KM;
-      if (longe && navigator.onLine && Date.now() - ultimaBusca > 15 * 60000) {
+      const aj = ajustesContexto(estado.ctx);
+      if ((longe || aj.rural) && navigator.onLine && Date.now() - ultimaBusca > aj.cacheMin * 60000) {
         ultimaBusca = Date.now();
-        buscarPerto(estado.pos).then((l) => { estado.perto = l; gravar(ARMAZEM.perto, l); desenhar(); }).catch(() => {});
-      } else if (!longe) estado.perto = null;
+        const pacote = (estado.r && estado.r.rua && estado.r.rua.pontos && estado.r.rua.pontos.lista) || [];
+        buscarPerto(estado.pos, undefined, aj.caixaKm).then((l) => {
+          estado.perto = longe ? l : juntarPontos(pacote, l); gravar(ARMAZEM.perto, estado.perto); desenhar();
+        }).catch(() => {});
+        if (aj.rural) buscarAcesso(estado.pos).then((a) => { estado.acesso = a; gravar(ARMAZEM.acesso, a); desenhar(); }).catch(() => {});
+      } else if (!longe && !aj.rural) estado.perto = null;
       // contexto urbano/rural: reclassifica com os apoios do aparelho; so muda apos 2 leituras seguidas no novo (debounce, evita piscar)
       const c = contexto(estado.pos, pontosDe(estado), estado.ctxAnt);
       if (c.ctx !== estado.ctxAnt) { estado.ctxConf++; estado.ctxPendente = c.ctx; } else { estado.ctxConf = 0; estado.ctxPendente = null; }

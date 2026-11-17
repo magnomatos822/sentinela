@@ -1,6 +1,6 @@
 // Modo Rua · cenario e plano (crise/public/rua/cenarios.js): condicoes combinadas e UMA decisao para ficar seguro.
 import { describe, expect, it } from "vitest";
-import { FICHAS, cenario, condicoesDoDiagnostico, plano, pontoPreferido } from "../../crise/public/rua/cenarios.js";
+import { FICHAS, INCENDIO_CASA_KM, cenario, condicoesDoDiagnostico, plano, pontoPreferido } from "../../crise/public/rua/cenarios.js";
 import { distanciaKm, minutosAPe, minutosVeiculo } from "../../crise/public/rua/logica.js";
 
 const AGORA = Date.parse("2026-11-13T19:30:00Z");
@@ -98,5 +98,31 @@ describe("plano", () => {
     expect(plano({ cen: cen([]), pos: null, casa: CASA }).tipo).toBe("sem_posicao");
     expect(plano({ cen: cen([]), pos: POS, casa: CASA, agora: AGORA }).texto).toMatch(/^Nada fora do normal\. Casa a 3,7 km/);
     expect(plano({ cen: cen([]), pos: POS, casa: null, agora: AGORA }).texto).toBe("Nada fora do normal agora.");
+  });
+});
+
+describe("incêndio (fase 5)", () => {
+  const cenFogo = (fogo) => cenario({ diag: { condicoes: [{ tipo: "incendio", nivel: 1, km: 2, ...fogo }] }, agora: AGORA, pos: POS, casa: CASA, luz: dia(300) });
+
+  it("prioridade junto da chuva; pacote antigo com situação 'incendio' deriva a condição", () => {
+    expect(FICHAS.incendio.prioridade).toBe(FICHAS.chuva.prioridade);
+    expect(condicoesDoDiagnostico({ situacao: "incendio", itens: [{ tipo: "incendio", nivel: 1 }] })).toEqual([{ tipo: "incendio", nivel: 1 }]);
+  });
+
+  it("fogo perto da casa (≤ 3 km): não manda para casa; lugar preferido a 5 km ou mais do fogo", () => {
+    const fogo = { lat: CASA.lat + 0.01, lon: CASA.lon };                                   // ~1,1 km da casa
+    expect(distanciaKm(CASA, fogo)).toBeLessThan(INCENDIO_CASA_KM);
+    const pertoDoFogo = { tipo: "hospital", lat: CASA.lat + 0.005, lon: CASA.lon, nome: "Hospital do centro", h24: false };
+    const longeDoFogo = { tipo: "upa", lat: POS.lat - 0.03, lon: POS.lon, nome: "UPA Sul", h24: false };
+    const pl = plano({ cen: cenFogo(fogo), pos: POS, casa: CASA, pontos: [pertoDoFogo, longeDoFogo], luz: dia(300), agora: AGORA });
+    expect(pl.tipo).toBe("abrigo");
+    expect(pl.destino.nome).toBe("UPA Sul");
+    expect(pl.texto).toMatch(/^O fogo está perto da casa: não vá para lá agora\. Vá para UPA Sul, a 3,\d km\.$/);
+    expect(plano({ cen: cenFogo(fogo), pos: POS, casa: CASA, pontos: [pertoDoFogo], luz: dia(300), agora: AGORA }).tipo).toBe("abrigo_sem_ponto");
+  });
+
+  it("fogo longe da casa: plano normal de ir para casa com luz", () => {
+    const fogo = { lat: CASA.lat + 0.08, lon: CASA.lon };                                   // ~9 km ao norte
+    expect(plano({ cen: cenFogo(fogo), pos: POS, casa: CASA, pontos: [], luz: dia(300), agora: AGORA }).tipo).toBe("casa");
   });
 });

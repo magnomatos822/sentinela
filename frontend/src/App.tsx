@@ -1,5 +1,6 @@
 import { useAvisos, useConectividade, useEstado, useOffline, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
 import { ajustarEstado, deAvisos, deConectividade, deEconomia, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
+import { BarraAbas } from "./componentes/BarraAbas";
 import { FaixaAmeaca } from "./componentes/FaixaAmeaca";
 import { Lateral, horaLocal } from "./componentes/Lateral";
 import { Setor } from "./componentes/Setor";
@@ -91,6 +92,7 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
           medida já fora do normal". Notícias sozinhas nunca passam de Atenção.
         </footer>
       </main>
+      <BarraAbas estado={estado} aba={aba} modoRua={eu ? "#modo-rua" : "/crise/rua/"} />
     </div>
   );
 }

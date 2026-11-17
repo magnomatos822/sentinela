@@ -73,10 +73,14 @@ def definir_minimo(c, usuario_id, nivel_min):
     c.commit()
 
 
+def titulo_ntfy(texto):
+    """Cabecalho HTTP so aceita latin-1: titulo com acento vai em RFC 2047 (UTF-8 em base64), que o ntfy entende."""
+    return f"=?UTF-8?B?{base64.b64encode(texto.encode('utf-8')).decode()}?="
+
+
 def enviar(topico, titulo, corpo, prioridade=3, etiquetas="warning", abrir=None):
     """Publica no ntfy. Falha vira False (o ciclo segue)."""
-    # cabecalho HTTP so aceita latin-1: titulo com acento vai em RFC 2047 (UTF-8 em base64), que o ntfy entende
-    cab = {"Title": f"=?UTF-8?B?{base64.b64encode(titulo.encode('utf-8')).decode()}?=", "Priority": str(prioridade),
+    cab = {"Title": titulo_ntfy(titulo), "Priority": str(prioridade),
            "Tags": etiquetas, "User-Agent": UA}
     if abrir:
         cab["Click"] = abrir

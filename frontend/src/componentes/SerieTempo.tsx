@@ -74,6 +74,14 @@ export function marcasRotuladas(xs: number[], minPx = 64, textos?: string[]): bo
   });
 }
 
+/** Rotulo do eixo y: as casas decimais que o passo entre marcas pede (0,05 -> 2; 0,25 -> 2; 5 -> 0), virgula decimal.
+ *  O formato do valor (`formato`) fica para a dica; usa-lo no eixo repetia rotulos ("0.1 · 0.1 · 0.1") com chuva fraca. */
+export function rotuloEixo(v: number, passo: number): string {
+  let casas = 0;
+  while (casas < 4 && Math.abs(Math.round(passo * 10 ** casas) - passo * 10 ** casas) > 1e-6) casas++;
+  return v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas, useGrouping: false });
+}
+
 export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.toFixed(1), marcas = [], altura = 160, semDados, teto }: {
   titulo: string; series: Serie[]; agora: number; unidade: string; formato?: (v: number) => string; marcas?: Marca[]; altura?: number;
   teto?: number; // limite natural do eixo y (ex.: 100 para %)
@@ -121,7 +129,7 @@ export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.
         {ticksY.map((v) => (
           <g key={v}>
             <line className="grade" x1={M.esq} x2={largura - M.dir} y1={y(v)} y2={y(v)} />
-            <text className="eixo-y" x={M.esq - 6} y={y(v) + 3.5}>{formato(v)}</text>
+            <text className="eixo-y" x={M.esq - 6} y={y(v) + 3.5}>{rotuloEixo(v, passo)}</text>
           </g>
         ))}
         {ticksX.map((t) => <text key={t} className="eixo-x" x={x(t)} y={altura - 8}>{rotuloHora(t)}</text>)}

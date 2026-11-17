@@ -12,6 +12,16 @@ export const FICHAS = {
     acao: "Siga o aviso oficial e fique num lugar abrigado até ele passar." },
   chuva: { prioridade: 2, titulo: "Chuva forte", destino: "abrigo", preferidos: null, h24: false, conferir: ["chuva"], guia: "chuva",
     icone: "chuva", acao: "Abrigue-se num prédio firme; não atravesse rua alagada nem fique perto de canais." },
+  incendio: { prioridade: 2, titulo: "Incêndio perto", destino: "casa", preferidos: ["hospital", "upa"], h24: false,
+    conferir: ["fumaca"], guia: "incendio", icone: "bombeiros",
+    acao: "Afaste-se da fumaça e nunca vá na direção do fogo; em lugar fechado, feche janelas." },
+  // desordem por crime e protesto violento: noticias da cidade confirmadas por 3+ veiculos (sem bairro: o texto nao localiza)
+  desordem: { prioridade: 3, titulo: "Desordem na cidade", destino: "casa", preferidos: ["hospital", "posto", "policia"], h24: true,
+    conferir: ["escuro"], guia: "desordem", icone: "escudo",
+    acao: "Volte para casa cedo, enquanto há transporte e movimento; evite ruas vazias e paradas isoladas." },
+  protesto: { prioridade: 3, titulo: "Protesto violento", destino: "casa", preferidos: null, h24: false, conferir: ["vias"],
+    guia: "protesto", icone: "atencao",
+    acao: "Afaste-se de aglomerações e das ruas bloqueadas; não vá ver nem filme perto de confronto." },
   apagao_regional: { prioridade: 3, titulo: "Apagão regional", destino: "casa", preferidos: ["hospital", "posto", "bombeiros"],
     h24: true, conferir: ["escuro"], guia: "apagao", icone: "raio",
     acao: "Economize bateria e chegue a casa ou a um lugar com gerador antes de escurecer." },
@@ -39,7 +49,8 @@ export function condicoesDoDiagnostico(d) {
   if (Array.isArray(d.condicoes)) return d.condicoes.filter((c) => FICHAS[c.tipo]);
   const saida = [];
   const mapa = { apagao_regional: ["energia", "internet", "trafego"], queda_energia: ["energia", "noticia_infra"],
-    transporte: ["transporte"], aviso: ["aviso"], chuva: ["chuva"] };
+    transporte: ["transporte"], aviso: ["aviso"], chuva: ["chuva"], incendio: ["incendio"],
+    desordem: ["desordem"], protesto: ["protesto"] };
   if (mapa[d.situacao]) saida.push({ tipo: d.situacao, nivel: NIVEL_SITUACAO(d, mapa[d.situacao]) });
   if (d.situacao !== "apagao_regional" && (d.itens || []).some((i) => i.tipo === "internet" || i.tipo === "trafego"))
     saida.push({ tipo: "sem_internet", nivel: 1 });
@@ -84,6 +95,7 @@ export function pontoPreferido(ficha, pontos, pos, raioKm) {
 }
 
 const nomeCurto = (p, padrao) => (p.nome ? (p.nome.length > 40 ? `${p.nome.slice(0, 39)}…` : p.nome) : padrao);
+export const INCENDIO_CASA_KM = 3, INCENDIO_LONGE_KM = 5;
 const kmTxt = (v) => (v < 1 ? `${Math.round(v * 1000)} m` : `${v.toFixed(1).replace(".", ",")} km`);
 const destinoCasa = (casa, km) => ({ tipo: "casa", nome: "Casa", lat: casa.lat, lon: casa.lon, km });
 
@@ -116,6 +128,18 @@ export function plano({ cen, pos = null, casa = null, pontos = [], luz = null, a
         texto: `Abrigue-se: ${nomeCurto(ponto, "ponto mais perto")} a ${kmTxt(ponto.km)}${ponto.h24 ? ", aberto 24 h" : ""}.` };
     }
     return { tipo: "abrigo_sem_ponto", destino: null, texto: "Abrigue-se no prédio firme mais próximo e espere passar." };
+  }
+
+  // incendio com a casa a ate 3 km do fogo: ir para casa e ir na direcao dele; o lugar preferido mais perto que fique
+  // a 5 km ou mais do fogo, senao so afastar-se
+  if (p && p.tipo === "incendio" && p.lat != null && casa && distanciaKm(casa, p) <= INCENDIO_CASA_KM) {
+    const longe = pontos.filter((x) => distanciaKm(x, p) >= INCENDIO_LONGE_KM);
+    const ponto = pontoPreferido(ficha, longe, pos, aj.raioTipoKm) || pontoPreferido({ preferidos: null }, longe, pos, aj.raioTipoKm);
+    if (ponto) {
+      return { tipo: "abrigo", destino: ponto, minutos: minutosPara(ponto.km, ctx), modo,
+        texto: `O fogo está perto da casa: não vá para lá agora. Vá para ${nomeCurto(ponto, "um lugar longe da fumaça")}, a ${kmTxt(ponto.km)}.` };
+    }
+    return { tipo: "abrigo_sem_ponto", destino: null, texto: "O fogo está perto da casa: não vá para lá agora. Afaste-se da fumaça e procure um lugar fechado." };
   }
 
   if (ficha && casa) {

@@ -1,11 +1,12 @@
 // Modo Rua · dados: pacote cifrado da casa (estado + pontos), chave lembrada no aparelho, vigia na nuvem e pontos
 // buscados perto de voce (longe da casa). A tela fica em telas.js e a navegacao em app.js.
-// A posicao atual nao vai para o servidor; so o Overpass recebe a area arredondada (~1 km) quando voce esta longe.
+// A posicao atual nao vai para o servidor; so o Overpass recebe a area arredondada (~1 km) quando voce esta longe ou no rural.
 import { abrir, abrirChaveV3, baixar, cabecalho, derivar, eBinario } from "../cofre.js";
+import { distanciaKm } from "./logica.js";
 
 export { abrir, abrirChaveV3, cabecalho, derivar };
 
-export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", seguro: "rua-seguro", travessia: "rua-travessia", navegacao: "rua-navegacao", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u" };
+export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", navegacao: "rua-navegacao", acesso: "rua-acesso", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u" };
 export const ID_PESSOAL = /^[A-Za-z0-9]{8,40}$/;   // pasta do pacote pessoal (U4) no Firebase: /u/<id>/
 export const LONGE_DO_PACOTE_KM = 13;   // o pacote cobre 15 km da casa; alem disso busca perto de voce (com rede)
 const CHAVE_SESSAO = "rua-chave-sessao:";
@@ -146,17 +147,56 @@ export function lerOverpass(d) {
   return out;
 }
 
-export async function buscarPerto(pos, fetch_ = globalThis.fetch) {
-  const la = pos.lat.toFixed(2), lo = pos.lon.toFixed(2);   // area (~1 km): a posicao exata nao sai do aparelho
-  const dlat = 3 / 111, dlon = 3 / (111 * Math.max(0.1, Math.cos(pos.lat * Math.PI / 180)));   // caixa de ~3 km
-  const caixa = [Number(la) - dlat, Number(lo) - dlon, Number(la) + dlat, Number(lo) + dlon].map((v) => v.toFixed(3)).join(",");
-  const q = `[out:json][timeout:25][bbox:${caixa}];(nwr["amenity"~"^(police|fire_station|hospital|clinic|pharmacy|fuel|bus_station)$"];`
-    + `nwr["public_transport"="station"];);out center tags;`;
+/** Caixa do Overpass em volta da area arredondada (~1 km): a posicao exata nao sai do aparelho. */
+export function caixaDe(pos, km) {
+  const la = Number(pos.lat.toFixed(2)), lo = Number(pos.lon.toFixed(2));
+  const dlat = km / 111, dlon = km / (111 * Math.max(0.1, Math.cos(la * Math.PI / 180)));
+  return [la - dlat, lo - dlon, la + dlat, lo + dlon].map((v) => v.toFixed(3)).join(",");
+}
+
+/** Pontos do pacote + os buscados agora, sem repetir (mesmo tipo a ~10 m). No rural perto da casa, completa o pacote. */
+export function juntarPontos(a, b) {
+  const vistos = new Set(), saida = [];
+  for (const p of [...(a || []), ...(b || [])]) {
+    const k = `${p.tipo}:${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+    if (!vistos.has(k)) { vistos.add(k); saida.push(p); }
+  }
+  return saida;
+}
+
+/** Acesso pavimentado mais proximo (motorway/trunk/primary/secondary): o ponto da via mais perto, com o nome ou a sigla. */
+export function acessoMaisPerto(resp, pos) {
+  let melhor = null;
+  for (const w of (resp && resp.elements) || []) {
+    const tags = w.tags || {};
+    for (const g of w.geometry || []) {
+      const km = distanciaKm(pos, { lat: g.lat, lon: g.lon });
+      if (!melhor || km < melhor.km) melhor = { nome: tags.ref || tags.name || null, via: tags.highway || null, lat: g.lat, lon: g.lon, km };
+    }
+  }
+  return melhor && { ...melhor, km: Math.round(melhor.km * 10) / 10 };
+}
+
+async function overpass(q, fetch_, prazo) {
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 40000);
+  const t = setTimeout(() => ctl.abort(), prazo);
   try {
     const r = await fetch_(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`, { signal: ctl.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return lerOverpass(await r.json());
+    return await r.json();
   } finally { clearTimeout(t); }
+}
+
+/** Rural: estrada pavimentada mais proxima a ate `km` (para quem vem buscar). Guardada no aparelho para uso sem sinal. */
+export async function buscarAcesso(pos, fetch_ = globalThis.fetch, km = 10, agora = Date.now()) {
+  const q = `[out:json][timeout:25][bbox:${caixaDe(pos, km)}];way["highway"~"^(motorway|trunk|primary|secondary)$"];out tags geom qt;`;
+  const a = acessoMaisPerto(await overpass(q, fetch_, 40000), pos);
+  return a ? { ...a, em: agora } : { nenhum: true, raioKm: km, em: agora };
+}
+
+export async function buscarPerto(pos, fetch_ = globalThis.fetch, caixaKm = 3) {
+  const caixa = caixaDe(pos, caixaKm);   // 3 km na cidade, 10 km no rural (ajustesContexto)
+  const q = `[out:json][timeout:25][bbox:${caixa}];(nwr["amenity"~"^(police|fire_station|hospital|clinic|pharmacy|fuel|bus_station)$"];`
+    + `nwr["public_transport"="station"];);out center tags;`;
+  return lerOverpass(await overpass(q, fetch_, caixaKm > 3 ? 60000 : 40000));
 }

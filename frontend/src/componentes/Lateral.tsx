@@ -13,10 +13,10 @@ export const horaLocal = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit",
     minute: "2-digit" }).replace(",", "");
 
-function Item({ id, codigo, nome, nivel, ativo }: { id: string; codigo: string; nome: string; nivel: Nivel; ativo: boolean }) {
+// o endereco continua #sec-NN (links salvos); na tela, so o nome do contexto
+function Item({ id, nome, nivel, ativo }: { id: string; nome: string; nivel: Nivel; ativo: boolean }) {
   return (
     <a className={`item ${cls(nivel)}${ativo ? " ativo" : ""}`} href={`#${id}`} aria-current={ativo ? "page" : undefined}>
-      <span className="sec">{codigo}</span>
       <span className="nome">{nome}</span>
       <i className="led" />
     </a>
@@ -160,6 +160,7 @@ function SuaLocalizacao() {
 
 export function Lateral({ estado, aba, eu = null }: { estado: Estado; aba: string; eu?: Eu | null }) {
   const itens = useRef<HTMLDivElement>(null);
+  const [aberta, setAberta] = useState(false);   // celular: localizacao, casa, conta e status so com "detalhes"
 
   // centraliza a aba ativa na barra horizontal do celular (no desktop nao ha rolagem)
   useEffect(() => {
@@ -168,19 +169,24 @@ export function Lateral({ estado, aba, eu = null }: { estado: Estado; aba: strin
     if (b && a) b.scrollLeft = a.offsetLeft - (b.clientWidth - a.offsetWidth) / 2;
   }, [aba]);
 
-  const { local } = useLocal();
+  const { local, fonte } = useLocal();
+  const origemCurta = fonte === "navegador" ? "sua posição" : fonte === "lugar" ? "outro lugar" : fonte === "casa" ? "sua casa" : "posição aproximada";
   return (
-    <nav className="lateral" aria-label="Setores">
-      <div className="marca">
-        SENTINELA <span>//</span>
-        <br />
-        {local?.pais?.codigo ?? "—"}
+    <nav className={`lateral${aberta ? " aberta" : ""}`} aria-label="Setores">
+      <div className="lateral-topo">
+        <div className="marca">
+          Sentinela
+          <span className="marca-pais">{local?.pais?.nome ?? "—"}<span className="marca-origem">{` · ${origemCurta}`}</span></span>
+        </div>
+        <button type="button" className="lateral-detalhes" aria-expanded={aberta} onClick={() => setAberta(!aberta)}>
+          {aberta ? "fechar" : "detalhes"}
+        </button>
       </div>
       <SuaLocalizacao />
       <div className="itens" ref={itens}>
-        <Item id="sec-00" codigo="00" nome="Visão geral" nivel={estado.geral} ativo={aba === "sec-00"} />
+        <Item id="sec-00" nome="Visão geral" nivel={estado.geral} ativo={aba === "sec-00"} />
         {estado.setores.map((s) => (
-          <Item key={s.chave} id={idAba(s.codigo)} codigo={s.codigo.slice(-2)} nome={s.titulo} nivel={s.nivel}
+          <Item key={s.chave} id={idAba(s.codigo)} nome={s.titulo} nivel={s.nivel}
             ativo={aba === idAba(s.codigo)} />
         ))}
       </div>
