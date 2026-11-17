@@ -61,3 +61,14 @@ describe("PainelNoticias", () => {
       .toEqual(["sem data", "há 25 min", "há 2 dias"]);
   });
 });
+
+describe("ataques/desordem e protesto violento na cidade", () => {
+  it("chips próprios e essas manchetes primeiro na lista da cidade; o resto mantém a ordem", async () => {
+    const { CATEGORIAS, ordenarCidade } = await import("./PainelNoticias");
+    expect(CATEGORIAS.desordem).toBe("ataques/desordem");
+    expect(CATEGORIAS.protesto_violento).toBe("protesto violento");
+    const n = (titulo: string, categorias: string[]) => ({ titulo, categorias, fonte: "G1", fontes: ["G1"], data: null, link: null, idioma: "pt" });
+    const lista = [n("Feira de livros", []), n("Chuva forte", ["clima"]), n("Ônibus incendiados", ["desordem"]), n("Quebra-quebra", ["protesto_violento"])];
+    expect(ordenarCidade(lista as never).map((x) => x.titulo)).toEqual(["Ônibus incendiados", "Quebra-quebra", "Feira de livros", "Chuva forte"]);
+  });
+});

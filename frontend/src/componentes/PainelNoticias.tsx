@@ -7,7 +7,12 @@ import { Bloco, Reserva } from "./blocosAmbiente";
 export const CATEGORIAS: Record<string, string> = {
   conflito: "conflito/segurança", saude: "saúde/epidemia", clima: "clima/desastre", infraestrutura: "infraestrutura",
   abastecimento: "abastecimento", ciber: "ciber", social: "agitação social", transporte: "transporte parado",
+  desordem: "ataques/desordem", protesto_violento: "protesto violento",
 };
+/** Na lista da cidade, ataques/desordem e protesto violento vem primeiro (o resto mantem a ordem da fonte). */
+export const PRIMEIRO_NA_CIDADE = ["desordem", "protesto_violento"];
+export const ordenarCidade = (itens: Noticia[]) => [...itens].sort((a, b) =>
+  Number(b.categorias.some((c) => PRIMEIRO_NA_CIDADE.includes(c))) - Number(a.categorias.some((c) => PRIMEIRO_NA_CIDADE.includes(c))));
 const ORDEM = Object.keys(CATEGORIAS);
 
 /** "há 25 min", "há 3 h", "há 2 dias" (relativo a `agora`). */
@@ -100,7 +105,7 @@ export function PainelNoticias({ dados, erro, detalhes }: { dados: NoticiasCard 
       <div className="amb-grade">
         <Bloco titulo={c?.lugar ? `Sua cidade · notícias que citam ${c.lugar}` : "Sua cidade"} erro={e.cidade} classe="largo">
           {c && (c.cobertura
-            ? <Lista itens={c.itens} agora={agora} filtro={filtro} vazio={`Nenhuma notícia citando ${c.lugar} nas últimas 48 h.`} />
+            ? <Lista itens={ordenarCidade(c.itens)} agora={agora} filtro={filtro} vazio={`Nenhuma notícia citando ${c.lugar} nas últimas 48 h.`} />
             : <div className="amb-na">Sem cidade ou estado identificado para este ponto.</div>)}
           {c?.escala === "estado" && <div className="fraco">Fora do Brasil a busca usa o estado/província (sem malha de municípios).</div>}
         </Bloco>

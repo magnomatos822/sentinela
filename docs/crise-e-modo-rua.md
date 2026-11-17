@@ -75,6 +75,14 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
     (`juntarPontos`); `buscarAcesso` acha a estrada pavimentada mais próxima (motorway/trunk/primary/secondary, Overpass
     pela área arredondada, guardada em `rua-acesso`), mostrada no SOS e no fim do SMS de ajuda ("Acesso pela CE-060 a
     ~2 km daqui."). Teste com resposta real do Overpass em `frontend/src/teste/rua/acesso-quixeramobim.json`.
+  - **Desordem urbana e protesto violento:** notícias da cidade nas categorias `desordem` e `protesto_violento` viram itens
+    `desordem`/`protesto`; com ≥ `RUA_DESORDEM_FONTES` (3) veículos distintos nas últimas `RUA_DESORDEM_H` (6 h) — mesma
+    história agrupada conta cada fonte — dão Atenção (notícia nunca passa disso), `situacao`, guia e condição; abaixo
+    disso, só informam em "Por quê?" (e não caem em "outras notícias"). Sem bairro: o texto não localiza, e o cartão diz
+    "notícias da cidade, sem localização exata" com as manchetes. No protesto, as interdições novas do TomTom perto da
+    casa (`vias`, só no pacote da casa; o vigia não tem) aparecem como ruas a evitar. Fichas: desordem → casa cedo,
+    lugares 24 h movimentados (hospital, posto, polícia); protesto → afastar-se da aglomeração. Guias "Ataques e desordem
+    na cidade" e "Protesto violento". Multidão não tem fonte pública: só aparece pelas notícias e pelas ruas fechadas.
 
 ## Economia de dados e kit do pendrive
 
