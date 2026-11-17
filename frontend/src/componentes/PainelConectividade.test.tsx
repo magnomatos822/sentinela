@@ -98,7 +98,7 @@ describe("PainelConectividade", () => {
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/conectividade", expect.anything());
     const vals = [...container.querySelectorAll(".bloco .val")].map((e) => e.textContent);
-    expect(vals).toEqual(["ONLINE", "NORMAL", "R0 S0 G1", "NORMAL", "NORMAL"]);  // clima espacial entrou na infraestrutura
+    expect(vals).toEqual(["Online", "Normal", "R0 S0 G1", "Normal", "Normal"]);  // clima espacial entrou na infraestrutura
     expect(screen.getByText("GPS e rádio HF sem impacto esperado")).toBeTruthy();
     expect(screen.getByText("BGP visível 99% (318/320)")).toBeTruthy();
     expect(screen.getByText("servidores ETICE 15 ms")).toBeTruthy();
@@ -122,8 +122,8 @@ describe("PainelConectividade", () => {
     const blocosEl = [...container.querySelectorAll(".bloco")];
     // ordem: sua rede, Cinturão Digital, clima espacial, Ceará, Brasil
     expect(blocosEl[3].className).toContain("n2");
-    expect(blocosEl[3].querySelector(".val")?.textContent).toBe("QUEDA DETECTADA");
-    expect(blocosEl[4].querySelector(".val")?.textContent).toBe("SEM DADOS");
+    expect(blocosEl[3].querySelector(".val")?.textContent).toBe("Queda detectada");
+    expect(blocosEl[4].querySelector(".val")?.textContent).toBe("Sem dados");
     expect(screen.getByText("IODA indisponível (TimeoutError)")).toBeTruthy();
     expect(container.querySelector(".diagnostico")?.className).toContain("n2");
   });
@@ -166,18 +166,18 @@ describe("Cinturão Digital", () => {
     await act(async () => {});
     const bloco = [...container.querySelectorAll(".bloco")][1];
     expect(bloco.className).toContain("n1");
-    expect(bloco.querySelector(".val")?.textContent).toBe("COM PROBLEMA");
+    expect(bloco.querySelector(".val")?.textContent).toBe("Com problema");
     expect(screen.getByText("deixou de usar: ALOO TELECOM")).toBeTruthy();
     expect(container.querySelector(".diagnostico")?.textContent).toMatch(/^Cinturão Digital \(ETICE\) com problema: prefixo visível/);
   });
 
-  it("sem dados das fontes externas mostra SEM DADOS e o erro", async () => {
+  it("sem dados das fontes externas mostra Sem dados e o erro", async () => {
     servir(dados({ cinturao: cint({ estado: null, erro: "IODA indisponível (TimeoutError)", visibilidade: null, vistos: null,
       coletores: null, transito: [], erro_ripe: "RIPEstat indisponível (TimeoutError)" }) }));
     const { container } = render(<Conectado />);
     await act(async () => {});
     const bloco = [...container.querySelectorAll(".bloco")][1];
-    expect(bloco.querySelector(".val")?.textContent).toBe("SEM DADOS");
+    expect(bloco.querySelector(".val")?.textContent).toBe("Sem dados");
     expect(screen.getByText("IODA indisponível (TimeoutError) · RIPEstat indisponível (TimeoutError)")).toBeTruthy();
   });
 });

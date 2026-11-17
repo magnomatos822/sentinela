@@ -6,7 +6,7 @@ import { cls, type Estado, type Nivel } from "../tipos";
 import type { Lugar } from "../useLocalizacao";
 import { idAba } from "./VisaoGeral";
 
-const REDE: Record<string, string> = { "0": "REDE ONLINE", "1": "REDE INSTÁVEL", "2": "REDE OFFLINE", null: "REDE SEM DADOS" };
+const REDE: Record<string, string> = { "0": "Rede online", "1": "Rede instável", "2": "Rede offline", null: "Rede sem dados" };
 
 // fuso do navegador do usuario (AGENTS.md, regra 6)
 export const horaLocal = (iso: string) =>

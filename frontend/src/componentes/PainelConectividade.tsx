@@ -6,9 +6,9 @@ import type { Cinturao, Conectividade, Detalhe, InfraCard, Medida, PontoHistoric
 import { PainelInfra, ServicosEssenciais } from "./PainelInfra";
 
 const ESTADO_REG: Record<string, [string, string]> = {
-  normal: ["NORMAL", "n0"],
-  instavel: ["INSTÁVEL", "n1"],
-  queda: ["QUEDA DETECTADA", "n2"],
+  normal: ["Normal", "n0"],
+  instavel: ["Instável", "n1"],
+  queda: ["Queda detectada", "n2"],
 };
 const hora = (t: number | string) =>
   new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); // fuso do navegador
@@ -49,7 +49,7 @@ function Blocos({ c }: { c: Conectividade }) {
     <div className="blocos">
       <div className={`bloco ${rede ? classeRede : "nx"}`}>
         <div className="rot">Rede do servidor</div>
-        <div className="val">{rede ? { online: "ONLINE", instavel: "INSTÁVEL", offline: "OFFLINE" }[rede] : "—"}</div>
+        <div className="val">{rede ? { online: "Online", instavel: "Instável", offline: "Offline" }[rede] : "—"}</div>
         {c.agora && <div className="det">{`${ok}/${c.agora.destinos.length} destinos · perda ${perda}%`}</div>}
         {c.ip && <div className="det">{c.ip.provedor}</div>}
         {c.ip && <div className="det fraco">{`IP ${c.ip.ip}`}</div>}
@@ -57,7 +57,7 @@ function Blocos({ c }: { c: Conectividade }) {
       {c.cinturao && <BlocoCinturao c={c.cinturao} etice={c.agora?.etice ?? []} />}
       {c.espaco && <BlocoEspaco e={c.espaco} />}
       {(c.regional ?? []).map((r) => {
-        const [rotulo, classe] = r.estado ? ESTADO_REG[r.estado] : ["SEM DADOS", "nx"];
+        const [rotulo, classe] = r.estado ? ESTADO_REG[r.estado] : ["Sem dados", "nx"];
         return (
           <div key={r.nome} className={`bloco ${classe}`}>
             <div className="rot">{r.nome}</div>
@@ -90,7 +90,7 @@ function BlocoEspaco({ e }: { e: NonNullable<Conectividade["espaco"]> }) {
 
 function BlocoCinturao({ c, etice }: { c: Cinturao; etice: Medida["etice"] }) {
   const problema = c.problemas.length > 0;
-  const [rotulo, classe] = problema ? ["COM PROBLEMA", "n1"] : c.estado ? ESTADO_REG[c.estado] : ["SEM DADOS", "nx"];
+  const [rotulo, classe] = problema ? ["Com problema", "n1"] : c.estado ? ESTADO_REG[c.estado] : ["Sem dados", "nx"];
   const ms = etice.filter((d) => d.ms !== null).map((d) => d.ms as number);
   return (
     <div className={`bloco ${classe}`}>

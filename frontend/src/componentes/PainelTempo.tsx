@@ -110,7 +110,7 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias 
           <Bloco titulo="Observado agora na estação municipal" classe="largo"><BlocoEstacaoMunicipal m={municipal} /></Bloco>
         )}
         {tendencias?.clima || tendencias?.enso ? (
-          <Bloco titulo="Clima: últimos 24 meses e El Niño / La Niña" classe="largo"><BlocoClima t={tendencias} /></Bloco>
+          <Bloco titulo="Clima: últimos 24 meses e El Niño / La Niña" classe="largo" fechado><BlocoClima t={tendencias} /></Bloco>
         ) : null}
         <Bloco titulo="Radiação UV">
           {dados.uv ? <BlocoUv uv={dados.uv} amanha={dados.uv_amanha} /> : <div className="amb-na">Sem previsão de UV para este ponto.</div>}

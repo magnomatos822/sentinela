@@ -54,7 +54,10 @@ describe("PainelRiscos", () => {
 
   it("fonte com erro continua em bloco; reserva quando a API falha", () => {
     const { container } = render(<PainelRiscos dados={riscosCard({ sismos: null, erros: { sismos: "indisponível (TimeoutError)" } })} erro={null} detalhes={[]} />);
-    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toContain("Sismos");
+    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toContain("Sismos · fonte indisponível");
+    const sismos = [...container.querySelectorAll<HTMLDetailsElement>("details.amb-bloco")].find((d) => d.textContent?.startsWith("Sismos"))!;
+    expect(sismos.open).toBe(false);                                                      // fonte fora: bloco recolhido, só o título
+    expect(container.querySelector<HTMLDetailsElement>("details.amb-bloco")!.open).toBe(true); // os demais abertos
     expect(screen.getByText("Fonte indisponível (TimeoutError)")).toBeTruthy();
     cleanup();
     render(<PainelRiscos dados={null} erro="HTTP 502" detalhes={[{ t: "1 sismo", u: null }]} />);

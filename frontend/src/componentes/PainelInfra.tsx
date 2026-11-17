@@ -284,7 +284,7 @@ export function PainelInfra({ dados, erro }: { dados: InfraCard | null; erro: st
         <Bloco titulo="Energia elétrica (ONS)" erro={e.energia} classe="largo">{dados.energia && <BlocoEnergia e={dados.energia} agora={agora} />}</Bloco>
         <Bloco titulo="Água: reservatórios (ANA)" erro={e.agua} classe="largo">{dados.agua && <BlocoAgua a={dados.agua} />}</Bloco>
         <Bloco titulo="Combustível (ANP)" erro={e.combustivel}>{dados.combustivel && <BlocoCombustivel c={dados.combustivel} />}</Bloco>
-        <Bloco titulo="Preço dos alimentos (IBGE)" erro={e.alimentos}>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco>
+        <Bloco titulo="Preço dos alimentos (IBGE)" erro={e.alimentos} fechado>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco>
         {dados.radar && (dados.radar.cobertura || e.radar) && (
           <Bloco titulo="Quedas de internet (Cloudflare Radar)" erro={e.radar} classe="largo"><BlocoRadar r={dados.radar} agora={agora} /></Bloco>
         )}

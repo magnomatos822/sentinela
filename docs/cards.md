@@ -1,0 +1,92 @@
+# Cards, Visão geral e fontes por posição
+
+Detalhe movido do `AGENTS.md` em 11/2026, sem reescrita. As regras gerais (localização, privacidade, exceções
+decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.md).
+
+### O que já segue o princípio (a dívida do `config.py` foi quitada em 11/2026)
+
+- Horários internos do backend são UTC (`util.agora`); strings de hora que chegam ao painel são ISO e o
+  navegador formata no fuso do usuário (regra 6). Fontes por posição (Open-Meteo, mar, UV) já usavam o fuso do
+  local via `utc_offset_seconds`. A coleta de 15 min usa `CASA_LAT`/`CASA_LON` (a reserva do `.env`); não existe
+  mais ponto, fuso ou aeroporto fixos no código. Amostra de voo gravada na época do UTC−3 é convertida pela
+  linha de base de `col_voos` (offset do `ts`).
+- Já segue o princípio: barra lateral (país e posição do usuário, fuso do navegador), mapa de aeronaves
+  (`/api/aeronaves?lat&lon`; a referência de aeroporto é a mais próxima do ponto — dataset OurAirports em
+  `app/dados/aeroportos.json`, ~9,7 mil aeroportos com IATA ou médio/grande, licença ODbL com crédito em
+  `aeronaves.py`; `aeroporto` pode ser `null` e o painel formata `hora` ISO no fuso do navegador)
+  e avisos meteorológicos (`/api/avisos?lat&lon`, `app/avisos.py`: INMET no
+  Brasil, NWS nos EUA, agregador CAP da WMO nos demais; "atinge você" por polígono; o nível do card e o
+  nível geral no navegador são recalculados para a posição do usuário), tempo (`/api/tempo?lat&lon`,
+  `app/tempo.py`: Open-Meteo Forecast com `timezone=auto`, agora + séries + 7 dias + UV; nível nas próximas 48 h
+  com chuva, neve, rajada, calor, frio extremo e granizo), riscos naturais
+  (`/api/riscos?lat&lon`, `app/riscos.py`), saúde (`/api/saude-local?lat&lon`, `app/saude.py`; `/api/saude` é o
+  healthcheck), mar e costa (`/api/mar?lat&lon`, `app/mar.py`; embarcações AIS em `/api/embarcacoes?lat&lon`, `app/embarcacoes.py`: aisstream.io com `AISSTREAM_KEY`, uma conexão WebSocket contínua assina retângulos em volta dos pontos pedidos nos últimos 30 min — centro arredondado a 0,1° —, navios em memória por MMSI; informativo, socorro AIS 970/972/974 só destacado; cobertura de antenas voluntárias: em 11/2026 zero navios no Ceará, 35 em Santos em 3 min, e o painel diz "nenhum receptor cobre esta orla" em vez de lista vazia) e conectividade (`/api/conectividade?lat&lon`: a
+  rede medida é a do servidor; a visão regional da IODA é o estado/província do usuário — polígono em
+  `app/dados/regioes.json`, Natural Earth admin-1 com ISO 3166-2, casado com a IODA pelo `ne_region_id` = `diss_me`
+  — e o país; o Cinturão Digital/ETICE só aparece com o ponto em `ETICE_COBERTURA` = `BR-CE`). `local.regiao(lat, lon)`
+  dá o estado/província de qualquer ponto (limitação do dado: Fernando de Noronha vem como BR-RN). Cards por
+  posição substituem o card do backend e o nível geral via `frontend/src/nivelLocal.ts` — use esse mecanismo
+  para os próximos; `oculto: true` tira o card de quem ele não se aplica (ex.: mar no interior).
+- Cards por contexto (`VETORES` em `coletores.py`, nesta ordem): Alertas oficiais · Tempo · Mar e costa ·
+  Riscos naturais (sismos USGS, incêndios FIRMS — focos a ≤1,5 km agrupados em incêndio; amarelo só com incêndio a
+  ≤10 km ou 5 no raio de 25 km; no Brasil soma as últimas 3 h do Painel do Fogo/SIPAM, BDQueimadas/~10 min sem
+  chave, que também é a reserva de 24 h quando o FIRMS falha ou não tem chave; fora do Brasil, FIRMS só —,
+  rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só
+  eventos repentinos laranja/vermelhos, seca só no país do usuário; chuva observada pelas estações do Cemaden do
+  município do usuário — só Brasil, a consulta sai só com a UF, estação sem leitura há > 3 h não conta, "-" = 0 mm,
+  ≥ 60/100 mm em 24 h amarelo/vermelho; mapa em `componentes/MapaRiscos.tsx`; fonte sem ocorrência vira a linha
+  "Sem ocorrência")
+  · Saúde (integrada: "Hoje para sua saúde" = recomendações por regra fixa para todos/grupos sensíveis, cada uma com
+  fonte e link ao card de origem; ar CAMS; calor/frio e UV vindos do cache de Tempo; fumaça = incêndio ≤25 km do
+  cache de Riscos + PM2.5 ≥ 35; dengue/chikungunya/zika pelo InfoDengue por município — `local.municipio(lat, lon)`,
+  malha IBGE em `app/dados/municipios.json`, só Brasil, fora diz "não cobre sua região"; influenza/VSR pela FluNet
+  da OMS por país; medicamentos da rede municipal pelo BNAFAR/Hórus (API DATASUS, só Brasil; a base só lista o
+  que há em estoque, então cada consulta grava um snapshot em `saude_estoque` no SQLite e o sinal é a queda de
+  produtos distintos frente à posição guardada ≥ 3 semanas antes); surtos OMS; pólen só Europa; o UV detalhado
+  fica em Tempo) · Conectividade e
+  infraestrutura (clima espacial NOAA; "Serviços essenciais" no topo = quadro que junta energia, água, internet da
+  região e farmácia municipal do card Saúde, sem mudar nível; `/api/infraestrutura?lat&lon`, `app/infraestrutura.py`,
+  queda de tráfego de internet = Cloudflare Radar (`app/radar.py`, bloco `radar`, global, token `CLOUDFLARE_RADAR_TOKEN`):
+  o Radar não marcou nenhuma queda no Brasil em 52 semanas (11/2026), então há um detector próprio — série HTTP por hora
+  (28 dias, normalizada pela janela, por isso buscada inteira), última hora completa ÷ mediana do mesmo dia da semana e
+  hora nas 3 semanas anteriores (comparar com a semana inteira dava 0,65 em domingos normais; assim o pior normal foi
+  0,88); ≤ `RADAR_LIMIAR` 0,70 por 2 h = amarelo, no estado ou numa operadora com ≥ 1 % do tráfego humano do estado
+  (top do próprio Radar), e ≤ 0,50 para a operadora de casa quando ela é pequena no estado (série ruidosa); estado do
+  Radar (código GeoNames) casado com o ISO pelo centro dentro do polígono de `local.regiao`; o Radar recusa `location` +
+  `asn` juntos (série por operadora só com `geoId`); quedas/anomalias prontas do país como contexto (contam se ativas na
+  operadora ou nacionais); entra no diagnóstico do Modo Rua (energia + internet do Radar = apagão regional; só internet =
+  guia "sem sinal") e no vigia sem a operadora de casa (no GitHub o IP é da máquina do GitHub);
+  só Brasil: energia = carga verificada × programada do ONS da UF — UFs sem série usam o subsistema — com alerta só
+  para queda repentina frente à programada (apagão regional) e energia armazenada do subsistema; água = reservatórios
+  do SAR/ANA a ≤ 100 km, camadas inteiras baixadas e filtradas no servidor, última cópia boa em `ana_sar.json` ao lado
+  do banco porque o serviço às vezes volta vazio; combustível = resumo semanal da ANP — XLSX lido com a biblioteca padrão, links lidos da página porque o nome muda toda semana, município casado pelo nome oficial do IBGE + UF, senão o estado —, amarelo com alta ≥ 10 % de gasolina/diesel S10/GLP no período publicado; alimentos = IPCA "alimentação no domicílio" do IBGE/SIDRA da área medida do estado, senão Brasil, informativo; abastecimento perto = OpenStreetMap/Overpass em rota própria `/api/servicos-perto`, consulta numa thread porque o servidor público leva ~36 s e o nginx corta em 60 s, a rota responde `pendente` e o painel pergunta de novo em 20 s; vias = TomTom Traffic Incidents com `TOMTOM_KEY`, global, caixa de 10 km no ponto arredondado, a mesma ocorrência nos dois sentidos vira uma, amarelo só com alagamento ou 3+ interdições começadas nas últimas 6 h — as antigas, como obras, são contexto, porque em Fortaleza há ~25 permanentes; no navegador o nível do card soma rede + infraestrutura) · Tráfego aéreo · Economia (`/api/economia?lat&lon`, `app/economia.py`: cadeia mundo → país → cidade → casa; mundo = índice de alimentos da FAO e câmbio da moeda local (Frankfurter/BCE); país = safra do IBGE (LSPA, estimativa atual × safra final do ano anterior, feijão com 3 safras, quebra = queda ≥ 10 % num básico) e Banco Central (Selic, PTAX — no máximo 20 nos "últimos" —, IPCA 12 m, Focus); cidade = IPCA por item da área medida do estado; casa = orçamento digitado pelo usuário, guardado só no navegador, e meios de pagamento: status das maquininhas Mercado Pago, Pagar.me e Cielo — a Cloudflare é só informativa porque vive "parcialmente degradada" —, relatos de falha de Pix ou cartão na imprensa em 24 h — amarelo com 5 ou mais veículos distintos — e queda regional de internet ou energia; vermelho com 2 ou mais maquininhas fora e queda regional; estoques da CONAB declarados sem fonte) · Notícias (`/api/noticias?lat&lon`, `app/noticias.py`: sua cidade = busca do Google News pelo nome oficial do município — código IBGE → API de localidades — + UF, fora do Brasil o estado/província; seu país = manchetes da edição do Google News pelo código do país; mundo = feeds internacionais só com categoria de crise; categorias por palavra inteira com exclusões, mesma história em várias fontes agrupada; gráfico de 6 h só com a cidade, porque RSS guarda poucas horas; informativo, sempre VERDE — texto nunca decide risco). Um dado novo entra no
+  card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
+  avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
+- Visão geral (`componentes/VisaoGeral.tsx`, lógica pura em `frontend/src/visao.ts`): monta-se no navegador a partir dos cards já calculados para a posição — briefing "por que este nível" com o que fazer, próximas 48 h (chuva forte, rajadas, calor, pico do ar, ressaca, maior preamar, avisos), matriz de domínios ordenada pela atenção, saúde das fontes e "desde sua última visita" (localStorage). Histórico de 7 dias em `/api/historico` (blocos de 3 h, leituras da coleta de 15 min): só existe para o ponto do `.env` e some com o usuário a > 25 km dele. Card novo que tenha motivos, eventos futuros ou fontes deve entrar em `visao.ts`.
+- Tendências de 2 anos (M3, `/api/tendencias?lat&lon`, `app/tendencias.py`, informativo): chuva e temperatura mensais
+  × normal 1991–2020 no ponto (Open-Meteo Arquivo/ERA5; a normal fica no disco sem prazo; "% do normal" só com normal
+  ≥ 30 mm/mês — na estação seca, mm lado a lado), El Niño/La Niña (ONI da NOAA, efeito típico por macrorregião
+  IBGE), dengue (InfoDengue, 104 semanas), energia armazenada (ONS), alimentos (IPCA); fontes sem histórico
+  (reservatórios, combustível, chuva Cemaden) gravadas um valor por dia em `historico_diario` pelo ciclo de 15 min
+  (`tendencias.registrar_casa`, só o ponto do `.env`, 2 anos). Aparece no card Tempo ("Clima: últimos 24 meses") e
+  na Visão geral (pequenos múltiplos).
+- Fonte municipal: Observatório de Riscos Climáticos da Prefeitura de Fortaleza (`app/observatorio.py`, componentes em
+  `frontend/src/componentes/Observatorio.tsx`). Cobertura por código IBGE em `OBS_COBERTURA_IBGE` (como `ETICE_COBERTURA`);
+  fora dela os blocos voltam `{"cobertura": false}` sem consultar nada e o painel não mostra o bloco (a regra genérica é a
+  alternativa). Páginas HTML lidas de forma tolerante (`ForaDoFormato` desliga só o bloco; disco com `OBS_VELHO_S` = 12 h),
+  testadas contra cópias reais aparadas em `backend/tests/fixtures/observatorio` — ao mudar o layout do site, atualize as
+  fixtures. Usos: **Saúde** `calor_oficial` = nível do Protocolo de Calor e Saúde (1 Monitoramento … 5 Resposta ampliada, UTCI,
+  vale para o município todo; Alerta → amarelo, Emergência/Resposta ampliada → vermelho, 1–2 informativo) substitui a regra
+  genérica de calor (o frio genérico continua) e as recomendações citam o texto do protocolo; **Tempo** `/api/municipal` =
+  estação municipal ativa mais próxima a ≤ `OBS_ESTACAO_KM` (10 km), leitura do holograma ≤ 3 h, posição casada pelo id do
+  painel de calor; **Riscos** `chuva_municipal` (mesmos limiares 60/100 mm do Cemaden, estações ≤ 10 km), `ocorrencias` da
+  Defesa Civil (sazonalidade por mês e totais, base com atraso explícito) e `recursos` (limpeza de canais e lagoas) como
+  contexto. Os quatro blocos são `opcionais` no `consultar` e só contam em "saúde das fontes" onde cobrem. Nos testes, o
+  `conftest` corta a rede de `observatorio.http_get`.
+- Gráficos de tempo usam `frontend/src/componentes/SerieTempo.tsx`: passado apagado, linha "agora", previsão
+  viva, fuso do navegador. Janelas por tipo de dado: previsão = "agora + o que vem" (com contexto do passado);
+  eventos = "o que aconteceu" (recente em destaque). Cards novos seguem o mesmo componente.
+- Seletor de janela no topo (`frontend/src/janela.tsx`, `useJanela()`): Agora = só valores atuais e o que está
+  ativo (sem gráficos); 24 h (padrão) e 7 dias = horizonte para trás e para frente, cortado no limite da fonte,
+  com a janela real no título. O backend recebe `janela=24h|7d` (`JANELAS` em `config.py`). Avisos e aeronaves
+  não dependem da janela (vigente/ao vivo).

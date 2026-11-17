@@ -114,12 +114,12 @@ export function PainelRiscos({ dados, erro, detalhes }: { dados: RiscosCard | nu
           <Bloco titulo="Rios e cheias" erro={e.rios}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco>
         )}
         {(e.ocorrencias || dados.ocorrencias?.cobertura) && (
-          <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias}>
+          <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias} fechado>
             {dados.ocorrencias?.cobertura && <BlocoOcorrencias o={dados.ocorrencias} />}
           </Bloco>
         )}
         {(e.recursos || dados.recursos?.cobertura) && (
-          <Bloco titulo="Limpeza de canais e lagoas" erro={e.recursos}>
+          <Bloco titulo="Limpeza de canais e lagoas" erro={e.recursos} fechado>
             {dados.recursos?.cobertura && <BlocoRecursos r={dados.recursos} />}
           </Bloco>
         )}

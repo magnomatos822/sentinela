@@ -155,7 +155,7 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
         <Bloco titulo="Orçamento da sua casa" classe="largo">
           {c?.cobertura && c.itens ? <Orcamento itens={c.itens} /> : <div className="amb-na">Precisa do IPCA da sua cidade (só Brasil).</div>}
         </Bloco>
-        <Bloco titulo="Safra de alimentos (IBGE)" erro={e.safra}>
+        <Bloco titulo="Safra de alimentos (IBGE)" erro={e.safra} fechado>
           {s && (s.cobertura ? (
             <>
               <div className="tab-saude" role="table" aria-label="Safra frente ao ano anterior">
@@ -173,7 +173,7 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
             </>
           ) : <div className="amb-na">Fonte não cobre sua região (só Brasil).</div>)}
         </Bloco>
-        <Bloco titulo="Juros, dólar e inflação (Banco Central)" erro={e.macro}>
+        <Bloco titulo="Juros, dólar e inflação (Banco Central)" erro={e.macro} fechado>
           {m && (m.cobertura ? (
             <>
               <div className="mar-agora">
@@ -186,7 +186,7 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
             </>
           ) : <div className="amb-na">Fonte não cobre sua região (só Brasil).</div>)}
         </Bloco>
-        <Bloco titulo="Alimentos no mundo (FAO)" erro={e.mundo}>
+        <Bloco titulo="Alimentos no mundo (FAO)" erro={e.mundo} fechado>
           {mu && (
             <>
               <div className="aqi-cab">

@@ -101,6 +101,14 @@ describe("visão geral: tela", () => {
     expect(container.querySelector(".vg-fontes")?.textContent).toMatch(/fontes respondendo/);
     await waitFor(() => expect(container.querySelectorAll(".vg-tira").length).toBe(2));
     expect(container.querySelector(".vg-dom")?.getAttribute("href")).toMatch(/^#sec-\d\d$/);
+    // ordem: por que o nivel e o que fazer, dominios, proximas 48 h, fontes; tendencias e copias so em "ver mais" (recolhido)
+    const ordem = [...container.querySelectorAll(".visao > section, .visao > div, .visao > details")].map((n) => n.className.split(" ")[0]);
+    expect(ordem.slice(0, 4)).toEqual(["vg-brief", "vg-matriz", "vg-48", "vg-fontes"]);
+    const mais = container.querySelector<HTMLDetailsElement>(".vg-mais");
+    if (mais) {
+      expect(mais.open).toBe(false);
+      expect(ordem.at(-1)).toBe("vg-mais");
+    }
   });
 
   it("longe do ponto de coleta o histórico some com aviso", async () => {

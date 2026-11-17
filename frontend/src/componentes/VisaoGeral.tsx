@@ -193,14 +193,19 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora, l
     <section className="visao" aria-labelledby="tit-visao">
       <h2 id="tit-visao"><span className="sec">SEC-00</span> Visão geral</h2>
       <Briefing estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} />
-      <Proximas48 cards={cards} agora={agora} ancora={link} />
-      {cards.tendencias?.dados && <TendenciasVisao t={cards.tendencias.dados} ancora={link} />}
       <Matriz lista={dominios(estado, cards)} agora={agora} ancora={link} hist={perto} />
+      <Proximas48 cards={cards} agora={agora} ancora={link} />
       <div className={`vg-fontes ${f.fora.length ? "n1" : "n0"}`}>
         <i className="led" />{`${f.ok} de ${f.total} fontes respondendo`}{f.fora.length ? ` · fora: ${f.fora.join(", ")}` : ""}
         {hist && !perto && <span className="fraco"> · histórico de 7 dias oculto: só existe para o ponto de coleta do servidor</span>}
       </div>
-      {copias?.hd && copias.drive && <Copias b={copias} />}
+      {(cards.tendencias?.dados || (copias?.hd && copias.drive)) && (
+        <details className="vg-mais">
+          <summary>Ver mais: tendências de 2 anos e cópias de segurança</summary>
+          {cards.tendencias?.dados && <TendenciasVisao t={cards.tendencias.dados} ancora={link} />}
+          {copias?.hd && copias.drive && <Copias b={copias} />}
+        </details>
+      )}
     </section>
   );
 }

@@ -17,12 +17,14 @@ export function posicaoAqi(aqi: number): number {
   return Math.min(1, (k + Math.min(1, Math.max(0, (aqi - min) / (max - min)))) / FAIXAS_AQI.length);
 }
 
-export function Bloco({ titulo, erro, children, classe = "" }: { titulo: string; erro?: string; children: ReactNode; classe?: string }) {
+/** Bloco recolhivel de um card: aberto por padrao; com a fonte fora ou marcado `fechado` (contexto, historico) comeca
+ *  recolhido e mostra so o titulo. O resumo do card e os motivos do nivel ficam sempre visiveis, fora dos blocos. */
+export function Bloco({ titulo, erro, children, classe = "", fechado = false }: { titulo: string; erro?: string; children: ReactNode; classe?: string; fechado?: boolean }) {
   return (
-    <section className={`amb-bloco ${classe}`}>
-      <h3 className="amb-tit">{titulo}</h3>
+    <details className={`amb-bloco ${classe}`} open={!erro && !fechado}>
+      <summary className="amb-tit">{titulo}{erro && <span className="amb-fora-tit"> · fonte indisponível</span>}</summary>
       {erro ? <div className="amb-fora">{`Fonte ${erro}`}</div> : children}
-    </section>
+    </details>
   );
 }
 

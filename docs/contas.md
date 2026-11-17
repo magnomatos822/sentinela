@@ -1,0 +1,54 @@
+# Contas, casa, alertas e pacotes por pessoa
+
+Detalhe movido do `AGENTS.md` em 11/2026, sem reescrita. As regras gerais (localização, privacidade, exceções
+decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.md).
+
+### Contas e acesso de fora (U1 de 4, família e amigos)
+
+- Toda a API exige login (middleware em `api.py`), salvo `LIVRES` (healthcheck, entrar, eu, sair) e
+  `/api/conta/convite/*`; uma varredura em `tests/test_contas.py` garante que rota nova nasce protegida. `ADMIN`
+  (coleta forçada, cache, backup, retrato, publicação, convites, usuários) é só do administrador. `INTERNOS`
+  (retrato e publicação) aceitam o cabeçalho `X-Sentinela-Interno` = `SENTINELA_INTERNO` do `.env` (publicador e
+  `kit-crise.sh`). POST/DELETE com `Origin` de outro host recebem 403 (CSRF).
+- `app/contas.py`: convites de uso único (7 dias; no banco só o hash do token), senha em `scrypt`, sessão em cookie
+  `HttpOnly`/`SameSite=Lax`/`Secure` em https ou `*.ts.net` (30 dias, no banco só o hash), bloqueio de 15 min após
+  10 erros por login/IP, mesmo erro para login inexistente e senha errada. Primeiro administrador:
+  `docker compose exec backend python -m app.contas primeiro-admin` (só sem usuários).
+- Frontend: `src/conta.tsx` (barreira em `App`, `/convite/<token>`, Pessoas em `#pessoas` só para admin, Sair na
+  lateral); 401 em qualquer consulta dispara `EVENTO_SESSAO` e volta à tela de entrar; o service worker nunca guarda
+  `/api/conta/*` e sair apaga as cópias da API do aparelho.
+- Acesso de fora: Tailscale Funnel (`docker compose --profile publico up -d`, `publico/funnel.json`, `TS_AUTHKEY`),
+  endereço fixo `https://<TS_NOME>.<rede>.ts.net` sem domínio; `SENTINELA_URL` monta os links de convite.
+- Nos testes, `conftest` desliga o login (`config.EXIGIR_LOGIN = False`); os testes de contas ligam.
+- Casa por pessoa (U2, `app/casas.py`): uma casa por conta, ponto cifrado (AES-256-GCM, associado ao id da conta) com
+  `CASAS_CHAVE` do `.env`, que não vai nas réplicas — perdê-la obriga a recadastrar as casas. Rotas `GET/PUT/DELETE
+  /api/conta/casa` só da própria conta (não existe rota para ver a casa de outra pessoa). Ciclo de casas em thread a cada
+  `CASAS_INTERVALO_MIN` (30 min, cota grátis do TomTom): nível de cada contexto pelas mesmas funções por ponto do painel
+  (`niveis_do_ponto`, cache por ponto) em `historico_casa` (30 dias); `/api/historico` devolve o da casa de quem está
+  logado. O ciclo de 15 min do `.env` continua (card-base, aeronaves, rede), mas nunca preenche a casa de uma conta.
+  Cada pessoa indica a própria casa; mudar de casa apaga o histórico antigo; remover a pessoa apaga casa e
+  histórico. Painel: "Minha casa" na lateral (busca ou "estou em casa agora"); sem GPS nem lugar, o ponto efetivo é a
+  casa (`fonte: "casa"`); "ver minha casa" usa o lugar com `casa: true` e a faixa diz "Vendo sua casa".
+- Regra 7 (privacidade), com contas: a casa que a pessoa cadastra fica gravada cifrada porque a coleta precisa dela; a
+  posição do GPS continua nunca sendo gravada.
+- Alertas por pessoa (U3, `app/alertas.py`): tópico ntfy próprio e aleatório por conta (tabela `alertas`, trocável),
+  disparado pelo ciclo de casas só quando o nível geral da casa sobe até o mínimo escolhido (amarelo ou vermelho) e uma
+  vez quando volta ao normal. A mensagem passa pelo ntfy.sh público: só o nome da casa, o nível e os contextos — nunca
+  coordenadas, endereço ou texto de fonte. Título em RFC 2047 (acentos). Rotas `GET/POST /api/conta/alertas` (ações
+  ativar, desativar, trocar, mínimo, teste), só da própria conta; página `#alertas` no painel. O `NTFY_TOPIC` global
+  do `.env` continua avisando o ponto do ciclo de 15 min. Nos testes, `conftest` bloqueia envio real (`enviar_fn`).
+- Página de crise e Modo Rua por pessoa (U4, `app/pacotes.py`): o navegador gera um par ECDH P-256 (`src/modoRua.tsx`,
+  página `#modo-rua`) e cifra a privada com a senha da conta (PBKDF2-SHA256 600 mil + AES-GCM); o servidor guarda a
+  pública e a privada já cifrada (tabela `pacotes`) e não conhece a senha. A ativação acontece **no login**
+  (`ativarSePreciso` em `modoRua.tsx`, chamado por `Entrar`/`AceitarConvite` com a senha ainda na mão: confere
+  `/api/conta/modo-rua` e, se não configurado, gera o par e envia — silencioso, não atrapalha o login), para o card
+  `#modo-rua` nunca pedir a senha de novo; o campo manual só aparece em sessão restaurada por cookie antes da primeira
+  ativação (a senha não fica gravada em lugar nenhum: só em memória até o primeiro reload). O ciclo de casas monta o pacote de cada pessoa
+  com casa e chave (`crise.montar` no ponto da casa, separado em estado/pontos) no formato v3: `SNT3` | pública efêmera
+  (65) | iv | AES-GCM(gzip(JSON)), chave = HKDF-SHA256(ECDH, sal = pública efêmera, info `sentinela-v3`); conteúdo igual
+  repete os bytes (304). Publicação: `/api/publicacao/usuarios.tar` (publicador, chave interna) → Firebase
+  `/u/<id_publico>/{estado.bin, pontos.bin, chave.json}`; local `/crise/u/...` → `/api/pacote/{id}/{arquivo}`, só para o
+  dono (outra pessoa recebe 404) ou o publicador. No celular, `cofre.js` (`abrirChaveV3`, v3 em `abrir`) e
+  `rua/app.js` (`idPessoal`: `?u=<id>` fica no aparelho e sai do endereço; chave lembrada por `u:<id>`). Interoperabilidade
+  Python↔navegador testada com fixture gerada pelo backend (`frontend/src/teste/v3/`, `v3.test.js`). O pacote da casa
+  do servidor (`CRISE_SENHA`, v2) e o kit do pendrive continuam. Pendente (U4b): vigia na nuvem por pessoa.

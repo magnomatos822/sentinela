@@ -194,7 +194,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
             ))}
         </Bloco>
 
-        <Bloco titulo="Surtos de doenças (OMS)" erro={e.surtos} classe="largo">
+        <Bloco titulo="Surtos de doenças (OMS)" erro={e.surtos} classe="largo" fechado>
           {surtos && (
             <>
               <div className="amb-txt">
@@ -215,7 +215,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
             </>
           )}
         </Bloco>
-        {dados.ar && dados.ar.polen.length > 0 && <Bloco titulo="Pólen"><BlocoPolen polen={dados.ar.polen} /></Bloco>}
+        {dados.ar && dados.ar.polen.length > 0 && <Bloco titulo="Pólen" fechado><BlocoPolen polen={dados.ar.polen} /></Bloco>}
       </div>
       <div className="sub">
         {"Ar pelo CAMS (~40 km); calor e UV da previsão do card Tempo; fumaça cruza incêndios do card Riscos com o PM2.5; "

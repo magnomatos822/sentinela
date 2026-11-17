@@ -19,7 +19,7 @@ describe("Painel", () => {
     expect(container.querySelectorAll(".lateral .item")).toHaveLength(10);
     expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-00");
     expect(container.querySelector(".geral")?.className).toContain("n1");
-    expect(screen.getByText("REDE ONLINE")).toBeTruthy();
+    expect(screen.getByText("Rede online")).toBeTruthy();
     expect(container.querySelector(".vg-dom.nx")).toBeTruthy(); // nivel null -> cinza
   });
 
