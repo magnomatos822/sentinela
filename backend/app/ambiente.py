@@ -11,7 +11,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import cache, config
+from . import cache, config, local
 from .config import (AMARELO, AMB_AQI, AMB_CACHE_S, AMB_FOGO_AGRUPAR_KM, AMB_FOGO_INCENDIOS, AMB_FOGO_PERTO_KM,
                      AR_MAX_FUTURO_H, JANELAS,
                      AMB_FOGO_DIAS, AMB_FOGO_RAIO_KM, AMB_RIO_FATOR, AMB_RIO_FUTURO_D, AMB_RIO_PASSADO_D,
@@ -31,6 +31,13 @@ FIRMS_MAX_DIAS = 5
 # devolvia zero focos no Brasil inteiro enquanto os outros dois traziam ~6300 (o card diria "nenhum foco").
 FIRMS_FONTES = [("VIIRS_NOAA21_NRT", "VIIRS NOAA-21"), ("VIIRS_NOAA20_NRT", "VIIRS NOAA-20")]
 FIRMS_RESERVA = ("MODIS_NRT", "MODIS")
+# Painel do Fogo (SIPAM): BDQueimadas/INPE nacional com ~10 min de publicacao, sem chave e sem parametro de caixa
+# (o filtro por raio e daqui). No Brasil complementa com as ultimas 3 h (o FIRMS NRT demora ~3 h para publicar) e
+# serve de reserva (24 h) quando o FIRMS falha ou nao tem chave; fora do Brasil nao cobre (regra 3 do AGENTS.md).
+SIPAM_FOCOS = "https://panorama.sipam.gov.br/painel-do-fogo/api/v1/focos/censipam?horas={horas}"
+SIPAM_FRESCO_H = 3
+SIPAM_RESERVA_H = 24
+SIPAM_NOME = "SIPAM (BDQueimadas)"
 
 # (chave Open-Meteo, nome, referencia OMS em ug/m3 — diretrizes 2021, medias de 24 h; O3: 8 h)
 POLUENTES = [("pm2_5", "PM2.5", 15), ("pm10", "PM10", 45), ("ozone", "O₃", 100), ("nitrogen_dioxide", "NO₂", 25),
@@ -179,6 +186,19 @@ def _deteccao(r):
         return None
 
 
+def _sipam(horas):
+    """Focos do Painel do Fogo (SIPAM) no formato do CSV do FIRMS, para reaproveitar deteccao/confianca/dedup.
+    A API nao tem caixa: devolve o pais inteiro e o raio e aplicado em `fogo`."""
+    linhas = []
+    for f in get_json(SIPAM_FOCOS.format(horas=horas)) or []:
+        g = (f.get("geom") or {}).get("coordinates") or []
+        if len(g) < 2:
+            continue
+        linhas.append({"latitude": g[1], "longitude": g[0], "acq_date": f.get("acq_date"),
+                       "acq_time": f.get("acq_time"), "confidence": f.get("confidence"), "frp": f.get("frp")})
+    return linhas
+
+
 CONFIANCA = {"l": 0, "n": 1, "h": 2}  # VIIRS: low/nominal/high
 
 
@@ -213,31 +233,45 @@ def agrupar_focos(focos, raio_km=AMB_FOGO_AGRUPAR_KM):
 
 def fogo(lat, lon, agora=None):
     """Focos a ate AMB_FOGO_RAIO_KM nas ultimas 24 h. Junta VIIRS NOAA-21 e NOAA-20 (sem repetir o mesmo foco);
-    se os dois falharem ou vierem vazios, tenta o MODIS. Informa quais satelites responderam, porque "zero
-    focos" e "fonte parada" so se distinguem por ai."""
+    se os dois falharem ou vierem vazios, tenta o MODIS. No Brasil soma o SIPAM (Painel do Fogo): as ultimas 3 h
+    que o FIRMS NRT ainda nao publicou, ou 24 h como reserva quando o FIRMS falha ou nao tem chave. Informa quais
+    fontes responderam, porque "zero focos" e "fonte parada" so se distinguem por ai."""
     vazio = {"ativo": False, "focos": 0, "mais_perto_km": None, "lista": [], "incendios": [], "satelites": [],
              "ultima_deteccao": None, "por_dia": []}
-    if not config.FIRMS_MAP_KEY:
+    br = (local.pais(lat, lon) or {}).get("codigo") == "BR"
+    if not config.FIRMS_MAP_KEY and not br:
         return vazio
     m = AMB_FOGO_RAIO_KM / 111 * 1.5
     caixa = (round(lon - m, 3), round(lat - m, 3), round(lon + m, 3), round(lat + m, 3))
-    with ThreadPoolExecutor(len(FIRMS_FONTES)) as ex:
-        futuros = [(nome, ex.submit(_firms, fonte, caixa, agora)) for fonte, nome in FIRMS_FONTES]
     linhas, satelites, falhas = [], [], 0
-    for nome, f in futuros:
+    modis_erro = None
+    if config.FIRMS_MAP_KEY:
+        with ThreadPoolExecutor(len(FIRMS_FONTES)) as ex:
+            futuros = [(nome, ex.submit(_firms, fonte, caixa, agora)) for fonte, nome in FIRMS_FONTES]
+        for nome, f in futuros:
+            try:
+                dados = f.result()
+                satelites.append(nome)
+                linhas += dados
+            except Exception:
+                falhas += 1
+        if not linhas:  # os dois falharam ou nao viram nada: o MODIS confirma ou completa
+            try:
+                linhas = _firms(FIRMS_RESERVA[0], caixa, agora)
+                satelites.append(FIRMS_RESERVA[1])
+            except Exception as e:
+                modis_erro = e
+    sipam = None
+    if br:  # complemento fresco (FIRMS com FIRMS ok) ou reserva de 24 h (FIRMS vazio/fora/sem chave)
         try:
-            dados = f.result()
-            satelites.append(nome)
-            linhas += dados
+            sipam = _sipam(SIPAM_FRESCO_H if linhas else SIPAM_RESERVA_H)
         except Exception:
-            falhas += 1
-    if not linhas:  # os dois falharam ou nao viram nada: o MODIS confirma ou completa
-        try:
-            linhas = _firms(FIRMS_RESERVA[0], caixa, agora)
-            satelites.append(FIRMS_RESERVA[1])
-        except Exception:
-            if falhas == len(FIRMS_FONTES):
-                raise
+            sipam = None
+    if sipam is not None:
+        linhas = linhas + sipam
+        satelites.append(SIPAM_NOME)
+    elif modis_erro and falhas == len(FIRMS_FONTES):
+        raise modis_erro
     agora = agora or datetime.now(timezone.utc)
     dias = [(agora - timedelta(days=k)).date().isoformat() for k in range(AMB_FOGO_DIAS - 1, -1, -1)]
     por_dia = dict.fromkeys(dias, 0)

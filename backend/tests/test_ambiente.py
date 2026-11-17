@@ -132,9 +132,71 @@ def firms_falso(monkeypatch, por_fonte):
     return pedidos
 
 
-def test_fogo_sem_chave_fica_inativo():
-    f = amb.fogo(-3.7, -38.5)
+def test_fogo_sem_chave_fora_do_brasil_fica_inativo():
+    f = amb.fogo(38.72, -9.14)   # Lisboa: sem chave do FIRMS e sem cobertura do SIPAM
     assert (f["ativo"], f["focos"], f["satelites"]) == (False, 0, [])
+
+
+def sipam_falso(monkeypatch, focos=None, erro=None):
+    """get_json falso so para o Painel do Fogo; registra as URLs chamadas."""
+    chamadas = []
+
+    def get_json(u, *a, **k):
+        if "painel-do-fogo" in u:
+            chamadas.append(u)
+            if erro:
+                raise erro
+            return focos or []
+        raise AssertionError(f"get_json inesperado: {u}")
+    monkeypatch.setattr(amb, "get_json", get_json)
+    return chamadas
+
+
+FOCO_SIPAM = {"geom": {"coordinates": [-38.55, -3.75]}, "acq_date": "2026-11-10", "acq_time": "1900",
+              "confidence": "h", "frp": 42.0}
+
+
+def test_fogo_no_brasil_confirma_com_sipam_quando_firms_vazio(monkeypatch):
+    monkeypatch.setattr(config, "FIRMS_MAP_KEY", "CHAVE")
+    firms_falso(monkeypatch, {"VIIRS_NOAA21_NRT": "", "VIIRS_NOAA20_NRT": "", "MODIS_NRT": TimeoutError()})
+    chamadas = sipam_falso(monkeypatch, [FOCO_SIPAM])
+    f = amb.fogo(-3.7, -38.5, agora=AGORA_FOGO)
+    assert "horas=24" in chamadas[0]                      # FIRMS vazio: reserva de 24 h
+    assert f["focos"] == 1 and f["satelites"] == ["VIIRS NOAA-21", "VIIRS NOAA-20", "SIPAM (BDQueimadas)"]
+    assert f["ultima_deteccao"] == "2026-11-10T19:00:00+00:00"
+
+
+def test_fogo_sipam_complementa_as_ultimas_3h_e_dedupa(monkeypatch):
+    monkeypatch.setattr(config, "FIRMS_MAP_KEY", "CHAVE")
+    firms_falso(monkeypatch, {"VIIRS_NOAA21_NRT": "-3.751,-38.552,330,0.4,0.4,2026-11-10,1855,N,VIIRS,n\n"})
+    chamadas = sipam_falso(monkeypatch, [FOCO_SIPAM])     # o mesmo foco (~0,1 km), mesmo dia
+    f = amb.fogo(-3.7, -38.5, agora=AGORA_FOGO)
+    assert "horas=3" in chamadas[0]                       # com FIRMS cheio: so o que ele ainda nao publicou
+    assert f["focos"] == 1                                # dedup (~1 km, mesmo dia) conta uma vez
+
+
+def test_fogo_reserva_sipam_quando_firms_e_modis_fora(monkeypatch):
+    monkeypatch.setattr(config, "FIRMS_MAP_KEY", "CHAVE")
+    firms_falso(monkeypatch, {"VIIRS_NOAA21_NRT": TimeoutError(), "VIIRS_NOAA20_NRT": TimeoutError(),
+                              "MODIS_NRT": TimeoutError()})
+    chamadas = sipam_falso(monkeypatch, [FOCO_SIPAM])
+    f = amb.fogo(-3.7, -38.5, agora=AGORA_FOGO)
+    assert "horas=24" in chamadas[0] and f["focos"] == 1 and f["satelites"] == ["SIPAM (BDQueimadas)"]
+
+
+def test_fogo_fora_do_brasil_nao_consulta_o_sipam(monkeypatch):
+    monkeypatch.setattr(config, "FIRMS_MAP_KEY", "CHAVE")
+    firms_falso(monkeypatch, {})
+    chamadas = sipam_falso(monkeypatch, [FOCO_SIPAM])
+    f = amb.fogo(38.72, -9.14, agora=AGORA_FOGO)
+    assert chamadas == [] and f["focos"] == 0 and "SIPAM" not in f["satelites"]
+
+
+def test_fogo_sem_chave_no_brasil_usa_sipam(monkeypatch):
+    monkeypatch.setattr(config, "FIRMS_MAP_KEY", "")
+    chamadas = sipam_falso(monkeypatch, [FOCO_SIPAM])
+    f = amb.fogo(-3.7, -38.5, agora=AGORA_FOGO)
+    assert "horas=24" in chamadas[0] and f["ativo"] and f["focos"] == 1
 
 
 def test_fogo_junta_noaa21_e_noaa20_sem_repetir(monkeypatch):

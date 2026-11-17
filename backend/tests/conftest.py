@@ -16,6 +16,11 @@ def db_temporario(tmp_path, monkeypatch):
     def sem_rede(url, timeout=None):
         raise ConnectionError("teste sem rede: simule observatorio.http_get")
     monkeypatch.setattr(observatorio, "http_get", sem_rede)   # cards de Fortaleza nao consultam a prefeitura nos testes
+    from app import ambiente
+
+    def sem_sipam(url, *a, **k):
+        raise ConnectionError("teste sem rede: simule ambiente.get_json para o SIPAM")
+    monkeypatch.setattr(ambiente, "get_json", sem_sipam)   # Painel do Fogo so com fake (test_ambiente.py)
     from app import alertas
 
     def sem_ntfy(*a, **k):

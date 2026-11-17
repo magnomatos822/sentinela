@@ -64,7 +64,9 @@ Regras:
   para os próximos; `oculto: true` tira o card de quem ele não se aplica (ex.: mar no interior).
 - Cards por contexto (`VETORES` em `coletores.py`, nesta ordem): Alertas oficiais · Tempo · Mar e costa ·
   Riscos naturais (sismos USGS, incêndios FIRMS — focos a ≤1,5 km agrupados em incêndio; amarelo só com incêndio a
-  ≤10 km ou 5 no raio de 25 km —, rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só
+  ≤10 km ou 5 no raio de 25 km; no Brasil soma as últimas 3 h do Painel do Fogo/SIPAM, BDQueimadas/~10 min sem
+  chave, que também é a reserva de 24 h quando o FIRMS falha ou não tem chave; fora do Brasil, FIRMS só —,
+  rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só
   eventos repentinos laranja/vermelhos, seca só no país do usuário; chuva observada pelas estações do Cemaden do
   município do usuário — só Brasil, a consulta sai só com a UF, estação sem leitura há > 3 h não conta, "-" = 0 mm,
   ≥ 60/100 mm em 24 h amarelo/vermelho; mapa em `componentes/MapaRiscos.tsx`; fonte sem ocorrência vira a linha

@@ -73,16 +73,17 @@ def test_cards_coletores_e_rotas(monkeypatch):
     cache.limpar(disco=True)
     monkeypatch.setattr(saude, "get_json", lambda u: [] if "info.dengue" in u else {"value": []} if "FLUMART" in u else {"estoque": []} if "bnafar" in u else OMS)
     monkeypatch.setattr(tempo, "get_json", lambda u: {"utc_offset_seconds": 0, "current": {}, "hourly": {"time": []}, "daily": {"time": []}})
-    monkeypatch.setattr(ambiente, "get_json", lambda u: {"features": []} if "earthquake" in u else
+    monkeypatch.setattr(ambiente, "get_json", lambda u: [] if "painel-do-fogo" in u else
+                        {"features": []} if "earthquake" in u else
                         {"daily": {}} if "flood" in u else {"current": {"us_aqi": 40, "pm2_5": 8.0}, "hourly": {}, "utc_offset_seconds": 0})
     r = coletores.col_riscos()
-    assert r["nivel"] == VERMELHO and r["resumo"] == "0 sismo(s) em 24 h · 1 alerta(s) GDACS perto de você"
+    assert r["nivel"] == VERMELHO and r["resumo"] == "0 sismo(s) em 24 h · nenhum incêndio a até 25 km · 1 alerta(s) GDACS perto de você"
     assert r["detalhes"][0]["t"].startswith("Alerta vermelho do GDACS: seca")
     s = coletores.col_saude()
     assert s["nivel"] == AMARELO and s["resumo"].startswith("Ar bom (AQI 40) · ")
     c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
     j = c.get("/api/riscos?lat=-3.7171&lon=-38.5359").json()
-    assert j["desastres"]["perto"][0]["na_area"] is True and j["fogo"]["ativo"] is False and j["rios"] is None
+    assert j["desastres"]["perto"][0]["na_area"] is True and j["fogo"]["ativo"] is True and j["fogo"]["focos"] == 0 and j["rios"] is None
     j = c.get("/api/saude-local?lat=-3.7171&lon=-38.5359").json()
     assert j["ar"]["aqi"] == 40 and j["surtos"]["lista"][0]["seu_pais"] is True
     assert c.get("/api/saude").json()["ok"] is True                                    # healthcheck continua no lugar
