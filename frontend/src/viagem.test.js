@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { alertas, amostrar, avisosNaRota, decodificar, dentroAnel, escuroNaRota, horaInmet, lerRota, maiorTrechoSem, naoConferido, passoPara,
   progresso, projetar, proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, kmAcumulado, grausManobra, PERTO_A_PE_KM,
   FORA_A_PE_KM, alcanceDirigindo, manobraAFrente, modoDirigindo, formaManobra, reancorar, FORA_CARRO_KM, linhaDaRota, linhaGrossa, pontoNaLinha,
-  anuncioVoz, semVia } from "../../crise/public/rua/viagem.js";
+  anuncioVoz, semVia, pedagiosNaRota } from "../../crise/public/rua/viagem.js";
 import { apoiosAPe, montarConsultaPontos, perfilViagem, renderPlano } from "../../crise/public/rua/viagem-ui.js";
 import { textoManobra } from "../../crise/public/rua/navegacao.js";
 import { coresNoite, zoomPara } from "../../crise/public/rua/mapa-vivo.js";
@@ -658,5 +658,25 @@ describe("modo dirigindo: voz (etapa 3)", () => {
     expect(semVia("Vire à direita na Rua B")).toBe("Vire à direita");
     expect(semVia("Vire à direita no Acesso Norte")).toBe("Vire à direita");
     expect(semVia("Siga em frente")).toBe("Siga em frente");
+  });
+});
+
+describe("pedágios na rota (ANTT via ONTL)", () => {
+  const grossa = Array.from({ length: 11 }, (_, i) => ({ km: i * 10, lat: -23.0, lon: -46.0 - i * 0.1 }));  // ~10 km por passo
+  const PED = [
+    { n: "Praça A", r: "BR-101", uf: "SP", s: "Crescente", c: "CONC A", la: -23.0, lo: -46.5 },    // km ~50
+    { n: "Praça B", r: "BR-101", uf: "SP", s: "Decrescente", c: "CONC A", la: -23.01, lo: -46.81 }, // ~1,1 km da linha: entra
+    { n: "Longe", r: "BR-101", uf: "SP", s: "Crescente", c: "CONC B", la: -23.5, lo: -46.5 },       // 55 km fora
+  ];
+  it("acha as praças perto da linha, em ordem de km", () => {
+    const r = pedagiosNaRota(grossa, PED);
+    expect(r.map((x) => x.nome)).toEqual(["Praça A", "Praça B"]);
+    expect(r[0].km).toBe(50);
+    expect(r[0].rodovia).toBe("BR-101");
+  });
+  it("raio menor exclui; sem linha ou sem base devolve vazio", () => {
+    expect(pedagiosNaRota(grossa, PED, 0.5).map((x) => x.nome)).toEqual(["Praça A"]);
+    expect(pedagiosNaRota([], PED)).toEqual([]);
+    expect(pedagiosNaRota(grossa, [])).toEqual([]);
   });
 });

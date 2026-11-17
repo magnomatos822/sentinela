@@ -483,6 +483,7 @@ body.dirigindo-ativo .mapa-vivo:not([hidden]) { display: block; position: fixed;
 .dir-voz { width: 64px; display: flex; align-items: center; justify-content: center; border-radius: 18px; border: 0;
   background: var(--sup); color: var(--texto); font: 600 12px/1 var(--fonte); cursor: pointer; box-shadow: 0 4px 16px rgba(0, 0, 0, .22); min-height: 64px; }
 .dir-voz.off { opacity: .5; text-decoration: line-through; }
+.dir-pedagio { margin: 6px 12px 0; font: 600 14px/1.2 var(--fonte); color: var(--fraco); text-align: center; }
 @media (orientation: landscape) and (max-height: 600px) {
   .dirigindo { display: grid; grid-template-columns: minmax(280px, 40%) 1fr; grid-template-rows: auto 1fr auto auto; }
   .dirigindo > :not(.dir-mapa) { grid-column: 1; }

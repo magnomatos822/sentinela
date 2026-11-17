@@ -448,6 +448,33 @@ export function anuncioVoz(passos, km, velKmh, ant) {
   return { fala, estado };
 }
 
+// --- pedágios na rota (ANTT via ONTL/INFRASA) -----------------------------------------------------------------------
+// Dataset embutido (dados/pedagios.json, gerado da API publica do ONTL): pracas ativas de rodovias concedidas.
+// Sem tarifa na base: a referencia e a posicao (km da rota, rodovia, sentido).
+/** Praças a ate `raioKm` da linha amostrada (1 km), em ordem de km: {km, nome, rodovia, uf, sentido, concessionaria}. */
+export function pedagiosNaRota(grossa, pedagios, raioKm = 2) {
+  if (!grossa || !grossa.length || !pedagios || !pedagios.length) return [];
+  let laMin = 90, laMax = -90, loMin = 180, loMax = -180;
+  for (const v of grossa) {
+    if (v.lat < laMin) laMin = v.lat;
+    if (v.lat > laMax) laMax = v.lat;
+    if (v.lon < loMin) loMin = v.lon;
+    if (v.lon > loMax) loMax = v.lon;
+  }
+  const folga = raioKm / 111 + 0.01;
+  const candidatos = pedagios.filter((p) => p.la >= laMin - folga && p.la <= laMax + folga && p.lo >= loMin - folga * 2 && p.lo <= loMax + folga * 2);
+  const saida = [];
+  for (const p of candidatos) {
+    let melhor = null;
+    for (const v of grossa) {
+      const d = distanciaKm({ lat: p.la, lon: p.lo }, v);
+      if (d <= raioKm && (!melhor || d < melhor.d)) melhor = { d, km: v.km };
+    }
+    if (melhor) saida.push({ km: Math.round(melhor.km * 10) / 10, nome: p.n, rodovia: p.r, uf: p.uf, sentido: p.s, concessionaria: p.c });
+  }
+  return saida.sort((a, b) => a.km - b.km);
+}
+
 // --- recalculo (saiu da rota) ----------------------------------------------------------------------------------------
 /** Ponto da linha no km (busca binaria; linha ordenada por km). */
 function pontoNoKm(linha, km) {

@@ -9,7 +9,7 @@ import { lerOverpass } from "./rua.js";
 import { alertas, amostrar, avisosNaRota, escuroNaRota, lerRota, maiorTrechoSem, passoPara, progresso, projetar,
   proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, LIMIAR, FORA_A_PE_KM, PERTO_A_PE_KM, PERTO_DA_ROTA_KM,
   grausManobra, alcanceDirigindo, manobraAFrente, modoDirigindo, FORA_CARRO_KM, reancorar, formaManobra, linhaDaRota,
-  linhaGrossa, pontoNaLinha, anuncioVoz, semVia } from "./viagem.js";
+  linhaGrossa, pontoNaLinha, anuncioVoz, semVia, pedagiosNaRota } from "./viagem.js";
 
 const ARMAZEM = { plano: "rua-viagem", contatos: "rua-contatos", pontos: "rua-pontos-cache-v1", voz: "rua-voz-dirigindo" };
 const VALIDADE_PONTOS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -721,6 +721,8 @@ function painelDirigindo(plano, raiz, pos, agora, lista, extra) {
     cartao.appendChild(d);
   }
   s.appendChild(cartao);
+  const ped = extra.pedagios ? pedagiosNaRota(plano.grossa || plano.linha, extra.pedagios).find((x) => x.km > p.km + 0.5 && x.km <= p.km + 30) : null;
+  if (ped) s.appendChild(el("p", "dir-pedagio", `Pedágio em ${fmtKm(ped.km - p.km)} (${ped.rodovia})`));
 
   // meio: mapa com ruas (fixo, por baixo desta tela) ou o desenho vetorial
   const alcance = alcanceDirigindo(extra.velocidade, ate, resta);
@@ -907,6 +909,22 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now(), extra =
     ? "Hospitais e polícia do OpenStreetMap a até 1 km do trajeto; farmácia e transporte guardados no aparelho a até 300 m: onde ficam, não se estão abertos."
     : "Postos, hospitais e polícia do OpenStreetMap a até 3 km da estrada: onde ficam, não se estão abertos."));
 
+  if (!aPe && extra.pedagios) {   // praças ativas da ANTT (ONTL/INFRASA), baixadas com o app: valem sem internet
+    const ped = pedagiosNaRota(plano.grossa || plano.linha, extra.pedagios);
+    const sPed = detalhes(raiz, ped.length ? `Pedágios na rota (${ped.length})` : "Pedágios na rota");
+    if (!ped.length) sPed.appendChild(el("p", "fraco", "Nenhuma praça de pedágio mapeada nesta rota (base ANTT/ONTL: rodovias concedidas de 13 estados)."));
+    else {
+      const ul = el("ul");
+      for (const q of ped) {
+        const li = el("li", "", `km ${Math.round(q.km)} · ${q.rodovia} · ${q.nome}`);
+        li.appendChild(el("small", " fraco", ` · ${q.concessionaria}${q.sentido ? ` · ${q.sentido}` : ""}`));
+        ul.appendChild(li);
+      }
+      sPed.appendChild(ul);
+      sPed.appendChild(el("p", "fraco", "Praças ativas da ANTT via ONTL/INFRASA, posição aproximada pela linha de 1 km; a base não traz valor de tarifa."));
+    }
+  }
+
   const s4 = detalhes(raiz, "Ver avisos e contatos");
   const contatos = ler(ARMAZEM.contatos) || [];
   const a = el("a", "botao", "Avisar a saída por SMS");
@@ -984,6 +1002,13 @@ export function montarViagem(raiz, estado) {
   // modo dirigindo: automatico pela velocidade; o toque em "Modo dirigindo"/"Ver plano" vale ate o automatico mudar
   const dirigir = { auto: null, manual: null, voz: null };   // voz: estado do anuncio entre leituras do GPS
   let mapaVivo = null;
+  let pedagios = undefined, pedagiosBuscado = false;   // pracas ANTT/ONTL: undefined = ainda buscando
+  const carregarPedagios = () => {
+    pedagiosBuscado = true;
+    fetch("dados/pedagios.json").then((r) => (r.ok ? r.json() : []))
+      .then((d) => { pedagios = Array.isArray(d) ? d : []; desenhar(); })
+      .catch(() => { pedagios = []; });
+  };
   const temaEfetivo = () => {
     const t = document.documentElement.dataset.tema;
     if (t === "escuro" || t === "claro") return t;
@@ -1022,6 +1047,7 @@ export function montarViagem(raiz, estado) {
       dirigir.auto = modoDirigindo(dirigir.auto, vel, agora);
       if (dirigir.auto.ativo !== antes) dirigir.manual = null;
       dirigindo = plano.atual.modo !== "a_pe" && (dirigir.manual ?? dirigir.auto.ativo);
+      if (plano.atual.modo !== "a_pe" && !pedagiosBuscado) carregarPedagios();
       if (dirigindo && plano.atual.passos && estado.pos) {   // voz (etapa 3): o que falar sai daqui; o efeito e do app
         const pp = progresso(estado.pos, plano.atual.linha || [], FORA_CARRO_KM);
         if (pp && !pp.fora) {
@@ -1035,7 +1061,7 @@ export function montarViagem(raiz, estado) {
       if (!dirigindo && mapaVivo) mapaVivo.desligar();
       const locais = (estado.perto && estado.perto.length ? estado.perto : estado.r?.rua?.pontos?.lista) || [];
       renderPlano(plano.atual, vista, estado.pos, agora, { direcao: estado.direcao, pontos: locais, velocidade: vel, dirigindo,
-        recalculando: recalc.em, mapaVivo: dirigindo ? mapaVivo : null, tema: temaEfetivo(), voz: estado.voz !== false });
+        recalculando: recalc.em, mapaVivo: dirigindo ? mapaVivo : null, tema: temaEfetivo(), voz: estado.voz !== false, pedagios });
     }
     if (typeof document !== "undefined" && document.body) document.body.classList.toggle("dirigindo-ativo", dirigindo && location.hash === "#viagem");
     manterTelaAcesa(!!(plano.atual && estado.pos && location.hash === "#viagem"));
