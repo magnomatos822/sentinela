@@ -376,6 +376,21 @@ export function alertas(plano) {
   return a.sort((x, y) => x.km - y.km);
 }
 
+/** Check-in com a familia: chegou (a ate 50 m do destino), atrasado (passou da chegada prevista + 10 min ou 30 % do
+ *  tempo do trajeto, o que for maior) ou a caminho. A pagina so oferece o SMS: web nao envia sozinha. */
+export const CHECKIN = { chegou_km: 0.05, margem_min: 10, margem_frac: 0.3 };
+export function checkin(plano, pos, agora = Date.now()) {
+  if (!plano || !plano.destino || !plano.rota) return null;
+  const duracaoMs = plano.rota.segundos * 1000;
+  const prevista = plano.saida + duracaoMs;
+  if (pos && distanciaKm(pos, plano.destino) <= CHECKIN.chegou_km) return { estado: "chegou", prevista };
+  const margem = Math.max(CHECKIN.margem_min * 60000, duracaoMs * CHECKIN.margem_frac);
+  return { estado: agora > prevista + margem ? "atrasado" : "a_caminho", prevista };
+}
+
+/** SMS de chegada para a familia. */
+export const textoSmsChegada = (plano, agora = Date.now()) => `Cheguei bem em ${plano.destino.nome.split(",")[0]} às ${hora(agora)}.`;
+
 /** SMS de saida para a familia. */
 export function textoSmsViagem(plano, agora = Date.now()) {
   const chegada = agora + plano.rota.segundos * 1000;

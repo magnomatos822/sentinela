@@ -1,13 +1,13 @@
 // Modo Rua · Viagem a pé ou de veículo (aba #viagem). Planeja com internet (rota, tempo na hora de passagem, avisos do
 // INMET, postos/hospitais/policia ao longo da estrada) e guarda o plano no aparelho para a estrada sem sinal.
-// Terceiros recebem so o necessario: o nome digitado (Nominatim), a origem arredondada (~1 km) e a rota publica.
+// Terceiros recebem so o necessario: o nome digitado (Nominatim), a origem com 3 casas (~100 m; excecao a regra 7 decidida pelo usuario) e a rota publica.
 // Nada vindo dos dados vira HTML: tudo e textContent.
-import { duracao, linkSms, luz, rumo } from "./logica.js";
+import { duracao, linkSms, luz, rumo, textoSms } from "./logica.js";
 import { icone } from "./icones.js";
 import { MapaVivo } from "./mapa-vivo.js";
 import { lerOverpass } from "./rua.js";
 import { alertas, amostrar, avisosNaRota, escuroNaRota, lerRota, maiorTrechoSem, passoPara, progresso, projetar,
-  proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, LIMIAR, FORA_A_PE_KM, PERTO_A_PE_KM, PERTO_DA_ROTA_KM,
+  proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, checkin, textoSmsChegada, LIMIAR, FORA_A_PE_KM, PERTO_A_PE_KM, PERTO_DA_ROTA_KM,
   grausManobra, alcanceDirigindo, manobraAFrente, modoDirigindo, FORA_CARRO_KM, reancorar, formaManobra, linhaDaRota,
   linhaGrossa, pontoNaLinha, anuncioVoz, semVia, pedagiosNaRota } from "./viagem.js";
 
@@ -573,6 +573,13 @@ function painelEstrada(plano, raiz, pos, agora, lista) {
 const APOIO_A_PE = [["farmacia", "Farmácia", "farmacia"], ["policia", "Polícia", "policia"], [["hospital", "upa"], "Saúde", "hospital"],
   [["estacao", "terminal"], "Transporte", "onibus"]];
 
+/** Categorias de apoio a pe; com crise, as que tem os tipos preferidos da ficha (cenarios.js) vem primeiro. */
+export function ordemApoios(preferidos) {
+  if (!preferidos || !preferidos.length) return APOIO_A_PE;
+  const tem = ([t]) => (Array.isArray(t) ? t : [t]).some((x) => preferidos.includes(x));
+  return [...APOIO_A_PE.filter(tem), ...APOIO_A_PE.filter((c) => !tem(c))];
+}
+
 /** Apoios de pedestre ao longo do trajeto: os do plano (Overpass, ate 1 km) e os do pacote do aparelho a ate 300 m. */
 export function apoiosAPe(plano, locais = []) {
   const tipos = new Set(APOIO_A_PE.flatMap(([t]) => (Array.isArray(t) ? t : [t])));
@@ -644,7 +651,7 @@ function painelCaminhada(plano, raiz, pos, agora, lista, extra) {
 
   // apoios a frente
   const ul = el("ul", "estrada-frente");
-  for (const [tipos, nome, ic] of APOIO_A_PE) {
+  for (const [tipos, nome, ic] of ordemApoios(plano.crise && plano.crise.preferidos)) {
     const q = proximoAFrente(apoios, tipos, p.km, 0.03);
     if (!q) continue;
     const li = el("li");
@@ -813,8 +820,13 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now(), extra =
   const lista = alertas(plano);
   const pior = lista.reduce((m, a) => Math.max(m, a.nivel), 0);
   if (!aPe && extra.dirigindo) { painelDirigindo(plano, raiz, pos, agora, lista, extra); return; }
+  faixaCrise(plano, raiz);
+  // check-in: chegou/atrasado e o principal (acima); a caminho, o painel vem primeiro e "Avisar que saí" logo abaixo
+  const ck = checkin(plano, pos, agora);
+  if (ck && ck.estado !== "a_caminho") blocoCheckin(plano, raiz, pos, agora);
   if (aPe) painelCaminhada(plano, raiz, pos, agora, lista, extra);
   else painelEstrada(plano, raiz, pos, agora, lista);
+  if (ck && ck.estado === "a_caminho") blocoCheckin(plano, raiz, pos, agora);
 
   const s1 = secao(raiz, aPe ? "Caminhada" : "Viagem de veículo", `n${pior} ${aPe ? "plano-a-pe" : "plano-veiculo"}`);
   s1.dataset.modo = aPe ? "a-pe" : "veiculo";
@@ -925,12 +937,7 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now(), extra =
     }
   }
 
-  const s4 = detalhes(raiz, "Ver avisos e contatos");
-  const contatos = ler(ARMAZEM.contatos) || [];
-  const a = el("a", "botao", "Avisar a saída por SMS");
-  a.href = linkSms(contatos, textoSmsViagem(plano, agora));
-  s4.appendChild(a);
-  s4.appendChild(el("p", "fraco", contatos.length ? `Para: ${contatos.join(", ")} (contatos do Modo Rua)` : "Sem contatos salvos: defina no Modo Rua."));
+  const s4 = detalhes(raiz, "Ver telefones de emergência");
   const tel = el("ul", "tel");
   for (const [nome, n] of plano.avisosCobertos ? [["PRF (rodovias federais)", "191"], ["SAMU", "192"], ["Bombeiros", "193"], ["Polícia", "190"]] : [["Emergência", "112"]]) {
     const li = el("li"), l = el("a", "", `${nome} · ${n}`);
@@ -941,6 +948,49 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now(), extra =
   bt.dataset.acao = "apagar";
   raiz.appendChild(bt);
   for (const d of raiz.querySelectorAll("details")) if (abertos.has(d.querySelector("summary").textContent)) d.open = true;
+}
+
+/** Faixa do caminho aberto por uma crise (botao Ir do Modo Rua): para onde e por que, e a acao da ficha. */
+function faixaCrise(plano, raiz) {
+  const c = plano.crise;
+  if (!c) return;
+  const s = el("section", `faixa-crise n${c.nivel || 0}`);
+  s.appendChild(el("strong", "", `Indo para ${plano.destino.nome.split(",")[0]} · ${c.titulo}`));
+  if (c.acao) s.appendChild(el("span", "", c.acao));
+  raiz.appendChild(s);
+}
+
+/** Check-in com a familia sempre a vista: avisar a saida; ao chegar, avisar que chegou; atrasado, perguntar se esta tudo bem. */
+function blocoCheckin(plano, raiz, pos, agora) {
+  const ck = checkin(plano, pos, agora);
+  if (!ck) return;
+  const contatos = ler(ARMAZEM.contatos) || [];
+  const s = el("section", `checkin ck-${ck.estado}`);
+  s.setAttribute("aria-label", "Avisar a família");
+  const sms = (texto, rotulo, classe = "bt") => { const a = el("a", classe, rotulo); a.href = linkSms(contatos, texto); return a; };
+  if (ck.estado === "chegou") {
+    s.appendChild(el("strong", "", "Você chegou."));
+    s.appendChild(sms(textoSmsChegada(plano, agora), "Avisar que cheguei bem", "bt cheio"));
+  } else if (ck.estado === "atrasado") {
+    s.appendChild(el("strong", "", `Está tudo bem? A chegada prevista era ${hora(ck.prevista)}.`));
+    const acoes = el("div", "acoes");
+    acoes.appendChild(sms(textoSms("bem", pos, agora), "Estou bem", "bt cheio"));
+    acoes.appendChild(sms(textoSms("ajuda", pos, agora), "Preciso de ajuda", "bt perigo"));
+    s.appendChild(acoes);
+  } else {
+    s.appendChild(sms(textoSmsViagem(plano, agora), "Avisar que saí", "bt"));
+    s.appendChild(el("span", "fraco", `Chegada prevista ${hora(ck.prevista)}. Se passar muito, o app pergunta se está tudo bem.`));
+  }
+  s.appendChild(el("p", "fraco", contatos.length ? `Para: ${contatos.join(", ")}` : "Sem contatos salvos: defina em Ajustes do Modo Rua."));
+  raiz.appendChild(s);
+}
+
+/** Caminho aberto pelo plano do Modo Rua (botao Ir): o mesmo motor da aba Viagem, com a crise junto. Guarda no aparelho. */
+export async function planejarCaminho(origem, destino, modo, crise = null, aviso = () => {}) {
+  const pl = await planejar(origem, destino, Date.now(), aviso, modo);
+  if (crise) pl.crise = crise;
+  gravar(ARMAZEM.plano, pl);
+  return pl;
 }
 
 /** Tela acesa enquanto ha um plano em andamento (celular no suporte do carro). */

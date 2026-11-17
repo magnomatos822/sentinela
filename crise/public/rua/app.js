@@ -1,14 +1,13 @@
 // Modo Rua · app: abas (#agora #perto #viagem #guias #sos #ajustes), senha, GPS, bussola, vigia e acoes.
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
-import { contexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
+import { ajustesContexto, contexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
+import { FICHAS } from "./cenarios.js";
 import { anoDecimal, declinacao } from "./wmm.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
   chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, falhaPacote, gravar, guardarChave, ler, marcarChaveLembrada,
   marcarChaveSessao, modoRuaDaConta, pacotesRetrato } from "./rua.js";
-import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos } from "./telas.js";
-import { montarViagem } from "./viagem-ui.js";
-import { planejarTravessia } from "./travessia.js";
-import { foraDaRota, planejarNavegacao } from "./navegacao.js";
+import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos, situacao } from "./telas.js";
+import { montarViagem, planejarCaminho } from "./viagem-ui.js";
 
 export const ABAS = ["agora", "perto", "viagem", "guias", "sos", "ajustes"];
 export const abaDoHash = (h) => { const a = String(h || "").replace(/^#/, ""); return ABAS.includes(a) ? a : "agora"; };
@@ -47,12 +46,13 @@ export async function iniciar(doc = document) {
   const raiz = doc.getElementById("tela"), entrada = doc.getElementById("entrar"), msg = doc.getElementById("msg");
   const login = doc.getElementById("login"), instrucoes = doc.getElementById("instrucoes");
   const casca = doc.getElementById("app"), usuario = doc.getElementById("usuario");
+  for (const k of ["rua-seguro", "rua-travessia"]) gravar(k, null);   // travessia removida (fase 3): limpa o que ficou
   const navegacaoSalva = ler(ARMAZEM.navegacao);
   const navegacao = navegacaoSalva && navegacaoSalva.destino ? { ...navegacaoSalva, modo: null, rota: null, carregando: false, erro: null }
     : navegacaoSalva ? { destino: navegacaoSalva, modo: null, rota: null, carregando: false, erro: null } : null;
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, bussolaFonte: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
-    seguro: ler(ARMAZEM.seguro), travessia: ler(ARMAZEM.travessia), navegacao, filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now(),
+    navegacao, filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now(),
     velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null,
     ctx: null, ctxAnt: null, ctxServ1: 0, ctxServ3: 0, ctxConf: 0 };
   aplicarTema(estado.tema, doc);
@@ -72,7 +72,6 @@ export async function iniciar(doc = document) {
     });
   }
   let pacote = null, chave = null, viagem = null, u = idPessoal(), exigeLogin = false;
-  let ultimaNavegacao = 0;
   if (!u && location.pathname.startsWith("/crise/")) {
     try { u = (await modoRuaDaConta()).id_publico; gravar(ARMAZEM.u, u); }
     catch (x) {
@@ -216,16 +215,6 @@ export async function iniciar(doc = document) {
       if (estado.ctxConf >= 2 && estado.ctxPendente) { estado.ctxAnt = estado.ctx; estado.ctx = estado.ctxPendente; estado.ctxConf = 0; }
       else if (estado.ctx === null) { estado.ctx = c.ctx; estado.ctxAnt = c.ctx; }   // primeira classificacao imediata
       estado.ctxServ1 = c.serv1; estado.ctxServ3 = c.serv3;
-      const nav = estado.navegacao;
-      if (nav && nav.modo && nav.rota && !nav.carregando && foraDaRota(estado.pos, nav.rota)
-        && Date.now() - ultimaNavegacao > 15000 && navigator.onLine) {
-        ultimaNavegacao = Date.now();
-        nav.carregando = true;
-        desenhar(true);
-        planejarNavegacao(estado.pos, nav.destino, nav.modo).then((rota) => {
-          nav.rota = rota; nav.carregando = false; nav.erro = null; gravar(ARMAZEM.navegacao, nav); desenhar(true);
-        }).catch(() => { nav.carregando = false; nav.erro = "Não foi possível recalcular agora."; desenhar(true); });
-      }
       desenhar();
   };
   if ("geolocation" in navigator) {
@@ -320,6 +309,34 @@ export async function iniciar(doc = document) {
     desenhar(true);
   };
 
+  // --- caminho unico (fase 3): Ir do plano, ponto da aba Perto ----------------------------------------------
+  // Na hora abre a bussola (so GPS e sensores: funciona sem internet). Com internet, planeja o caminho pelas ruas com o
+  // motor da aba Viagem (rota, tempo e avisos no trajeto, escuro, apoios), no modo do contexto (rural = carro), leva a
+  // crise junto e abre o painel "A caminho". Se a pessoa saiu da bussola enquanto calculava, nao a arrasta.
+  const iniciarCaminho = async (destino, modoPedido = null) => {
+    const nav = { destino, modo: null, planejando: false, erro: null, aviso: null };
+    estado.navegacao = nav;
+    gravar(ARMAZEM.navegacao, { destino });
+    if (abaDoHash(location.hash) !== "perto") irPara("perto"); else desenhar(true);
+    ativarBussola();
+    if (!estado.pos || !navigator.onLine) return;
+    const modo = modoPedido || (ajustesContexto(estado.ctx).rural ? "veiculo" : "a_pe");
+    const p = situacao(estado).cen.principal;
+    const f = p && FICHAS[p.tipo];
+    const crise = f ? { tipo: p.tipo, nivel: p.nivel, titulo: f.titulo, acao: f.acao, preferidos: f.preferidos } : null;
+    nav.modo = modo; nav.planejando = true; desenhar(true);
+    try {
+      await planejarCaminho(estado.pos, { nome: destino.nome || (destino.tipo === "casa" ? "Casa" : "Destino"), lat: destino.lat, lon: destino.lon },
+        modo, crise, (texto) => { nav.aviso = texto; if (estado.navegacao === nav) desenhar(true); });
+      if (estado.navegacao !== nav) return;
+      estado.navegacao = null; gravar(ARMAZEM.navegacao, null);
+      irPara("viagem");
+    } catch {
+      nav.planejando = false; nav.erro = "Não foi possível calcular o caminho pelas ruas agora: siga a seta da bússola.";
+      if (estado.navegacao === nav) desenhar(true);
+    }
+  };
+
   // --- acoes (delegadas: as telas so marcam data-acao) -------------------------------------------------------
   doc.addEventListener("click", async (ev) => {
     // abas, SOS e ajustes: troca sem empilhar historico (links continuam com href, para abrir/salvar o endereco)
@@ -338,53 +355,15 @@ export async function iniciar(doc = document) {
     else if (acao === "abrir-ponto") { estado.aberto = estado.aberto === valor ? null : valor; desenhar(true); }
     else if (acao === "navegar") {
       const p = pontosDe(estado).find((x) => `${x.tipo}:${x.lat.toFixed(4)},${x.lon.toFixed(4)}` === valor);
-      if (p) {
-        estado.navegacao = { destino: p, modo: null, rota: null, carregando: false, erro: null };
-        estado.aberto = null; gravar(ARMAZEM.navegacao, estado.navegacao);
-        await ativarBussola();
-      }
+      if (p) { estado.aberto = null; await iniciarCaminho(p); }
     }
-    else if (acao === "modo-navegacao") {
-      const nav = estado.navegacao;
-      if (nav && nav.destino && estado.pos) {
-        nav.modo = valor; nav.carregando = true; nav.erro = null; desenhar(true);
-        try {
-          nav.rota = await planejarNavegacao(estado.pos, nav.destino, valor);
-          nav.carregando = false; ultimaNavegacao = Date.now();
-          gravar(ARMAZEM.navegacao, nav); desenhar(true);
-        } catch { nav.carregando = false; nav.erro = "Não foi possível calcular a rota agora."; desenhar(true); }
-      }
-    }
+    else if (acao === "modo-navegacao" && estado.navegacao && estado.navegacao.destino) await iniciarCaminho(estado.navegacao.destino, valor);
     else if (acao === "ir-plano") {
-      // destino do plano (ponto do pacote ou a casa): mesma navegacao da aba Perto
       const [lat, lon] = String(valor).split(",").map(Number);
-      if (Number.isFinite(lat) && Number.isFinite(lon)) {
-        estado.navegacao = { destino: { tipo: alvo.dataset.tipo, nome: alvo.dataset.nome || null, lat, lon }, modo: null, rota: null, carregando: false, erro: null };
-        gravar(ARMAZEM.navegacao, estado.navegacao);
-        irPara("perto");
-        await ativarBussola();
-      }
+      if (Number.isFinite(lat) && Number.isFinite(lon)) await iniciarCaminho({ tipo: alvo.dataset.tipo, nome: alvo.dataset.nome || null, lat, lon });
     }
     else if (acao === "abrir-guia" && valor) { trocarAba("guias"); estado.guia = valor; window.scrollTo(0, 0); desenhar(true); }
     else if (acao === "navegacao-voltar") { estado.navegacao = null; gravar(ARMAZEM.navegacao, null); desenhar(true); }
-    else if (acao === "seguro") {
-      const p = pontosDe(estado).find((x) => `${x.tipo}:${x.lat.toFixed(4)},${x.lon.toFixed(4)}` === valor);
-      if (p) {
-        estado.seguro = p; estado.travessia = null;
-        gravar(ARMAZEM.seguro, p); gravar(ARMAZEM.travessia, null);
-        estado.aberto = null; irPara("agora");
-      }
-    }
-    else if (acao === "limpar-seguro") { estado.seguro = null; gravar(ARMAZEM.seguro, null); desenhar(true); }
-    else if (acao === "conferir-travessia" && estado.pos && estado.seguro && !estado.travessia) {
-      alvo.disabled = true;
-      try {
-        estado.travessia = await planejarTravessia(estado.pos, estado.seguro, Date.now(), (texto) => { alvo.textContent = texto; });
-        gravar(ARMAZEM.travessia, estado.travessia);
-      } catch { estado.travessia = { erro: "Não foi possível conferir o trajeto agora.", criado: Date.now() }; }
-      desenhar(true);
-    }
-    else if (acao === "apagar-travessia") { estado.travessia = null; gravar(ARMAZEM.travessia, null); desenhar(true); }
     else if (acao === "guia") { estado.guia = valor; desenhar(true); }
     else if (acao === "guia-voltar") { estado.guia = null; desenhar(true); }
     else if (acao === "casa-aqui" && estado.pos) { estado.casaPropria = estado.pos; gravar(ARMAZEM.casa, estado.pos); desenhar(true); }
@@ -397,15 +376,6 @@ export async function iniciar(doc = document) {
     else if (acao === "bussola") {
       await ativarBussola();
     }
-   else if (acao === "voz-navegacao") {
-     const passos = estado.navegacao && estado.navegacao.rota && estado.navegacao.rota.passos || [];
-     if ("speechSynthesis" in window && passos.length) {
-       speechSynthesis.cancel();
-       const fala = new SpeechSynthesisUtterance(passos.slice(0, 3).map((p) => p.texto).join(". "));
-       fala.lang = document.documentElement.lang || "pt-BR";
-       speechSynthesis.speak(fala);
-     }
-   }
   });
   doc.addEventListener("submit", (ev) => {
     if (!ev.target.classList || !ev.target.classList.contains("form-contatos") || !ev.target.contatos) return;

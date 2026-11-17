@@ -96,32 +96,11 @@ describe("Modo Rua · Agora", () => {
     expect(situacao(e).origem).toBe("vigia");
   });
 
-  it("mostra a travessia até o ponto seguro e a previsão visual", () => {
-    const e = estado({
-      seguro: { tipo: "hospital", lat: -3.751, lon: -38.541, nome: "Hospital Geral", h24: true },
-    });
-    e.r.rua.previsao = [
-      { t: "2026-11-13T19:00:00Z", chuva: 0, rajada: 12 },
-      { t: "2026-11-13T20:00:00Z", chuva: 8, rajada: 55 },
-    ];
+  it("a travessia saiu (fase 3): estado antigo de ponto seguro não desenha nada", () => {
     const raiz = document.createElement("div");
-    renderAgora(e, raiz);
-    expect(raiz.querySelector(".travessia")).toBeTruthy();
-    expect(raiz.querySelector(".travessia").textContent).toContain("Hospital Geral");
-    expect(raiz.querySelectorAll(".grafico-col")).toHaveLength(2);
-    expect(raiz.querySelector('[data-acao="limpar-seguro"]')).toBeTruthy();
-  });
-
-  it("mostra riscos encontrados no trajeto conferido", () => {
-    const e = estado({
-      seguro: { tipo: "hospital", lat: -3.751, lon: -38.541, nome: "Hospital Geral" },
-      travessia: { criado: AGORA, rota: { km: 2.4, segundos: 1800 }, tempo: { trechos: [{ texto: "chuva forte", tIni: AGORA }] }, avisos: [], fora: [] },
-    });
-    const raiz = document.createElement("div");
-    renderAgora(e, raiz);
-    expect(raiz.textContent).toContain("Trajeto conferido · 2,4 km");
-    expect(raiz.textContent).toContain("chuva forte");
-    expect(raiz.querySelector('[data-acao="apagar-travessia"]')).toBeTruthy();
+    renderAgora(estado({ seguro: { tipo: "hospital", lat: -3.751, lon: -38.541, nome: "Hospital Geral" } }), raiz);
+    expect(raiz.querySelector(".travessia")).toBeNull();
+    expect(raiz.querySelector('[data-acao="conferir-travessia"]')).toBeNull();
   });
 });
 
@@ -165,25 +144,25 @@ describe("Modo Rua · Perto", () => {
     expect(raiz.querySelector(".navegacao-distancia").textContent).toBe("Você chegou");
   });
 
-  it("desenha ruas, origem e destino na rota calculada", () => {
+  it("caminho pelas ruas: calculando, erro com a bússola de reserva e escolha de modo", () => {
     const raiz = document.createElement("div");
-    renderPerto(estado({
-      navegacao: {
-        destino: PONTOS[0],
-        modo: "pedestre",
-        rota: {
-          coords: [[-38.54, -3.75], [-38.5405, -3.7505], [-38.541, -3.751]],
-          km: 0.2,
-          segundos: 180,
-          passos: [],
-        },
-      },
-    }), raiz);
-    expect(raiz.querySelector(".navegacao-mapa")).toBeTruthy();
-    expect(raiz.querySelectorAll(".navegacao-mapa image")).toHaveLength(9);
-    expect(raiz.querySelector(".navegacao-origem")).toBeTruthy();
-    expect(raiz.querySelector(".navegacao-destino")).toBeTruthy();
-    expect(raiz.querySelector(".navegacao-mapa-fonte").textContent).toContain("OpenStreetMap");
+    renderPerto(estado({ navegacao: { destino: PONTOS[0], planejando: true, aviso: "Tempo na hora em que você passa em cada trecho…" } }), raiz);
+    expect(raiz.querySelector(".planejando").textContent).toBe("Tempo na hora em que você passa em cada trecho…");
+    expect(raiz.querySelector('[data-acao="modo-navegacao"]')).toBeNull();          // nao oferece outro calculo no meio
+    expect(raiz.querySelector(".navegacao-seta")).toBeTruthy();                     // a bussola ja esta valendo
+    renderPerto(estado({ navegacao: { destino: PONTOS[0], erro: "Não foi possível calcular o caminho pelas ruas agora: siga a seta da bússola." } }), raiz);
+    expect([...raiz.querySelectorAll(".alerta")].at(-1).textContent).toMatch(/siga a seta da bússola/);
+    expect([...raiz.querySelectorAll('[data-acao="modo-navegacao"]')].map((b) => [b.textContent, b.dataset.valor]))
+      .toEqual([["Caminho a pé", "a_pe"], ["Caminho de carro", "veiculo"]]);
+    expect(raiz.querySelector(".navegacao-mapa")).toBeNull();                       // o mapa de rota agora e o da aba Viagem
+    renderPerto(estado({ navegacao: { destino: PONTOS[0] }, online: false }), raiz);
+    expect(raiz.querySelector('[data-acao="modo-navegacao"]')).toBeNull();          // sem internet: so a bussola
+  });
+
+  it("destino casa (botão Ir do plano): título e ícone de casa", () => {
+    const raiz = document.createElement("div");
+    renderPerto(estado({ navegacao: { destino: { tipo: "casa", nome: "Casa", lat: -3.7171, lon: -38.5359 } } }), raiz);
+    expect(raiz.querySelector(".navegacao-titulo").textContent).toBe("Casa");
   });
 
   it("contexto rural: selo, raio ampliado e tempo de carro no bloco Casa", () => {
@@ -217,7 +196,7 @@ describe("Modo Rua · Perto", () => {
     expect(linhas[0].querySelector(".linha-sub").textContent).toBe("Hospital · 24 h");
     expect(raiz.querySelector(".linha-det a").getAttribute("href")).toBe("https://www.google.com/maps/dir/?api=1&destination=-3.751,-38.541&travelmode=walking");
     expect([...raiz.querySelectorAll(".linha-det a")][1].getAttribute("href")).toBe("tel:+55853101");
-    expect(raiz.querySelector('[data-acao="seguro"]').textContent).toBe("Escolher como ponto seguro");
+    expect(raiz.querySelector('[data-acao="seguro"]')).toBeNull();                       // ponto seguro saiu com a travessia
     expect(raiz.querySelector("b")).toBeNull();
     renderPerto(estado({ filtro: "policia" }), raiz);
     expect([...raiz.querySelectorAll(".linha-nome")].map((x) => x.textContent)).toEqual(["2º DP"]);

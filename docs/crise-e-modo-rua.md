@@ -32,12 +32,34 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   central da barra de abas e ⚙ para ajustes (visual de 11/2026: painel único de indicadores com divisórias, listas
   agrupadas com selo colorido por tipo de ponto, números tabulares). `rua.js` = dados (pacote, chave lembrada, vigia, Overpass), `telas.js` = desenho de cada aba a partir
   do estado (funções puras, testes em `frontend/src/ruaTelas.test.js`), `app.js` = efeitos (senha, GPS, bússola,
-  navegação por ruas em `navegacao.js` (a pé/carro, rota vetorial offline, instruções, voz e recálculo), ações por
-  `data-acao`; não redesenha enquanto um campo está em uso), `icones.js` = ícones SVG montados
-  pelo DOM. Agora: faixa Normal/Atenção/Perigo (cor + ícone + palavra) com frase e uma ação, detalhes e fontes só em
-  "por quê?", 4 blocos (escurece, casa, saúde/polícia mais perto, internet e idade dos dados). Tema claro de alto
-  contraste ou grafite seguindo o celular, `data-tema` fixa (ajustes). Configuração (casa, contatos, bússola, tema,
-  esquecer senha) fica fora da tela de crise.
+  caminho único, ações por `data-acao`; não redesenha enquanto um campo está em uso), `icones.js` = ícones SVG montados
+  pelo DOM. A aba Agora é desenhada pelo cenário (abaixo). Tema claro de alto contraste ou grafite seguindo o celular,
+  `data-tema` fixa (ajustes). Configuração (casa, contatos, bússola, tema, esquecer senha) fica fora da tela de crise.
+- Por crise e por contexto (11/2026, fases 1–3 de "repensar o Modo Rua"):
+  - **Condições combináveis.** O diagnóstico (`rua.diagnostico`) manda `condicoes` — todas as ativas ao mesmo tempo:
+    `apagao_regional` ou `queda_energia`, `sem_internet`, `aviso` (com eventos), `chuva`, `calor` (sensação nas próximas
+    6 h, limiares do card Tempo `LIMIAR["sensacao_c"]`) e `transporte` (notícia: nível 0). `situacao`/`frase`/`guias`
+    continuam (pacotes antigos, vigia); sem `condicoes`, o aparelho deriva da `situacao`.
+  - **Cenário e plano no aparelho** (`rua/cenarios.js`, funções puras, testes em `frontend/src/cenarios.test.js`):
+    `FICHAS` por condição (prioridade, destino abrigo/casa, tipos de ponto preferidos, preferir 24 h, o que conferir,
+    guia, ação); `cenario()` junta as do diagnóstico com as do aparelho (anoitecer longe de casa, aparelho sem rede,
+    rural — as duas últimas só ajustam) e ordena; `plano()` devolve UMA decisão: abrigo no ponto preferido mais perto
+    (casa ganha a ≤ 500 m), casa com luz, lugar 24 h (dos tipos da ficha, senão qualquer) quando vai escurecer antes de
+    chegar e a casa fica a > 30 min, carona; apagão prefere 24 h (gerador) se a ≤ 1,5× do mais perto; rural conta de
+    carro.
+  - **Aba Agora:** faixa (nível do cenário; frase do diagnóstico, ou do item quando a `situacao` não cobre, ex.: calor,
+    ou do anoitecer), "Seu plano" com o botão Ir, até 3 cartões de condição (ação, detalhe da crise — gerador, terminal,
+    pico, eventos, escuro — e "Como agir" abrindo o guia), notas para os modificadores e só os blocos relevantes (casa;
+    escurece se o escuro importa; mais perto e internet sem crise; internet também com rede ruim ou dados > 75 min).
+  - **Caminho único** (`iniciarCaminho` em `app.js`): o Ir do plano e os pontos da aba Perto abrem na hora a bússola
+    (funciona offline); com internet, planejam sozinhos o caminho pelas ruas com o motor da aba Viagem
+    (`planejarCaminho` = `planejar` + `plano.crise`), no modo do contexto (rural = carro; botões trocam), e abrem o
+    painel "A caminho". Sem rota, fica a bússola com o aviso. A travessia (`travessia.js`) e a rota própria de
+    `navegacao.js` saíram (chaves `rua-seguro`/`rua-travessia` apagadas do aparelho).
+  - **No plano da Viagem:** faixa "Indo para X · crise" com a ação; apoios a pé com os tipos da crise primeiro
+    (`ordemApoios`); check-in (`checkin` em `viagem.js`): a caminho → "Avisar que saí" abaixo do painel; chegou (≤ 50 m)
+    → "Avisar que cheguei bem"; atrasado (prevista + max(10 min, 30 %)) → "Está tudo bem?" com "Estou bem" e "Preciso de
+    ajuda" (SMS com a posição). Web não envia SMS sozinha nem avisa em segundo plano: só com o app aberto.
 
 ## Economia de dados e kit do pendrive
 

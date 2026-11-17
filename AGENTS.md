@@ -41,9 +41,8 @@ Regras:
 
 ### Exceções à regra 7 decididas pelo usuário
 
-- Rota da aba Viagem do Modo Rua, a pé e de carro, inclusive no recálculo (`calcularRota` em `rua/viagem-ui.js`): a
-  origem vai ao Valhalla/OSRM com 3 casas (~100 m). O "navegar até" um ponto (`planejarNavegacao` em
-  `rua/navegacao.js`) segue a regra 7 (2 casas).
+- Todo trajeto do Modo Rua, a pé e de carro, inclusive no recálculo (`calcularRota` em `rua/viagem-ui.js`; o Ir do
+  plano e os pontos da aba Perto usam o mesmo motor): a origem vai ao Valhalla/OSRM com 3 casas (~100 m).
 - Mapa do modo dirigindo: o servidor de peças (OpenFreeMap) vê a área do mapa.
 - Contas: a casa cadastrada fica gravada cifrada (`CASAS_CHAVE`); a posição do GPS nunca é gravada.
 

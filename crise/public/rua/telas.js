@@ -5,7 +5,6 @@
 // Nada vindo dos dados vira HTML: so textContent e atributos.
 import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
-import { pontoMaisPerto } from "./navegacao.js";
 import { FICHAS, cenario, plano, pontoPreferido } from "./cenarios.js";
 import { distanciaKm, duracao, escolherDiagnostico, guiasPara, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
   pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
@@ -61,34 +60,6 @@ function link(texto, href, classe = "bt") {
 }
 export function urlGoogleMaps(ponto, modo = "walking") {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${ponto.lat},${ponto.lon}`)}&travelmode=${modo}`;
-}
-
-const MAPA_W = 360, MAPA_H = 220;
-const limitarLat = (lat) => Math.max(-85.05112878, Math.min(85.05112878, lat));
-function mundo(lon, lat, zoom) {
-  const escala = 256 * 2 ** zoom;
-  const x = (lon + 180) / 360 * escala;
-  const y = (1 - Math.asinh(Math.tan(limitarLat(lat) * Math.PI / 180)) / Math.PI) / 2 * escala;
-  return [x, y];
-}
-function zoomMapa(pontos) {
-  const lons = pontos.map(([lon]) => lon), lats = pontos.map(([, lat]) => lat);
-  const centroLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-  const span = Math.max(
-    (Math.max(...lons) - Math.min(...lons)) * Math.cos(centroLat * Math.PI / 180),
-    Math.max(...lats) - Math.min(...lats),
-    0.0005,
-  ) * 256 / 360;
-  return Math.max(8, Math.min(18, Math.floor(Math.log2(Math.min(MAPA_W, MAPA_H) * 0.78 / span))));
-}
-function imagemMapa(svg, x, y, url) {
-  const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
-  img.setAttribute("x", String(x)); img.setAttribute("y", String(y));
-  img.setAttribute("width", "256"); img.setAttribute("height", "256");
-  img.setAttribute("href", url);
-  img.setAttribute("preserveAspectRatio", "none");
-  img.addEventListener("error", () => img.remove(), { once: true });
-  svg.appendChild(img);
 }
 
 export const casaDe = (e) => e.casaPropria || (e.r && e.r.rua && e.r.rua.casa) || null;
@@ -278,141 +249,9 @@ export function renderAgora(e, raiz) {
       e.online ? "sinal" : "semSinal", redeRuim ? "n1" : ""));
   }
   raiz.appendChild(grade);
-  const destino = e.seguro;
-  if (destino) {
-    const trav = el("section", "travessia");
-    trav.appendChild(el("h2", "sub", "Travessia até ponto seguro"));
-    trav.appendChild(el("p", "fraco", `${NOMES_TIPO[destino.tipo] || "Ponto"} · ${curto(destino.nome, 42) || "sem nome"}`));
-    if (!e.pos) trav.appendChild(el("p", "vazio", "Esperando a localização para calcular distância e tempo."));
-    else {
-      const kmDestino = distanciaKm(e.pos, destino);
-      const min = minutosAPe(kmDestino);
-      const chegada = e.agora + min * 60000;
-      const ld = luzDe(e);
-      const indicadores = el("div", "travessia-indicadores");
-      indicadores.appendChild(tile("Distância", km(kmDestino), "em linha reta; ruas podem ser mais longas", "local"));
-      indicadores.appendChild(tile("A pé", duracao(min), ld && ld.dia ? `chegada estimada ${hora(chegada)}` : "já está escuro", "casa", ld && ld.dia && chegada > ld.porMs ? "n1" : ""));
-      trav.appendChild(indicadores);
-      const faixa = el("div", "tempo-travessia");
-      faixa.appendChild(el("span", "", "agora"));
-      faixa.appendChild(el("span", "tempo-barra"));
-      faixa.appendChild(el("span", "", ld && ld.dia ? `chegada ${hora(chegada)}` : "no escuro"));
-      trav.appendChild(faixa);
-    }
-    const previsao = (e.r && e.r.rua && e.r.rua.previsao) || [];
-    if (previsao.length) {
-      const graf = el("div", "grafico-risco");
-      graf.appendChild(el("p", "fraco", "Previsão no ponto de referência · próximas 12 h"));
-      const maxChuva = Math.max(1, ...previsao.map((p) => Number(p.chuva) || 0));
-      const maxRajada = Math.max(1, ...previsao.map((p) => Number(p.rajada) || 0));
-      for (const p of previsao.slice(0, 12)) {
-        const col = el("div", "grafico-col");
-        col.title = `${hora(Date.parse(p.t))}: chuva ${p.chuva ?? 0} mm/h · rajada ${p.rajada ?? 0} km/h`;
-        const chuva = el("span", "barra chuva");
-        chuva.style.height = `${Math.max(3, Math.round((Number(p.chuva) || 0) / maxChuva * 100))}%`;
-        const rajada = el("span", "barra rajada");
-        rajada.style.height = `${Math.max(3, Math.round((Number(p.rajada) || 0) / maxRajada * 100))}%`;
-        col.appendChild(el("span", "hora-graf", hora(Date.parse(p.t))));
-        const barras = el("span", "barras");
-        barras.appendChild(chuva); barras.appendChild(rajada); col.appendChild(barras);
-        graf.appendChild(col);
-      }
-      trav.appendChild(graf);
-      trav.appendChild(el("p", "fraco", "Azul = chuva · laranja = rajada. A previsão é do ponto de referência; o trecho pode ter condições diferentes."));
-    } else trav.appendChild(el("p", "fraco", "Sem série meteorológica disponível para desenhar o risco da travessia."));
-    if (e.travessia && e.travessia.erro) trav.appendChild(el("p", "alerta", e.travessia.erro));
-    else if (e.travessia && e.travessia.rota) {
-      trav.appendChild(el("h3", "sub", `Trajeto conferido · ${km(e.travessia.rota.km)} · ${duracao(e.travessia.rota.segundos / 60)}`));
-      const riscosRota = [...(e.travessia.tempo && e.travessia.tempo.trechos || []).map((x) => `${x.texto} por volta de ${hora(x.tIni)}`),
-        ...(e.travessia.avisos || []).map((x) => `Aviso de ${x.evento} entre km ${Math.round(x.kmIni)} e ${Math.round(x.kmFim)}`)];
-      if (riscosRota.length) {
-        const ul = el("ul", "riscos-travessia");
-        riscosRota.forEach((x) => ul.appendChild(el("li", "n2", x)));
-        trav.appendChild(ul);
-      } else trav.appendChild(el("p", "", "Nenhum risco de chuva forte, rajada, baixa visibilidade ou aviso oficial foi encontrado nas amostras."));
-      if (e.travessia.fora && e.travessia.fora.length) trav.appendChild(el("p", "alerta", `Não foi possível conferir: ${e.travessia.fora.join(", ")}.`));
-      trav.appendChild(el("p", "fraco", `Conferido às ${hora(e.travessia.criado)}. Previsão e mapas podem mudar.`));
-      trav.appendChild(botao("Apagar conferência", "apagar-travessia", "bt fraco-bt"));
-    } else if (e.online && e.pos) {
-      trav.appendChild(botao("Conferir trajeto e riscos pela rede", "conferir-travessia", "bt"));
-    } else trav.appendChild(el("p", "fraco", "Para conferir o trajeto, conecte-se e permita a localização."));
-    const riscos = (s.diag && s.diag.itens || []).filter((i) => i.nivel > 0);
-    if (riscos.length) {
-      const ul = el("ul", "riscos-travessia");
-      for (const i of riscos) ul.appendChild(el("li", `n${i.nivel}`, `${i.texto} · ${i.fonte}`));
-      trav.appendChild(el("h3", "sub", "Situações conhecidas na área"));
-      trav.appendChild(ul);
-    }
-    trav.appendChild(el("p", "fraco", "O Modo Rua não confirma bloqueios, violência ou segurança de um caminho sem fonte local. Confira os avisos antes de sair."));
-    trav.appendChild(botao("Trocar ponto seguro", "ir-perto", "bt fraco-bt"));
-    trav.appendChild(botao("Remover ponto seguro", "limpar-seguro", "bt fraco-bt"));
-    raiz.appendChild(trav);
-  }
 }
 
 // --- PERTO ------------------------------------------------------------------------------------------------------
-/** Rota pelas ruas calculada dentro do app (mapa de pecas, linha, passos e voz). */
-function desenharRotaNavegacao(e, nav, p, raiz) {
-  const map = el("div", "navegacao-mapa");
-  map.setAttribute("role", "img");
-  map.setAttribute("aria-label", "Mapa de ruas com a rota até o destino");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const coords = nav.rota.coords;
-  const pontosMapa = [...coords, [e.pos.lon, e.pos.lat], [p.lon, p.lat]];
-  const zoom = zoomMapa(pontosMapa);
-  const centro = mundo(
-    (Math.min(...pontosMapa.map(([lon]) => lon)) + Math.max(...pontosMapa.map(([lon]) => lon))) / 2,
-    (Math.min(...pontosMapa.map(([, lat]) => lat)) + Math.max(...pontosMapa.map(([, lat]) => lat))) / 2,
-    zoom,
-  );
-  const pontoSvg = ([lo, la]) => {
-    const xy = mundo(lo, la, zoom);
-    return [xy[0] - centro[0] + MAPA_W / 2, xy[1] - centro[1] + MAPA_H / 2];
-  };
-  svg.setAttribute("viewBox", `0 0 ${MAPA_W} ${MAPA_H}`);
-  const tileX = Math.floor(centro[0] / 256), tileY = Math.floor(centro[1] / 256);
-  for (let ty = tileY - 1; ty <= tileY + 1; ty++) {
-    for (let tx = tileX - 1; tx <= tileX + 1; tx++) {
-      const n = 2 ** zoom, x = (tx % n + n) % n;
-      imagemMapa(svg, tx * 256 - centro[0] + MAPA_W / 2, ty * 256 - centro[1] + MAPA_H / 2,
-        `https://tile.openstreetmap.org/${zoom}/${x}/${ty}.png`);
-    }
-  }
-  const linha = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-  linha.setAttribute("points", coords.map((c) => pontoSvg(c).join(",")).join(" "));
-  linha.setAttribute("class", "navegacao-rota");
-  svg.appendChild(linha);
-  const destino = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  const dxy = pontoSvg([p.lon, p.lat]);
-  destino.setAttribute("cx", String(dxy[0])); destino.setAttribute("cy", String(dxy[1]));
-  destino.setAttribute("r", "3.5"); destino.setAttribute("class", "navegacao-destino");
-  svg.appendChild(destino);
-  const origem = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  const oxy = pontoSvg([e.pos.lon, e.pos.lat]);
-  origem.setAttribute("cx", String(oxy[0])); origem.setAttribute("cy", String(oxy[1]));
-  origem.setAttribute("r", "3.5"); origem.setAttribute("class", "navegacao-origem");
-  svg.appendChild(origem);
-  const atual = pontoMaisPerto(e.pos, nav.rota);
-  if (atual && coords[Math.round(atual.km)]) {
-    const marcador = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    const axy = pontoSvg(coords[Math.round(atual.km)]);
-    marcador.setAttribute("cx", String(axy[0])); marcador.setAttribute("cy", String(axy[1]));
-    marcador.setAttribute("r", "3"); marcador.setAttribute("class", "navegacao-atual");
-    svg.appendChild(marcador);
-  }
-  map.appendChild(svg); raiz.appendChild(map);
-  raiz.appendChild(el("p", "navegacao-mapa-fonte", "Mapa © OpenStreetMap · atualiza quando houver internet"));
-  raiz.appendChild(el("p", "navegacao-instrucao",
-    `${nav.modo === "carro" ? "De carro" : "A pé"} · ${km(nav.rota.km)} · ${duracao(nav.rota.segundos / 60)}`));
-  const passos = (nav.rota.passos || []).slice(0, 3);
-  if (passos.length) {
-    const lista = el("ul", "navegacao-passos");
-    passos.forEach((passo) => lista.appendChild(el("li", "", passo.texto)));
-    raiz.appendChild(lista);
-  }
-  raiz.appendChild(botao("Ouvir instruções", "voz-navegacao", "bt"));
-}
-
 export function renderNavegacao(e, raiz) {
   raiz.textContent = "";
   const nav = e.navegacao;
@@ -472,10 +311,15 @@ export function renderNavegacao(e, raiz) {
   if (acoes.children.length) raiz.appendChild(acoes);
   if (!e.online) raiz.appendChild(el("p", "aviso-txt", "Sem internet: siga a seta da bússola. A rota pelas ruas abre quando houver sinal."));
 
-  // 3) rota calculada dentro do app (quando houver)
-  if (nav.carregando) raiz.appendChild(el("p", "vazio", "Calculando a rota pelas ruas…"));
+  // 3) caminho pelas ruas: motor da aba Viagem (rota, tempo e avisos no trajeto, apoios); abre o painel "A caminho"
+  if (nav.planejando) raiz.appendChild(el("p", "vazio planejando", nav.aviso || "Calculando o caminho pelas ruas…"));
   if (nav.erro) raiz.appendChild(el("p", "alerta", nav.erro));
-  if (nav.rota && nav.rota.coords && nav.rota.coords.length && !nav.carregando) desenharRotaNavegacao(e, nav, p, raiz);
+  if (e.online && e.pos && !nav.planejando) {
+    const modos = el("div", "acoes");
+    modos.appendChild(botao("Caminho a pé", "modo-navegacao", "bt", { valor: "a_pe" }));
+    modos.appendChild(botao("Caminho de carro", "modo-navegacao", "bt", { valor: "veiculo" }));
+    raiz.appendChild(modos);
+  }
   raiz.appendChild(el("p", "rodape", "A bússola usa só o GPS e os sensores do aparelho: funciona sem internet. Ponto do OpenStreetMap: onde fica, não se está aberto."));
 }
 
@@ -527,9 +371,6 @@ export function renderPerto(e, raiz) {
       acoes.appendChild(link("Ir com o Google Maps", `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking`, "bt"));
       if (p.tel) acoes.appendChild(link(`Ligar ${p.tel}`, tel(p.tel), "bt"));
       det.appendChild(acoes);
-      const idPonto = `${p.tipo}:${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
-      det.appendChild(botao(e.seguro && `${e.seguro.tipo}:${e.seguro.lat.toFixed(4)},${e.seguro.lon.toFixed(4)}` === idPonto
-        ? "Ponto seguro escolhido" : "Escolher como ponto seguro", "seguro", "bt", { valor: idPonto }));
       li.appendChild(det);
     }
     ul.appendChild(li);

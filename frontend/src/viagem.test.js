@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 import { alertas, amostrar, avisosNaRota, decodificar, dentroAnel, escuroNaRota, horaInmet, lerRota, maiorTrechoSem, naoConferido, passoPara,
   progresso, projetar, proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, kmAcumulado, grausManobra, PERTO_A_PE_KM,
   FORA_A_PE_KM, alcanceDirigindo, manobraAFrente, modoDirigindo, formaManobra, reancorar, FORA_CARRO_KM, linhaDaRota, linhaGrossa, pontoNaLinha,
-  anuncioVoz, semVia, pedagiosNaRota } from "../../crise/public/rua/viagem.js";
-import { apoiosAPe, montarConsultaPontos, perfilViagem, renderPlano } from "../../crise/public/rua/viagem-ui.js";
-import { textoManobra } from "../../crise/public/rua/navegacao.js";
+  anuncioVoz, semVia, pedagiosNaRota, checkin, CHECKIN } from "../../crise/public/rua/viagem.js";
+import { apoiosAPe, montarConsultaPontos, ordemApoios, perfilViagem, renderPlano } from "../../crise/public/rua/viagem-ui.js";
+import { textoManobra } from "../../crise/public/rua/viagem.js";
 import { coresNoite, zoomPara } from "../../crise/public/rua/mapa-vivo.js";
 
 const fixture = (n) => JSON.parse(readFileSync(`${process.cwd()}/src/teste/viagem/${n}.json`, "utf-8"));
@@ -181,7 +181,7 @@ describe("viagem: tela", () => {
     renderPlano(plano, raiz, { lat: noKm(100).lat, lon: noKm(100).lon }, SAIDA + 90 * 60000);
     expect(raiz.querySelector("h2").textContent).toBe("Viagem de veículo");
     expect([...raiz.querySelectorAll(".detalhes-viagem > summary")].map((s) => s.textContent)).toEqual([
-      "Ver riscos e condições no caminho", "Ver posição e apoio na estrada", "Ver avisos e contatos"]);
+      "Ver riscos e condições no caminho", "Ver posição e apoio na estrada", "Ver telefones de emergência"]);
     expect(raiz.querySelector(".frase").textContent).toBe("Juazeiro do Norte, Ceará");
     expect(raiz.textContent).toContain("490 km · 7 h 35");
     expect(raiz.textContent).toContain("Cinto afivelado");
@@ -193,7 +193,7 @@ describe("viagem: tela", () => {
     expect(raiz.querySelector("b")).toBeNull();                                  // nome perigoso vira texto
     expect(raiz.textContent).toMatch(/Hospital em (199|200) km · H \(1.4 km da estrada\)/);
     expect(raiz.querySelector("ul.tel a").getAttribute("href")).toBe("tel:191");
-    expect(raiz.querySelector("a.botao").getAttribute("href")).toMatch(/^sms:\?&body=Sa%C3%AD%20%C3%A0s/);
+    expect(raiz.querySelector(".checkin a").getAttribute("href")).toMatch(/^sms:\?&body=Sa%C3%AD%20%C3%A0s/);   // check-in a vista
   });
 
   it("painel 'na estrada' no topo: quanto falta, mapa girado no sentido da viagem e próximos apoios", () => {
@@ -273,7 +273,7 @@ describe("viagem: tela", () => {
       raiz, { lat: noKm(100).lat, lon: noKm(100).lon }, SAIDA);
     expect(raiz.querySelector("h2").textContent).toBe("Caminhada");
     expect([...raiz.querySelectorAll(".detalhes-viagem > summary")].map((s) => s.textContent)).toEqual([
-      "Ver riscos e condições no caminho", "Ver posição e apoio no trajeto", "Ver avisos e contatos"]);
+      "Ver riscos e condições no caminho", "Ver posição e apoio no trajeto", "Ver telefones de emergência"]);
     expect(raiz.querySelector("[data-modo='a-pe']")).toBeTruthy();
     expect(raiz.textContent).toContain("Rota para pedestres");
     expect(raiz.textContent).toContain("não atravesse água");
@@ -353,6 +353,47 @@ describe("viagem a pé", () => {
   it("apoios de pedestre: pacote a até 300 m + plano, sem posto", () => {
     const ap = apoiosAPe(plano, LOCAIS);
     expect(ap.map((p) => [p.tipo, p.nome])).toEqual([["farmacia", "Farmácia <i>Y</i>"], ["policia", "Base"], ["hospital", "H"]]);
+  });
+
+  it("check-in: a caminho, chegou (≤ 50 m) e atrasado (prevista + max(10 min, 30 %))", () => {
+    const meio = { lat: linha[7].lat, lon: linha[7].lon };
+    const prevista = SAIDA + SEG * 1000;
+    const margem = Math.max(CHECKIN.margem_min * 60000, SEG * 1000 * CHECKIN.margem_frac);
+    expect(checkin(plano, meio, SAIDA + 5 * 60000)).toEqual({ estado: "a_caminho", prevista });
+    expect(checkin(plano, meio, prevista + margem - 1000).estado).toBe("a_caminho");
+    expect(checkin(plano, meio, prevista + margem + 1000).estado).toBe("atrasado");
+    expect(checkin(plano, null, prevista + margem + 1000).estado).toBe("atrasado");        // sem posicao: so o relogio
+    expect(checkin(plano, { lat: plano.destino.lat + 0.0003, lon: plano.destino.lon }, prevista + margem + 1000).estado).toBe("chegou");
+    expect(checkin(null, meio)).toBeNull();
+  });
+
+  it("crise no caminho: faixa, apoios da crise primeiro e check-in com SMS", () => {
+    expect(ordemApoios(null).map(([, n]) => n)).toEqual(["Farmácia", "Polícia", "Saúde", "Transporte"]);
+    expect(ordemApoios(["hospital", "posto", "bombeiros"]).map(([, n]) => n)).toEqual(["Saúde", "Farmácia", "Polícia", "Transporte"]);
+    const crise = { tipo: "apagao_regional", nivel: 2, titulo: "Apagão regional", acao: "Economize bateria.", preferidos: ["hospital", "posto", "bombeiros"] };
+    const pl = { ...plano, crise };
+    const raiz = document.createElement("div");
+    const meio = { lat: linha[7].lat, lon: linha[7].lon };
+    renderPlano(pl, raiz, meio, SAIDA + 5 * 60000, { pontos: LOCAIS });
+    expect(raiz.querySelector(".faixa-crise").textContent).toBe("Indo para Terminal do Siqueira · Apagão regionalEconomize bateria.");
+    expect(raiz.querySelector(".faixa-crise").className).toContain("n2");
+    const saiu = raiz.querySelector(".checkin a");
+    expect(saiu.textContent).toBe("Avisar que saí");
+    expect(decodeURIComponent(saiu.getAttribute("href"))).toMatch(/^sms:\?&body=Saí às \d\d:\d\d para Terminal do Siqueira, Fortaleza/);
+    expect(raiz.querySelector(".estrada-frente .linha-sub").textContent).toMatch(/^Saúde · /);   // apagão: saúde antes da farmácia
+    // atrasado: pergunta se esta tudo bem, com "estou bem" e "preciso de ajuda" (posicao no SMS)
+    renderPlano(pl, raiz, meio, SAIDA + SEG * 1000 + 30 * 60000, { pontos: LOCAIS });
+    expect(raiz.querySelector(".checkin strong").textContent).toMatch(/^Está tudo bem\? A chegada prevista era \d\d:\d\d\.$/);
+    expect([...raiz.querySelectorAll(".checkin a")].map((a) => a.textContent)).toEqual(["Estou bem", "Preciso de ajuda"]);
+    expect(decodeURIComponent(raiz.querySelectorAll(".checkin a")[1].getAttribute("href"))).toContain("PRECISO DE AJUDA.");
+    // chegou
+    renderPlano(pl, raiz, { lat: plano.destino.lat, lon: plano.destino.lon }, SAIDA + SEG * 1000, { pontos: LOCAIS });
+    expect(raiz.querySelector(".checkin strong").textContent).toBe("Você chegou.");
+    expect(decodeURIComponent(raiz.querySelector(".checkin a").getAttribute("href"))).toMatch(/body=Cheguei bem em Terminal do Siqueira às \d\d:\d\d\.$/);
+    // sem crise: sem faixa, check-in continua
+    renderPlano(plano, raiz, meio, SAIDA + 5 * 60000, { pontos: LOCAIS });
+    expect(raiz.querySelector(".faixa-crise")).toBeNull();
+    expect(raiz.querySelector(".checkin")).toBeTruthy();
   });
 
   it("painel 'a caminho': minutos, próxima manobra, mapa de quarteirão, apoios e conselho de calor", () => {

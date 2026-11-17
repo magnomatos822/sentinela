@@ -337,6 +337,19 @@ ul.tel a { display: flex; align-items: center; justify-content: center; min-heig
 
 /* ---------- Na estrada: painel de relance (celular no suporte) ---------- */
 .estrada { background: var(--sup); border: 1px solid var(--linha); border-radius: 18px; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--sombra); }
+/* caminho aberto por uma crise (fase 3): para onde e por que; check-in com a familia */
+.faixa-crise { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--raio); border: 1px solid var(--linha);
+  border-left: 4px solid var(--fraco); background: var(--sup); font-size: 15px; }
+.faixa-crise.n1 { border-left-color: var(--n1); background: var(--n1-bg); } .faixa-crise.n2 { border-left-color: var(--n2); background: var(--n2-bg); }
+.faixa-crise strong { font-size: 16px; }
+.checkin { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--raio); border: 1px solid var(--linha); background: var(--sup); }
+.checkin.ck-chegou { border-color: var(--n0); background: var(--n0-bg); }
+.checkin.ck-atrasado { border-color: var(--n1); background: var(--n1-bg); }
+.checkin strong { font-size: 17px; }
+.checkin .bt { align-self: stretch; }
+.checkin .acoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.checkin p.fraco { margin: 0; font-size: 13px; }
+.planejando { font-weight: 600; }
 .estrada.fora { border-color: color-mix(in srgb, var(--n2) 45%, transparent); }
 .estrada-cab { display: flex; justify-content: space-between; align-items: center; }
 .estrada-rot { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--n0); text-transform: uppercase; letter-spacing: .1em; }
