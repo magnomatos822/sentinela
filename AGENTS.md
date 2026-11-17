@@ -206,9 +206,14 @@ Regras:
   Apoios de pedestre (`apoiosAPe`): farmácia, polícia, saúde e transporte — pontos do pacote do aparelho a até
   `PERTO_A_PE_KM` (300 m) + hospital/polícia do Overpass a até 1 km; posto não entra. "Passo a passo pelas ruas" (feito,
   atual) e "Perfil da caminhada" (chuva, calor, luz, alertas, apoios). Alertas a pé dizem "a 800 m do início", não "km".
-  **Modo dirigindo** (carro, 11/2026; etapas: 1 dados de manobra, 2 tela — feitas; 3 voz, 4 escuro automático e
-  referências — pendentes). Base: diretriz de distração da NHTSA (olhada ≤ 2 s, tarefa ≤ 12 s), ISO 15008 (texto ~20′ de
+  **Modo dirigindo** (carro, 11/2026; etapas: 1 dados de manobra, 2 tela, 3 voz — feitas; 4 escuro automático e
+  referências — pendente). Base: diretriz de distração da NHTSA (olhada ≤ 2 s, tarefa ≤ 12 s), ISO 15008 (texto ~20′ de
   arco ≈ 24 px a 65 cm), esquema Android Auto/CarPlay (manobra no topo, mapa girado, faixa de chegada; o resto só parado).
+  Voz (etapa 3, 17/11/2026): `anuncioVoz` em `viagem.js` (pura, testada) decide o que falar — cada manobra duas vezes,
+  ~25 s antes (distância pela velocidade, 150–500 m) e ~6 s antes (40–100 m); "leves" e a saída não falam, a chegada sim;
+  recalculo (km da manobra muda > 50 m) recomeça o anúncio. O efeito é `estado.falar` (speechSynthesis pt-BR, cancela a
+  fala anterior), chamado pelo `desenhar` da Viagem só com o modo dirigindo ativo; botão "Voz/Mudo" na barra
+  (`data-acao="voz-dirigindo"`, lembrado em `rua-voz-dirigindo`; ligar fala "Voz ativada" — iOS só libera áudio após gesto).
   O plano de carro pede `steps=true` ao OSRM e grava `plano.passos` (`passosDoOsrm`: km, texto curto de `textoManobra`,
   `via` em placa, `graus` da seta, `leve` = troca de nome/siga em frente, que não vira cartão; Valhalla com o mesmo
   formato). `modoDirigindo` entra ≥ 15 km/h e sai após 20 s < 5 km/h; o toque em "Modo dirigindo"/"Ver plano" vale até o

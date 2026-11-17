@@ -27,6 +27,18 @@ export async function modoRuaDaConta(fetch_ = globalThis.fetch) {
   return corpo;
 }
 
+/** Classifica a falha ao obter o pacote pessoal, para a entrada nao confundir autenticacao com senha errada:
+ * 401 = sessao expirada (o servidor local mostra o login); sem u = aparelho sem pacote; 404 = publicacao pendente
+ * ou id velho; sem rede = offline; resto = servidor. `login: true` pede o formulario de conta. */
+export function falhaPacote(e, u, online = globalThis.navigator ? globalThis.navigator.onLine !== false : true) {
+  const s = e && e.status;
+  if (s === 401) return { login: true, msg: "Sua sessão no painel expirou: entre com sua conta." };
+  if (!u) return { msg: "Este aparelho ainda não tem um Modo Rua pessoal: abra o link com ?u=… que aparece na página Modo Rua do painel." };
+  if (s === 404) return { msg: "O seu pacote pessoal não está publicado: confira a página Modo Rua no painel e aguarde a próxima publicação (o id pode ter mudado: abra o link novo)." };
+  if (!online) return { msg: "Sem internet e nada guardado neste aparelho." };
+  return { msg: "Não consegui baixar os dados do servidor." };
+}
+
 // --- armazenamento local (tudo opcional: sem ele a pagina funciona) ------------------------------------------
 export const ler = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 export const gravar = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem armazenamento */ } };

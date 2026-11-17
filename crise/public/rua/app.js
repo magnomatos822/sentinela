@@ -3,8 +3,8 @@
 import { direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
 import { anoDecimal, declinacao } from "./wmm.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
-  chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, gravar, guardarChave, ler, marcarChaveLembrada, marcarChaveSessao,
-  modoRuaDaConta, pacotesRetrato } from "./rua.js";
+  chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, falhaPacote, gravar, guardarChave, ler, marcarChaveLembrada,
+  marcarChaveSessao, modoRuaDaConta, pacotesRetrato } from "./rua.js";
 import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos } from "./telas.js";
 import { montarViagem } from "./viagem-ui.js";
 import { planejarTravessia } from "./travessia.js";
@@ -55,6 +55,14 @@ export async function iniciar(doc = document) {
     seguro: ler(ARMAZEM.seguro), travessia: ler(ARMAZEM.travessia), navegacao, filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now(),
     velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null };
   aplicarTema(estado.tema, doc);
+  // voz do modo dirigindo (etapa 3): frases curtas em pt-BR; cancela a anterior para nao enfileirar manobra velha
+  estado.falar = (texto) => {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = "pt-BR";
+    speechSynthesis.speak(u);
+  };
   const destino = destinoVoltar(location.pathname);
   for (const a of doc.querySelectorAll("[data-voltar]")) {
     a.href = destino.href; a.textContent = destino.texto;
@@ -76,6 +84,25 @@ export async function iniciar(doc = document) {
   }
   estado.pessoal = !!u;
   const idChave = () => (u ? `u:${u}` : cabecalho(pacote.estado).sal);   // chave lembrada: por pacote pessoal ou pelo sal
+
+  // sem pacote pessoal e sem login possivel (pagina publica no Firebase): o formulario de senha nao abriria nada;
+  // melhor dizer de onde vem o link pessoal (?u=…) do que recusar a senha certa com "senha errada"
+  const mostrarLogin = (texto) => {
+    exigeLogin = true;
+    if (login) login.hidden = false;
+    if (instrucoes) instrucoes.textContent = texto;
+  };
+  if (!u && !exigeLogin) {
+    if (instrucoes) instrucoes.textContent = "Este aparelho ainda não tem um Modo Rua pessoal.";
+    msg.textContent = location.pathname.startsWith("/crise/")
+      ? "Ative o Modo Rua no painel (página Modo Rua, com a senha da sua conta) e abra esta página de novo."
+      : "Abra o link com ?u=… que aparece na página Modo Rua do painel; nele a senha da conta abre os seus dados.";
+    const campo = doc.getElementById("senha"), abrir = entrada && entrada.querySelector("button[type=submit]"),
+      lembrar = entrada && entrada.querySelector(".lembrar");
+    if (campo) { campo.hidden = true; campo.required = false; }
+    if (abrir) abrir.hidden = true;
+    if (lembrar) lembrar.hidden = true;
+  }
 
   // redesenho automatico (GPS, relogio) nao apaga o que esta sendo digitado; acoes do usuario forcam
   const digitando = () => doc.activeElement && ["INPUT", "TEXTAREA"].includes(doc.activeElement.tagName) && raiz.contains(doc.activeElement);
@@ -99,7 +126,13 @@ export async function iniciar(doc = document) {
   // --- senha e dados -----------------------------------------------------------------------------------------
   const carregarPacote = async () => { pacote = await pacotesRetrato(globalThis.fetch, u); };
   if (u) {
-    try { await carregarPacote(); } catch { msg.textContent = "Não consegui baixar os dados (sem internet e nada guardado neste aparelho)."; }
+    try { await carregarPacote(); }
+    catch (e) {
+      const f = falhaPacote(e, u);
+      msg.textContent = f.msg;
+      // sessao expirada no servidor local: mostra o login em vez de recusar a senha certa para sempre
+      if (f.login && location.pathname.startsWith("/crise/")) mostrarLogin("Entre com sua conta. A mesma senha abre o seu Modo Rua.");
+    }
   }
   const atualizarVigia = async () => {
     if (!chave) return;
@@ -125,30 +158,34 @@ export async function iniciar(doc = document) {
   entrada.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     msg.textContent = "Abrindo…";
-    try {
-      const senha = doc.getElementById("senha").value;
-      if (senha.length < 10) {
-        msg.textContent = "A senha da conta precisa ter pelo menos 10 caracteres.";
-        return;
-      }
-      if (exigeLogin) {
+    const senha = doc.getElementById("senha").value;
+    if (senha.length < 10) {
+      msg.textContent = "A senha da conta precisa ter pelo menos 10 caracteres.";
+      return;
+    }
+    if (exigeLogin) {
+      try {
         await entrarConta(login.value, senha);
         u = (await modoRuaDaConta()).id_publico;
-        gravar(ARMAZEM.u, u);
-        exigeLogin = false;
-        login.hidden = true;
-        await carregarPacote();
-      }
-      if (!pacote || !u) throw new Error("pacote pessoal indisponível");
+      } catch (e) { msg.textContent = (e && e.message) || "Não consegui entrar com a conta."; return; }
+      gravar(ARMAZEM.u, u);
+      exigeLogin = false;
+      login.hidden = true;
+    }
+    if (!pacote && u) {   // download anterior falhou: tenta de novo antes de culpar a senha
+      try { await carregarPacote(); } catch (e) { msg.textContent = falhaPacote(e, u).msg; return; }
+    }
+    if (!pacote || !u) { msg.textContent = falhaPacote(null, u).msg; return; }
+    try {
       chave = await abrirChaveV3(pacote.chave, senha);
       estado.r = await abrirTudo(pacote, chave);
-      await guardarChave(idChave(), chave);
-      if (doc.getElementById("lembrar").checked) { marcarChaveLembrada(idChave()); estado.lembrada = true; }
-      else marcarChaveSessao(idChave());
-      doc.getElementById("senha").value = "";
-      msg.textContent = "";
-      mostrar();
-    } catch { msg.textContent = "Senha errada ou dados corrompidos."; }
+    } catch { msg.textContent = "Senha errada ou dados corrompidos."; return; }
+    await guardarChave(idChave(), chave);
+    if (doc.getElementById("lembrar").checked) { marcarChaveLembrada(idChave()); estado.lembrada = true; }
+    else marcarChaveSessao(idChave());
+    doc.getElementById("senha").value = "";
+    msg.textContent = "";
+    mostrar();
   });
 
   // --- GPS (baixa precisao, leitura reaproveitada por 1 min: economia de bateria) ----------------------------

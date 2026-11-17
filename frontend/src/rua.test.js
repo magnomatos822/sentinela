@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { GUIAS, ORDEM } from "../../crise/public/rua/guias.js";
 import { chegada, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, mediaCircular, minutosAPe, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
-import { abrir, derivar, entrarConta, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
+import { abrir, derivar, entrarConta, falhaPacote, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
 
 const FORTALEZA = { lat: -3.72, lon: -38.54 };
 const min = (ms) => Math.round(ms / 60000);
@@ -101,6 +101,14 @@ describe("Modo Rua: dados", () => {
       await expect(entrarConta("maria", "senha da conta", fetch_)).resolves.toEqual({ id: 1 });
       await expect(modoRuaDaConta(fetch_)).resolves.toEqual({ id_publico: "abcDEF123456" });
       expect(fetch_.mock.calls[0][1].body).toContain('"senha":"senha da conta"');
+    });
+
+    it("classifica a falha do pacote: sessão expirada pede login, não confundida com senha errada", () => {
+      expect(falhaPacote({ status: 401 }, "abc123")).toEqual({ login: true, msg: expect.stringContaining("sessão") });
+      expect(falhaPacote(null, null).msg).toMatch(/\?u=/);                       // aparelho sem pacote pessoal: guia para o link
+      expect(falhaPacote({ status: 404 }, "abc123").msg).toMatch(/não está publicado/);
+      expect(falhaPacote({}, "abc123", false).msg).toMatch(/Sem internet/);
+      expect(falhaPacote({}, "abc123", true).msg).toMatch(/servidor/);
     });
   });
 

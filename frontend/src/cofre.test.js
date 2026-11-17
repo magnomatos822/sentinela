@@ -41,5 +41,6 @@ describe("cofre (v1 e v2)", () => {
     const com_v2 = async (u) => resp(u.endsWith("estado.bin") ? "E" : "P");
     expect(await pacotesRetrato(com_v2)).toEqual({ estado: "E", pontos: "P" });
     await expect(baixar("../", "x.bin", async () => resp(null, false))).rejects.toThrow("HTTP 404");
+    await expect(baixar("../", "x.bin", async () => resp(null, false))).rejects.toMatchObject({ status: 404 });  // o app classifica pelo status
   });
 });

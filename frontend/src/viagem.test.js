@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { alertas, amostrar, avisosNaRota, decodificar, dentroAnel, escuroNaRota, horaInmet, lerRota, maiorTrechoSem, naoConferido, passoPara,
   progresso, projetar, proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, kmAcumulado, grausManobra, PERTO_A_PE_KM,
-  FORA_A_PE_KM, alcanceDirigindo, manobraAFrente, modoDirigindo, formaManobra, reancorar, FORA_CARRO_KM, linhaDaRota, linhaGrossa, pontoNaLinha } from "../../crise/public/rua/viagem.js";
+  FORA_A_PE_KM, alcanceDirigindo, manobraAFrente, modoDirigindo, formaManobra, reancorar, FORA_CARRO_KM, linhaDaRota, linhaGrossa, pontoNaLinha,
+  anuncioVoz, semVia } from "../../crise/public/rua/viagem.js";
 import { apoiosAPe, montarConsultaPontos, perfilViagem, renderPlano } from "../../crise/public/rua/viagem-ui.js";
 import { textoManobra } from "../../crise/public/rua/navegacao.js";
 import { coresNoite, zoomPara } from "../../crise/public/rua/mapa-vivo.js";
@@ -597,5 +598,65 @@ describe("mapa à noite", () => {
     expect(contraste("#7f8792", "#1e232a")).toBeGreaterThan(3.5);                // rua comum
     expect(contraste("#d9dde3", "#1e232a")).toBeGreaterThan(9);                  // avenida
     expect(contraste("#eef0f3", "#14181d")).toBeGreaterThan(12);                 // nomes
+  });
+});
+
+describe("modo dirigindo: voz (etapa 3)", () => {
+  const passos = [
+    { km: 0, texto: "Saia", tipo: "depart", leve: false },
+    { km: 0.4, texto: "Siga em frente na Rua A", tipo: "new name", leve: true },
+    { km: 1, texto: "Vire à direita na Rua B", tipo: "turn", leve: false },
+    { km: 2, texto: "Chegada ao destino", tipo: "arrive", leve: false },
+  ];
+  const roda = (seq, vel = 50, passos_ = passos) => {   // km em ordem; devolve as falas na sequencia
+    let st = null;
+    const falas = [];
+    for (const km of seq) {
+      const r = anuncioVoz(passos_, km, vel, st);
+      st = r.estado;
+      if (r.fala) falas.push(r.fala);
+    }
+    return falas;
+  };
+
+  it("anuncia ~25 s antes (pela velocidade) e repete ~6 s antes; uma vez cada", () => {
+    // 50 km/h: janela longe = 347 m, perto = 83 m
+    expect(roda([0.5, 0.6, 0.64, 0.66, 0.9, 0.93, 1.2])).toEqual(["Em 340 m, vire à direita na Rua B", "Vire à direita"]);
+    expect(roda([0.66, 0.66, 0.67])).toEqual(["Em 340 m, vire à direita na Rua B"]);   // nao repete a 1a etapa
+  });
+
+  it("janela acompanha a velocidade (mais rapido fala mais cedo)", () => {
+    // 100 km/h: 25 s = 694 m, teto 500 m; 60 km/h: 417 m
+    expect(roda([0.55], 100)).toEqual(["Em 450 m, vire à direita na Rua B"]);
+    expect(roda([0.55], 60)).toEqual([]);
+    expect(roda([0.60], 60)).toEqual(["Em 400 m, vire à direita na Rua B"]);
+  });
+
+  it("sem leitura de velocidade assume 50 km/h", () => {
+    expect(roda([0.66], null)).toEqual(["Em 340 m, vire à direita na Rua B"]);
+  });
+
+  it("manobras leves e a saida nao sao faladas", () => {
+    expect(roda([0.3, 0.34, 0.36])).toEqual([]);          // perto da leve (0.4): silencio
+    expect(roda([-0.01, 0.01])).toEqual([]);              // depart nunca vira fala
+  });
+
+  it("chegada e anunciada duas vezes; depois do destino, silencio", () => {
+    expect(roda([1.7, 1.95, 2.05])).toEqual(["Em 300 m, chegada ao destino", "Chegada ao destino"]);
+  });
+
+  it("recalculo (km da manobra muda) recomeca o anuncio", () => {
+    const { estado } = anuncioVoz(passos, 0.66, 50, null);
+    expect(estado).toEqual({ alvo: 1, etapa: 1 });
+    const novos = [{ km: 0.7, texto: "Vire à esquerda na Rua C", tipo: "turn", leve: false }];
+    const r = anuncioVoz(novos, 0.66, 50, estado);       // 40 m: ja na janela curta da manobra nova
+    expect(r.fala).toBe("Vire à esquerda");
+    expect(r.estado).toEqual({ alvo: 0.7, etapa: 2 });
+  });
+
+  it("semVia tira so o nome da via", () => {
+    expect(semVia("Vire à direita na Rua B")).toBe("Vire à direita");
+    expect(semVia("Vire à direita no Acesso Norte")).toBe("Vire à direita");
+    expect(semVia("Siga em frente")).toBe("Siga em frente");
   });
 });

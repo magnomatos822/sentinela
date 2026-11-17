@@ -9,9 +9,9 @@ import { lerOverpass } from "./rua.js";
 import { alertas, amostrar, avisosNaRota, escuroNaRota, lerRota, maiorTrechoSem, passoPara, progresso, projetar,
   proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, LIMIAR, FORA_A_PE_KM, PERTO_A_PE_KM, PERTO_DA_ROTA_KM,
   grausManobra, alcanceDirigindo, manobraAFrente, modoDirigindo, FORA_CARRO_KM, reancorar, formaManobra, linhaDaRota,
-  linhaGrossa, pontoNaLinha } from "./viagem.js";
+  linhaGrossa, pontoNaLinha, anuncioVoz, semVia } from "./viagem.js";
 
-const ARMAZEM = { plano: "rua-viagem", contatos: "rua-contatos", pontos: "rua-pontos-cache-v1" };
+const ARMAZEM = { plano: "rua-viagem", contatos: "rua-contatos", pontos: "rua-pontos-cache-v1", voz: "rua-voz-dirigindo" };
 const VALIDADE_PONTOS_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_AREAS_PONTOS = 600;
 const NOMES = { posto: "Posto", hospital: "Hospital", policia: "Polícia" };
@@ -686,14 +686,13 @@ function painelDirigindo(plano, raiz, pos, agora, lista, extra) {
   const p = pos && progresso(pos, plano.linha || [], FORA_CARRO_KM);
   if (!p) {
     s.appendChild(el("p", "dir-espera", "Esperando o GPS…"));
-    s.appendChild(barraDirigindo(null));
+    s.appendChild(barraDirigindo(null, extra.voz));
     raiz.appendChild(s);
     return;
   }
   const total = plano.rota.km, resta = Math.max(0, total - p.km);
   const { proxima, depois, via } = manobraAFrente(plano.passos, p.km);
   const ate = proxima ? Math.max(0, proxima.km - p.km) : null;
-  const semVia = (t) => t.replace(/ (na|no) [^,]+$/, "");
 
   // topo: cartao da manobra (ou recalculando / fora da rota / so a via, se o plano nao tem manobras)
   const cartao = el("div", `dir-manobra${p.fora ? " fora" : ""}`);
@@ -749,7 +748,7 @@ function painelDirigindo(plano, raiz, pos, agora, lista, extra) {
   }
   // baixo: SOS, chegada/faltam/tempo, sair
   const previsto = agora + (plano.rota.segundos * 1000 * resta) / total;
-  s.appendChild(barraDirigindo([["chegada", hora(previsto)], ["faltam", fmtKm(resta)], ["tempo", duracao((plano.rota.segundos / 60) * (resta / total))]]));
+  s.appendChild(barraDirigindo([["chegada", hora(previsto)], ["faltam", fmtKm(resta)], ["tempo", duracao((plano.rota.segundos / 60) * (resta / total))]], extra.voz));
   raiz.appendChild(s);
 }
 
@@ -761,7 +760,7 @@ function rumoNaRota(plano, pos, p, alcance) {
 }
 
 /** Faixa de baixo: SOS sempre a um toque, os tres numeros e a saida manual (o modo tambem sai sozinho parado). */
-function barraDirigindo(dados) {
+function barraDirigindo(dados, voz) {
   const b = el("div", "dir-barra");
   const sos = el("a", "dir-sos", "SOS");
   sos.href = "#sos";
@@ -776,6 +775,15 @@ function barraDirigindo(dados) {
     faixa.appendChild(c);
   }
   b.appendChild(faixa);
+  if (voz != null) {   // voz das manobras: ligar/desligar sem sair da tela (o toque vale como gesto p/ o iOS)
+    const vb = el("button", `dir-voz${voz ? "" : " off"}`);
+    vb.type = "button";
+    vb.dataset.acao = "voz-dirigindo";
+    vb.setAttribute("aria-pressed", String(!!voz));
+    vb.setAttribute("aria-label", voz ? "Desligar a voz das manobras" : "Ligar a voz das manobras");
+    vb.textContent = voz ? "Voz" : "Mudo";
+    b.appendChild(vb);
+  }
   const sair = el("button", "dir-sair");
   sair.type = "button";
   sair.dataset.acao = "sair-dirigindo";
@@ -932,6 +940,7 @@ async function manterTelaAcesa(ligar) {
  * do GPS compartilhado (estado.pos); `redesenhar` atualiza a aba quando a posicao muda. Devolve {desenhar}. */
 export function montarViagem(raiz, estado) {
   const plano = { atual: ler(ARMAZEM.plano) };
+  if (estado.voz === undefined) estado.voz = ler(ARMAZEM.voz) ?? true;   // voz das manobras: lembrada por aparelho
   const modo = { atual: plano.atual?.modo === "a_pe" ? "a_pe" : "veiculo" };
   raiz.textContent = "";
   const cab = el("h1", "titulo", "Planejar trajeto");
@@ -973,7 +982,7 @@ export function montarViagem(raiz, estado) {
   raiz.appendChild(planejamento);
   raiz.appendChild(vista);
   // modo dirigindo: automatico pela velocidade; o toque em "Modo dirigindo"/"Ver plano" vale ate o automatico mudar
-  const dirigir = { auto: null, manual: null };
+  const dirigir = { auto: null, manual: null, voz: null };   // voz: estado do anuncio entre leituras do GPS
   let mapaVivo = null;
   const temaEfetivo = () => {
     const t = document.documentElement.dataset.tema;
@@ -1013,12 +1022,20 @@ export function montarViagem(raiz, estado) {
       dirigir.auto = modoDirigindo(dirigir.auto, vel, agora);
       if (dirigir.auto.ativo !== antes) dirigir.manual = null;
       dirigindo = plano.atual.modo !== "a_pe" && (dirigir.manual ?? dirigir.auto.ativo);
+      if (dirigindo && plano.atual.passos && estado.pos) {   // voz (etapa 3): o que falar sai daqui; o efeito e do app
+        const pp = progresso(estado.pos, plano.atual.linha || [], FORA_CARRO_KM);
+        if (pp && !pp.fora) {
+          const an = anuncioVoz(plano.atual.passos, pp.km, vel, dirigir.voz);
+          dirigir.voz = an.estado;
+          if (an.fala && estado.voz !== false && estado.falar) estado.falar(an.fala);
+        }
+      }
       vigiarRota(agora);
       if (dirigindo && !mapaVivo && typeof document !== "undefined") mapaVivo = new MapaVivo(document);
       if (!dirigindo && mapaVivo) mapaVivo.desligar();
       const locais = (estado.perto && estado.perto.length ? estado.perto : estado.r?.rua?.pontos?.lista) || [];
       renderPlano(plano.atual, vista, estado.pos, agora, { direcao: estado.direcao, pontos: locais, velocidade: vel, dirigindo,
-        recalculando: recalc.em, mapaVivo: dirigindo ? mapaVivo : null, tema: temaEfetivo() });
+        recalculando: recalc.em, mapaVivo: dirigindo ? mapaVivo : null, tema: temaEfetivo(), voz: estado.voz !== false });
     }
     if (typeof document !== "undefined" && document.body) document.body.classList.toggle("dirigindo-ativo", dirigindo && location.hash === "#viagem");
     manterTelaAcesa(!!(plano.atual && estado.pos && location.hash === "#viagem"));
@@ -1054,6 +1071,12 @@ export function montarViagem(raiz, estado) {
     if (acao === "apagar") { plano.atual = null; gravar(ARMAZEM.plano, null); desenhar(); }
     else if (acao === "entrar-dirigindo") { dirigir.manual = true; window.scrollTo(0, 0); desenhar(); }
     else if (acao === "sair-dirigindo") { dirigir.manual = false; desenhar(); }
+    else if (acao === "voz-dirigindo") {
+      estado.voz = estado.voz === false;
+      gravar(ARMAZEM.voz, estado.voz);
+      if (estado.voz && estado.falar) estado.falar("Voz ativada.");   // iOS so libera o audio apos um gesto
+      desenhar();
+    }
   });
   desenhar();
   return { desenhar };

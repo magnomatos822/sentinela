@@ -417,6 +417,37 @@ export function manobraAFrente(passos, km) {
   return { proxima, depois: seguinte && seguinte.km - proxima.km <= 1 ? seguinte : null, via: atual?.via || null };
 }
 
+/** Instrucao sem o nome da via (a via vai na placa; falada, so alonga a frase). */
+export const semVia = (t) => String(t || "").replace(/ (na|no) [^,]+$/, "");
+
+// --- voz no modo dirigindo (etapa 3) -------------------------------------------------------------------------------
+// Cada manobra e anunciada duas vezes: ~25 s antes (distancia pela velocidade, 150-500 m) e ~6 s antes (40-100 m).
+// Passos "leves" (troca de nome, siga em frente) e a saida nao sao falados; a chegada, sim. Ouvir nao deve exigir
+// olhar a tela (diretriz NHTSA): a frase e a do cartao, com um numero so (a distancia).
+export const VOZ = { antes_s: 25, repete_s: 6, longe_m: [150, 500], perto_m: [40, 100] };
+
+/** Proxima fala do modo dirigindo: {fala, estado}. `estado` ({alvo, etapa}) fica com quem chama, entre leituras do
+ * GPS; se o km da manobra muda mais de 50 m (recalculo), o anuncio recomeca para a manobra nova. */
+export function anuncioVoz(passos, km, velKmh, ant) {
+  const reais = (passos || []).filter((m) => !m.leve && m.tipo !== "depart");
+  const prox = reais.find((m) => m.km > km + 0.02);
+  if (!prox) return { fala: null, estado: { alvo: null, etapa: 0 } };
+  const estado = ant && ant.alvo != null && Math.abs(ant.alvo - prox.km) <= 0.05
+    ? { alvo: ant.alvo, etapa: ant.etapa } : { alvo: prox.km, etapa: 0 };
+  const d = (prox.km - km) * 1000;
+  const v = velKmh == null ? 50 : Math.min(120, Math.max(20, velKmh));
+  const longe = Math.min(VOZ.longe_m[1], Math.max(VOZ.longe_m[0], (v / 3.6) * VOZ.antes_s));
+  const perto = Math.min(VOZ.perto_m[1], Math.max(VOZ.perto_m[0], (v / 3.6) * VOZ.repete_s));
+  const curta = semVia(prox.texto);
+  let fala = null;
+  if (estado.etapa === 0 && d <= perto) { fala = curta; estado.etapa = 2; }
+  else if (estado.etapa === 0 && d <= longe) {
+    fala = `Em ${distTexto(d)}, ${prox.texto.charAt(0).toLowerCase()}${prox.texto.slice(1)}`;
+    estado.etapa = 1;
+  } else if (estado.etapa === 1 && d <= perto) { fala = curta; estado.etapa = 2; }
+  return { fala, estado };
+}
+
 // --- recalculo (saiu da rota) ----------------------------------------------------------------------------------------
 /** Ponto da linha no km (busca binaria; linha ordenada por km). */
 function pontoNoKm(linha, km) {

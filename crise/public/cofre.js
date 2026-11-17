@@ -64,9 +64,10 @@ export async function abrir(pacote, chave, c = globalThis.crypto) {
 }
 
 /** Baixa um arquivo de dados: v2 (.bin) primeiro; sem ele, o v1 (retrato.json). `cache: "no-cache"` revalida pelo
- * ETag: sem mudanca, o servidor responde 304 (sem corpo) e o navegador usa a copia que ja tem. */
+ * ETag: sem mudanca, o servidor responde 304 (sem corpo) e o navegador usa a copia que ja tem.
+ * Falha leva `.status` para quem chama distinguir sessao expirada (401) de nao publicado (404). */
 export async function baixar(base, nome, fetch_ = globalThis.fetch) {
   const r = await fetch_(`${base}${nome}`, { cache: "no-cache" });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
   return nome.endsWith(".bin") ? r.arrayBuffer() : r.json();
 }
