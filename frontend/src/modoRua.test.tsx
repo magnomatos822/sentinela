@@ -1,7 +1,7 @@
 // U4: pagina "Meu Modo Rua" do painel (src/modoRua.tsx): a chave nasce no navegador; a senha nunca sai dele.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PaginaModoRua } from "./modoRua";
+import { PaginaModoRua, ativarSePreciso } from "./modoRua";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -38,5 +38,29 @@ describe("página Meu Modo Rua", () => {
     expect(screen.queryByLabelText("Senha da conta")).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Ativar meu Modo Rua" })); });
     await vi.waitFor(() => expect(screen.getByText(/Pronto/)).toBeTruthy(), { timeout: 15000 });
+  }, 20000);
+
+  it("ativarSePreciso: cria no login quando falta e nao toca no que ja existe", async () => {
+    const pedidos: [string, string][] = [];
+    let corpo: Record<string, unknown> | null = null;
+    vi.stubGlobal("fetch", vi.fn(async (u: string, o: RequestInit = {}) => {
+      pedidos.push([o.method || "GET", u]);
+      if ((o.method || "GET") === "GET") return resp({ configurado: false });
+      corpo = JSON.parse(String(o.body));
+      return resp({ configurado: true, id_publico: "abc123" });
+    }));
+    await ativarSePreciso("senha-da-conta-1");
+    expect(pedidos).toEqual([["GET", "/api/conta/modo-rua"], ["PUT", "/api/conta/modo-rua"]]);
+    expect(Object.keys(corpo!).sort()).toEqual(["chave_publica", "iter", "privada", "sal"]);
+
+    pedidos.length = 0;
+    vi.stubGlobal("fetch", vi.fn(async (u: string, o: RequestInit = {}) => {
+      pedidos.push([o.method || "GET", u]);
+      return resp({ configurado: true, id_publico: "abc123" });
+    }));
+    await ativarSePreciso("senha-da-conta-1");
+    expect(pedidos).toEqual([["GET", "/api/conta/modo-rua"]]);   // ja configurado: nao recria
+
+    await expect(ativarSePreciso("senha-da-conta-1", async () => { throw new Error("fora"); })).resolves.toBeUndefined();  // falha nao vira erro
   }, 20000);
 });

@@ -40,7 +40,7 @@ def test_coletar_fonte_falha_usa_ultimo_dado_bom(monkeypatch):
     res, geral, anterior = ciclo.coletar()
     eco = res["economia"]
     assert eco["nivel"] is None and eco["resumo"].startswith("fonte indisponível (TimeoutError")
-    assert eco["detalhes"][-1]["t"].endswith("AMARELO - dolar subiu")
+    assert eco["detalhes"][-1]["t"].endswith("Atenção - dolar subiu")
     assert geral == 0 and anterior == 1  # geral anterior era AMARELO (economia)
 
 

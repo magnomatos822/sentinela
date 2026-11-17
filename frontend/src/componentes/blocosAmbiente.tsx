@@ -162,7 +162,7 @@ export function BlocoFogo({ fogo, janela }: { fogo: FogoBloco | null; janela: Ja
               </li>
             ))}
           </ul>
-          <div className="fraco">Incêndio = focos a até 1,5 km um do outro. Amarelo só com incêndio a até 10 km ou 5 incêndios no raio.</div>
+          <div className="fraco">Incêndio = focos a até 1,5 km um do outro. Atenção só com incêndio a até 10 km ou 5 incêndios no raio.</div>
         </>
       ) : <div className="amb-na">Nenhum incêndio a até 25 km nas últimas 24 h.</div>}
       {janela === "7d" && fogo.por_dia.length > 0 && (

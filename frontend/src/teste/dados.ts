@@ -7,7 +7,7 @@ export const em = (dnKm: number, deKm: number) => ({ lat: CENTRO.lat + dnKm / KY
 
 const setor = (i: number, chave: string, titulo: string, nivel: Setor["nivel"], extra: Partial<Setor> = {}): Setor => ({
   chave, codigo: `SEC-${String(i).padStart(2, "0")}`, titulo, nivel,
-  rotulo: ({ "0": "VERDE", "1": "AMARELO", "2": "VERMELHO", null: "SEM DADOS" } as Record<string, string>)[String(nivel)],
+  rotulo: ({ "0": "Normal", "1": "Atenção", "2": "Perigo", null: "Sem dados" } as Record<string, string>)[String(nivel)],
   resumo: `resumo ${chave}`, detalhes: [{ t: "linha", u: null }], radar: null, ...extra,
 });
 

@@ -95,7 +95,7 @@ describe("visão geral: tela", () => {
     const e = estadoTeste();
     gravarVistos({ ...e, setores: e.setores.map((s) => ({ ...s, nivel: 0 })) }, Date.now() - 2 * 3_600_000);
     const { container } = render(<VisaoGeral estado={e} cards={cards()} ponto={null} />);
-    expect(container.querySelector(".vg-brief .amb-tit")?.textContent).toBe(`Por que ${e.geral === 1 ? "AMARELO" : e.geral === 2 ? "VERMELHO" : "VERDE"}`);
+    expect(container.querySelector(".vg-brief .amb-tit")?.textContent).toBe(`Nível ${e.geral === 1 ? "Atenção" : e.geral === 2 ? "Perigo" : "Normal"}: por quê`);
     expect(container.querySelector(".vg-brief a")?.getAttribute("href")).toMatch(/^#sec-\d\d$/);
     expect(screen.getByText(/^Desde sua última visita/)).toBeTruthy();
     expect(container.querySelector(".vg-fontes")?.textContent).toMatch(/fontes respondendo/);

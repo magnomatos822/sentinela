@@ -21,7 +21,7 @@ function Briefing({ estado, cards, ancora, anterior }: { estado: Estado; cards: 
   const nome = (k: string) => estado.setores.find((s) => s.chave === k)?.titulo ?? k;
   return (
     <section className={`vg-brief ${cls(estado.geral)}`} aria-label="Por que este nível">
-      <h3 className="amb-tit">{`Por que ${rot(estado.geral)}`}</h3>
+      <h3 className="amb-tit">{`Nível ${rot(estado.geral)}: por quê`}</h3>
       {lista.length ? (
         <ul className="saude-recs">
           {lista.slice(0, 6).map((m, i) => {

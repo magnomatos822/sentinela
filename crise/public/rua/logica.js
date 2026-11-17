@@ -85,6 +85,39 @@ export function luz(lat, lon, agora = Date.now()) {
 /** Minutos a pe ate a distancia (linha reta x 1,3: ruas nao sao retas). */
 export const minutosAPe = (km) => Math.round(((km * 1.3) / PASSO_KMH) * 60);
 
+// --- contexto urbano/rural (adapta o Modo Rua ao ponto; funciona offline com os pontos do aparelho) -----------------
+// Limiares de densidade dos apoios essenciais ja no aparelho (pacote da casa + Overpass). Heuristica calibravel.
+export const CONTEXTO = { urbano_1km: 6, urbano_3km: 15, rural_3km: 2 };
+
+/** Contexto do ponto pela densidade de apoios a 1 km e 3 km, com histerese: na faixa intermediaria mantem o contexto
+ * anterior (`ant`) para nao piscar durante o deslocamento periurbano <-> rural. `ant` null = primeira classificacao
+ * (cai no urbano, que e o comportamento atual). Devolve tambem as contagens para o selo da tela. */
+export function contexto(pos, pontos, ant = null) {
+  let s1 = 0, s3 = 0;
+  for (const p of pontos || []) {
+    if (typeof p.lat !== "number" || typeof p.lon !== "number") continue;
+    const d = distanciaKm(pos, p);
+    if (d <= 1) s1++;
+    if (d <= 3) s3++;
+  }
+  let ctx;
+  if (s1 >= CONTEXTO.urbano_1km || s3 >= CONTEXTO.urbano_3km) ctx = "urbano";
+  else if (s3 <= CONTEXTO.rural_3km) ctx = "rural";
+  else ctx = ant === "rural" ? "rural" : "urbano";
+  return { ctx, serv1: s1, serv3: s3 };
+}
+
+/** O que muda por contexto: raio dos apoios, caixa de busca, modo para o tempo de chegada e guia extra. */
+export function ajustesContexto(ctx) {
+  const rural = ctx === "rural";
+  return { rural, raioTipoKm: rural ? 25 : 5, caixaKm: rural ? 10 : 3, cacheMin: rural ? 60 : 15,
+    modo: rural ? "carro" : "a_pe", guiasExtra: rural ? ["acesso_rural"] : [] };
+}
+
+/** Minutos de carro ate a distancia (linha reta x 1,2: desvio das vias), velocidade media ilustrativa. */
+export const MIN_CARRO_KMH = 50;
+export const minutosVeiculo = (km, kmh = MIN_CARRO_KMH) => Math.round(((km * 1.2) / kmh) * 60);
+
 export function duracao(min) {
   const m = Math.max(0, Math.round(min));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;

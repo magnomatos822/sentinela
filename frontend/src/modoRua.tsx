@@ -24,6 +24,20 @@ export async function gerarChave(senha: string, iteracoes = ITERACOES, c: Crypto
 
 interface Estado { configurado: boolean; id_publico: string | null; criado?: string; pacote_pronto?: boolean; endereco?: string | null }
 
+/** Ativa o Modo Rua no momento do login, quando a senha ainda esta na mao: gera o par de chaves neste navegador e
+ * manda a privada ja cifrada. Assim a pagina #modo-rua nao pede a senha de novo (ela so existe na memoria da sessao
+ * ate o primeiro reload; depois, so o cookie, que nao revela a senha). Falha e silenciosa: sem rede ou navegador sem
+ * WebCrypto, a propria pagina #modo-rua continua sendo o caminho manual. */
+export async function ativarSePreciso(senha: string, fetch_ = fetch): Promise<void> {
+  try {
+    const g = await fetch_("/api/conta/modo-rua", { headers: { Accept: "application/json" } });
+    const e = (await g.json().catch(() => ({}))) as Partial<Estado>;
+    if (!g.ok || e.configurado) return;
+    const corpo = await gerarChave(senha);
+    await fetch_("/api/conta/modo-rua", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(corpo) });
+  } catch { /* login nao pode falhar por causa do Modo Rua */ }
+}
+
 export function PaginaModoRua({ temCasa, senhaConta = null }: { temCasa: boolean; senhaConta?: string | null }) {
   const [e, setE] = useState<Estado | null>(null);
   const [senhaManual, setSenhaManual] = useState(""), [msg, setMsg] = useState<string | null>(null);

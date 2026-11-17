@@ -53,7 +53,7 @@ def test_estado_formato_do_contrato():
     assert j["geral"] == 1 and j["rede"] == 2
     assert [s["codigo"] for s in j["setores"]] == [f"SEC-{i:02d}" for i in range(1, 10)]
     eco = next(s for s in j["setores"] if s["chave"] == "economia")
-    assert eco["nivel"] is None and eco["rotulo"] == "SEM DADOS" and eco["radar"] is None
+    assert eco["nivel"] is None and eco["rotulo"] == "Sem dados" and eco["radar"] is None
     voos = next(s for s in j["setores"] if s["chave"] == "voos")
     # aeroporto de referencia = o mais proximo do centro do radar (default dos testes: Fortaleza)
     assert voos["radar"]["raio_km"] == 50 and "Pinto Martins" in voos["radar"]["aeroporto"]["nome"]

@@ -1,6 +1,6 @@
 // Modo Rua · app: abas (#agora #perto #viagem #guias #sos #ajustes), senha, GPS, bussola, vigia e acoes.
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
-import { direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
+import { contexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
 import { anoDecimal, declinacao } from "./wmm.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarPerto, cabecalho, carregarVigia, chaveGuardada,
   chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, falhaPacote, gravar, guardarChave, ler, marcarChaveLembrada,
@@ -53,7 +53,8 @@ export async function iniciar(doc = document) {
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, bussolaFonte: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
     seguro: ler(ARMAZEM.seguro), travessia: ler(ARMAZEM.travessia), navegacao, filtro: "todos", aberto: null, guia: null, lembrada: false, agora: Date.now(),
-    velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null };
+    velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null,
+    ctx: null, ctxAnt: null, ctxServ1: 0, ctxServ3: 0, ctxConf: 0 };
   aplicarTema(estado.tema, doc);
   // voz do modo dirigindo (etapa 3): frases curtas em pt-BR; cancela a anterior para nao enfileirar manobra velha
   estado.falar = (texto) => {
@@ -209,6 +210,12 @@ export async function iniciar(doc = document) {
         ultimaBusca = Date.now();
         buscarPerto(estado.pos).then((l) => { estado.perto = l; gravar(ARMAZEM.perto, l); desenhar(); }).catch(() => {});
       } else if (!longe) estado.perto = null;
+      // contexto urbano/rural: reclassifica com os apoios do aparelho; so muda apos 2 leituras seguidas no novo (debounce, evita piscar)
+      const c = contexto(estado.pos, pontosDe(estado), estado.ctxAnt);
+      if (c.ctx !== estado.ctxAnt) { estado.ctxConf++; estado.ctxPendente = c.ctx; } else { estado.ctxConf = 0; estado.ctxPendente = null; }
+      if (estado.ctxConf >= 2 && estado.ctxPendente) { estado.ctxAnt = estado.ctx; estado.ctx = estado.ctxPendente; estado.ctxConf = 0; }
+      else if (estado.ctx === null) { estado.ctx = c.ctx; estado.ctxAnt = c.ctx; }   // primeira classificacao imediata
+      estado.ctxServ1 = c.serv1; estado.ctxServ3 = c.serv3;
       const nav = estado.navegacao;
       if (nav && nav.modo && nav.rota && !nav.carregando && foraDaRota(estado.pos, nav.rota)
         && Date.now() - ultimaNavegacao > 15000 && navigator.onLine) {

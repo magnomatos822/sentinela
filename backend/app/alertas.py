@@ -94,7 +94,7 @@ def mensagem(nome_casa, geral, niveis):
     if geral == VERDE:
         return (f"Sentinela · {nome_casa}: normal", "O nível da sua casa voltou ao normal.", 2, "white_check_mark")
     afetados = [NOMES.get(k, k) for k, v in niveis.items() if v == geral]
-    corpo = f"Nível {ROTULO[geral]} na sua casa" + (f": {', '.join(afetados)}." if afetados else ".") + " Abra o Sentinela para ver o motivo."
+    corpo = f"{ROTULO[geral]} na sua casa" + (f": {', '.join(afetados)}." if afetados else ".") + " Abra o Sentinela para ver o motivo."
     return (f"Sentinela · {nome_casa}: {ROTULO[geral]}", corpo, 5 if geral == VERMELHO else 4, "rotating_light" if geral == VERMELHO else "warning")
 
 

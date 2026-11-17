@@ -29,7 +29,7 @@ Regras:
 4. **Filtros por área usam geometria ou códigos, não texto.** Para saber se algo afeta o usuário, use o
    ponto dele contra polígonos/raios/códigos oficiais. Procurar o nome do lugar em texto livre gera falso
    positivo (já aconteceu: aviso de Goiás contado como do Ceará).
-5. **Níveis (VERDE/AMARELO/VERMELHO) refletem o risco para o local do usuário.** Algo distante pode
+5. **Níveis (0/1/2 = constantes `VERDE`/`AMARELO`/`VERMELHO` no código; na tela, no ntfy e na página de crise: Normal / Atenção / Perigo, `ROTULO` em `config.py` e `tipos.ts`) refletem o risco para o local do usuário.** Algo distante pode
    aparecer como contexto, mas não muda o nível do card por estar no mesmo estado/país.
 6. **Fuso, idioma e unidades** seguem a localização/navegador do usuário (fuso calculado a partir da
    posição; textos hoje em pt-BR).
@@ -159,7 +159,8 @@ Regras:
   prazo). No aparelho (`rua/logica.js`, testado em `frontend/src/rua.test.js`): distância e seta até a casa (bússola
   opcional), pôr do sol por fórmula (±3 min do Open-Meteo, sem rede), tempo a pé × escurecer, pontos mais perto (um de
   cada tipo a ≤ 5 km, duplicados ponto/área removidos), SMS "estou bem / preciso de ajuda" com a posição (4 casas, para a
-  família), telefones de emergência, guias offline (`rua/guias.js`). Longe da casa (> 13 km) e com rede, busca pontos no
+  família), telefones de emergência, guias offline (`rua/guias.js`; no contexto rural, "Longe da cidade" (`acesso_rural`) vem primeiro e anoitecer/sem_sinal usam
+  os passos `rural` — `passosDe`/`ordemPara`; na cidade o guia rural fica no fim). Longe da casa (> 13 km) e com rede, busca pontos no
   Overpass com a área arredondada. A posição atual não vai ao servidor. Sal da criptografia fixo por instalação
   (`crise_sal` ao lado do banco): o celular pode "lembrar" a chave derivada (CryptoKey não exportável em IndexedDB), não a
   senha. Vigia na nuvem (R2): `.github/workflows/vigia.yml` roda `python -m app.vigia` no GitHub Actions a cada 30 min
@@ -307,7 +308,11 @@ Regras:
   do `.env` continua avisando o ponto do ciclo de 15 min. Nos testes, `conftest` bloqueia envio real (`enviar_fn`).
 - Página de crise e Modo Rua por pessoa (U4, `app/pacotes.py`): o navegador gera um par ECDH P-256 (`src/modoRua.tsx`,
   página `#modo-rua`) e cifra a privada com a senha da conta (PBKDF2-SHA256 600 mil + AES-GCM); o servidor guarda a
-  pública e a privada já cifrada (tabela `pacotes`) e não conhece a senha. O ciclo de casas monta o pacote de cada pessoa
+  pública e a privada já cifrada (tabela `pacotes`) e não conhece a senha. A ativação acontece **no login**
+  (`ativarSePreciso` em `modoRua.tsx`, chamado por `Entrar`/`AceitarConvite` com a senha ainda na mão: confere
+  `/api/conta/modo-rua` e, se não configurado, gera o par e envia — silencioso, não atrapalha o login), para o card
+  `#modo-rua` nunca pedir a senha de novo; o campo manual só aparece em sessão restaurada por cookie antes da primeira
+  ativação (a senha não fica gravada em lugar nenhum: só em memória até o primeiro reload). O ciclo de casas monta o pacote de cada pessoa
   com casa e chave (`crise.montar` no ponto da casa, separado em estado/pontos) no formato v3: `SNT3` | pública efêmera
   (65) | iv | AES-GCM(gzip(JSON)), chave = HKDF-SHA256(ECDH, sal = pública efêmera, info `sentinela-v3`); conteúdo igual
   repete os bytes (304). Publicação: `/api/publicacao/usuarios.tar` (publicador, chave interna) → Firebase

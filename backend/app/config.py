@@ -53,7 +53,7 @@ CACHE_MAX_MEMORIA = 2000            # entradas do cache em memoria (sai a usada 
 UA = "SentinelaFortaleza/1.0 (uso pessoal)"
 
 VERDE, AMARELO, VERMELHO = 0, 1, 2
-ROTULO = {VERDE: "VERDE", AMARELO: "AMARELO", VERMELHO: "VERMELHO", None: "SEM DADOS"}
+ROTULO = {VERDE: "Normal", AMARELO: "Atenção", VERMELHO: "Perigo", None: "Sem dados"}  # nomes mostrados (painel, ntfy)
 
 LIMIAR = {
     "escala_noaa": (2, 4),        # maior escala R/S/G: >=2 amarelo, >=4 vermelho

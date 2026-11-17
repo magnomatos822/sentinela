@@ -10,7 +10,7 @@ export async function decifrar(pacote, senha, c = globalThis.crypto) {
   return abrir(pacote, await derivar(senha, pacote, c), c);
 }
 
-const NIVEL = ["VERDE", "AMARELO", "VERMELHO"];
+const NIVEL = ["Normal", "Atenção", "Perigo"];
 const CLASSE = ["n0", "n1", "n2"];
 
 function el(tag, classe, texto) {
@@ -52,7 +52,7 @@ export function render(r, raiz, agora = Date.now()) {
   raiz.textContent = "";
   const cab = el("div", `cab ${r.geral != null ? CLASSE[r.geral] : ""}`);
   cab.appendChild(el("h1", "", r.lugar || "Sua casa"));
-  cab.appendChild(el("div", "nivel", r.geral != null ? NIVEL[r.geral] : "SEM DADOS"));
+  cab.appendChild(el("div", "nivel", r.geral != null ? NIVEL[r.geral] : "Sem dados"));
   const velho = agora - Date.parse(r.gerado) > 3600_000;
   cab.appendChild(el("p", velho ? "alerta" : "fraco", `Gerado ${dataHora(r.gerado)} (${idade(r.gerado, agora)})`
     + (velho ? ": o Sentinela da casa parou de publicar; estes são os últimos dados conhecidos." : "")));

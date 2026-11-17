@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { CssBaseline, ThemeProvider } from "@mui/material";
 import App from "./App";
+import "./tokens.css";
 import "./tema.css";
 import { materialTheme } from "./material";
 

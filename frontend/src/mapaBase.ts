@@ -9,11 +9,20 @@ const ATRIBUICAO =
 
 export const ll = (p: Ponto): L.LatLngExpression => [p.lat, p.lon];
 
-/** Cria o mapa com o fundo escuro e a camada de nomes discreta (rotulos do painel ficam por cima). */
+/** Tema da pagina (tokens.css): data-tema na raiz fixa; senao segue o sistema. Sem matchMedia (testes), escuro. */
+export function temaEscuro(): boolean {
+  const fixo = document.documentElement.dataset.tema;
+  if (fixo === "claro") return false;
+  if (fixo === "escuro") return true;
+  return typeof window.matchMedia !== "function" || window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+/** Cria o mapa com o fundo cinza (claro ou escuro, como a pagina) e a camada de nomes discreta (rotulos do painel por cima). */
 export function criarMapa(div: HTMLElement): L.Map {
   const m = L.map(div, { zoomControl: true, attributionControl: true, worldCopyJump: true, maxZoom: 16 });
-  L.tileLayer(`${ESRI}/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, attribution: ATRIBUICAO }).addTo(m);
-  L.tileLayer(`${ESRI}/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, opacity: 0.5 }).addTo(m);
+  const tom = temaEscuro() ? "Dark" : "Light";
+  L.tileLayer(`${ESRI}/World_${tom}_Gray_Base/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, attribution: ATRIBUICAO }).addTo(m);
+  L.tileLayer(`${ESRI}/World_${tom}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, opacity: 0.5 }).addTo(m);
   return m;
 }
 

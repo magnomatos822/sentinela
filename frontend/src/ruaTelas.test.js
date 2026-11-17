@@ -150,6 +150,26 @@ describe("Modo Rua · Perto", () => {
     expect(raiz.querySelector(".navegacao-mapa-fonte").textContent).toContain("OpenStreetMap");
   });
 
+  it("contexto rural: selo, raio ampliado e tempo de carro no bloco Casa", () => {
+    const raizP = document.createElement("div");
+    renderPerto(estado({ ctx: "rural" }), raizP);
+    expect(raizP.querySelector(".ctx-selo").textContent).toMatch(/Área rural · apoios a até 25 km/);
+    const raizA = document.createElement("div");
+    renderAgora(estado({ ctx: "rural", pos: { lat: -3.9, lon: -38.54 } }), raizA);   // ~20 km da casa
+    const casa = [...raizA.querySelectorAll(".tile")].find((t) => t.textContent.startsWith("Casa"));
+    expect(casa.textContent).toMatch(/de carro/);
+    expect(casa.textContent).not.toMatch(/a pé/);
+  });
+
+  it("contexto urbano (ou nulo): sem selo e bloco Casa a pe", () => {
+    const raizP = document.createElement("div");
+    renderPerto(estado({ ctx: "urbano" }), raizP);
+    expect(raizP.querySelector(".ctx-selo")).toBeNull();
+    const raizA = document.createElement("div");
+    renderAgora(estado({ ctx: null }), raizA);
+    expect([...raizA.querySelectorAll(".tile")].find((t) => t.textContent.startsWith("Casa")).textContent).toMatch(/a pé/);
+  });
+
   it("filtros, uma linha por ponto e detalhe com Google Maps e telefone", () => {
     const raiz = document.createElement("div");
     const id = "hospital:-3.7510,-38.5410";
@@ -199,11 +219,31 @@ describe("Modo Rua · Guias e Ajustes", () => {
     const bts = [...raiz.querySelectorAll(".guia-bt")];
     expect(bts[0].textContent).toBe("Apagãoagora");
     expect(bts[1].textContent).toBe("Anoitecer longe de casaagora");               // escurece em menos de 1 h
-    expect(bts).toHaveLength(6);
+    expect(bts).toHaveLength(7);
+    expect(bts.at(-1).textContent).toBe("Longe da cidade");                        // na cidade, por último
+    expect(raiz.querySelector(".ctx-selo")).toBeNull();
     renderGuias({ ...e, guia: "chuva" }, raiz);
     expect(raiz.querySelector(".titulo").textContent).toBe("Chuva forte e alagamento");
     expect(raiz.querySelectorAll(".passos li").length).toBeGreaterThan(3);
     expect(raiz.querySelector(".voltar").dataset.acao).toBe("guia-voltar");
+    renderGuias({ ...e, guia: "anoitecer" }, raiz);
+    expect(raiz.querySelector(".passos li").textContent).toMatch(/tempo a pé/);
+  });
+
+  it("guias no rural: 'Longe da cidade' primeiro e passos adaptados", () => {
+    const e = estado({ ctx: "rural" });
+    const raiz = document.createElement("div");
+    renderGuias(e, raiz);
+    expect(raiz.querySelector(".ctx-selo").textContent).toBe("Área rural · passos adaptados");
+    const nomes = [...raiz.querySelectorAll(".guia-bt")].map((b) => b.textContent);
+    expect(nomes[0]).toBe("Anoitecer longe de casaagora");                         // destaque continua na frente
+    expect(nomes[1]).toBe("Longe da cidade");
+    expect(nomes).toHaveLength(7);
+    renderGuias({ ...e, guia: "anoitecer" }, raiz);
+    expect(raiz.querySelector(".ctx-selo")).toBeTruthy();
+    expect(raiz.querySelector(".passos li").textContent).toMatch(/tempo de carro/);
+    renderGuias({ ...e, guia: "chuva" }, raiz);                                    // sem variante rural: sem selo
+    expect(raiz.querySelector(".ctx-selo")).toBeNull();
   });
 
   it("ajustes: casa, contatos, bússola, tema e senha fora da tela de crise", () => {

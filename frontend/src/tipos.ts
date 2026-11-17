@@ -79,7 +79,7 @@ export interface Estado {
   setores: Setor[];
 }
 
-export const ROTULO: Record<string, string> = { "0": "VERDE", "1": "AMARELO", "2": "VERMELHO", null: "SEM DADOS" };
+export const ROTULO: Record<string, string> = { "0": "Normal", "1": "Atenção", "2": "Perigo", null: "Sem dados" };
 
 // classe CSS do nivel: n0 / n1 / n2 / nx
 export const cls = (n: Nivel) => (n === null ? "nx" : `n${n}`);

@@ -135,7 +135,7 @@ export function BlocoChuvaMunicipal({ c }: { c: ChuvaMunicipal }) {
           </div>
         ))}
       </div>
-      <div className="fraco">Mesmo limiar do Cemaden: 60 mm em 24 h (amarelo) e 100 mm (vermelho).</div>
+      <div className="fraco">Mesmo limiar do Cemaden: 60 mm em 24 h (atenção) e 100 mm (perigo).</div>
       <Fonte texto={c.fonte} link={c.link} />
     </>
   );

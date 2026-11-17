@@ -51,7 +51,7 @@ def notificar(geral, res):
     if not topico:
         return
     motivos = [f"{t}: {res[c]['resumo']}" for c, t, _, _ in VETORES if res[c]["nivel"] == geral]
-    corpo = ("Nivel %s\n" % ROTULO[geral]) + "\n".join(motivos[:5])
+    corpo = ("Nível: %s\n" % ROTULO[geral]) + "\n".join(motivos[:5])
     try:
         req = urllib.request.Request(f"https://ntfy.sh/{topico}", data=corpo.encode("utf-8"),
                                      headers={"Title": "Sentinela Fortaleza", "User-Agent": UA})

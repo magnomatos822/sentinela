@@ -3,11 +3,11 @@
 // longe da casa), casaPropria (casa marcada neste aparelho), contatos, tema, filtro, aberto (ponto expandido),
 // guia (guia aberto), lembrada (chave guardada)}.
 // Nada vindo dos dados vira HTML: so textContent e atributos.
-import { GUIAS, ORDEM } from "./guias.js";
+import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
 import { pontoMaisPerto } from "./navegacao.js";
 import { distanciaKm, duracao, escolherDiagnostico, guiasPara, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
-  pontosEssenciais, rumo, textoSms } from "./logica.js";
+  pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
 
 export const NIVEIS = [
   { palavra: "Normal", classe: "n0", icone: "ok" },
@@ -28,7 +28,7 @@ const ACAO = {
   aviso: "Siga o aviso oficial: veja o guia da situação.",
   chuva: "Abrigue-se e não atravesse água corrente.",
 };
-const ICONE_GUIA = { apagao: "raio", transporte: "onibus", anoitecer: "lua", chuva: "chuva", calor: "calor", sem_sinal: "semSinal" };
+const ICONE_GUIA = { apagao: "raio", transporte: "onibus", anoitecer: "lua", chuva: "chuva", calor: "calor", sem_sinal: "semSinal", acesso_rural: "carro" };
 
 // --- utilitarios -------------------------------------------------------------------------------------------------
 export function el(tag, classe, texto) {
@@ -183,6 +183,7 @@ export function renderAgora(e, raiz) {
   else grade.appendChild(tile("Escuro desde", hora(l.porMs), `amanhece ${hora(l.nascerMs)}`, "lua", "n1"));
 
   const casa = casaDe(e);
+  const ajCasa = ajustesContexto(e.ctx);
   if (!casa) grade.appendChild(tile("Casa", "—", "defina em ajustes", "casa", "", "ir-ajustes"));
   else if (!e.pos) grade.appendChild(tile("Casa", "—", "esperando localização", "casa"));
   else {
@@ -190,10 +191,12 @@ export function renderAgora(e, raiz) {
     const v = el("span", "com-seta");
     v.appendChild(seta(g, e.direcao));
     v.appendChild(document.createTextNode(km(dist)));
-    grade.appendChild(tile("Casa", v, dist < 0.1 ? "você está em casa" : `${duracao(minutosAPe(dist))} a pé · ${pontoCardeal(g)}`, "casa"));
+    const minCasa = ajCasa.rural ? minutosVeiculo(dist) : minutosAPe(dist);
+    const modoCasa = ajCasa.rural ? "de carro" : "a pé";
+    grade.appendChild(tile("Casa", v, dist < 0.1 ? "você está em casa" : `${duracao(minCasa)} ${modoCasa} · ${pontoCardeal(g)}`, "casa"));
   }
 
-  const lista = e.pos ? pontosEssenciais(pontosDe(e).filter((p) => ["hospital", "upa", "policia"].includes(p.tipo)), e.pos, 1) : [];
+  const lista = e.pos ? pontosEssenciais(pontosDe(e).filter((p) => ["hospital", "upa", "policia"].includes(p.tipo)), e.pos, 1, ajCasa.raioTipoKm) : [];
   if (lista.length) {
     const p = lista[0];
     const v = el("span", "com-seta");
@@ -425,8 +428,10 @@ export function renderPerto(e, raiz) {
   if (!e.pos) { raiz.appendChild(el("p", "vazio", "Esperando a localização do aparelho (permita o acesso à localização).")); return; }
   const tipos = (FILTROS.find(([id]) => id === (e.filtro || "todos")) || FILTROS[0])[2];
   const todos = pontosDe(e);
-  const pts = tipos ? pontosEssenciais(todos.filter((p) => tipos.includes(p.tipo)), e.pos, 20)
-    : pontosEssenciais(todos, e.pos, 20);
+  const aj = ajustesContexto(e.ctx);
+  const pts = tipos ? pontosEssenciais(todos.filter((p) => tipos.includes(p.tipo)), e.pos, 20, aj.raioTipoKm)
+    : pontosEssenciais(todos, e.pos, 20, aj.raioTipoKm);
+  if (aj.rural) raiz.appendChild(el("p", "ctx-selo", `Área rural · apoios a até ${aj.raioTipoKm} km · considere ir de carro`));
   if (!pts.length) {
     const pend = e.r && e.r.rua && e.r.rua.pontos && e.r.rua.pontos.pendente;
     raiz.appendChild(el("p", "vazio", pend ? "A lista de pontos ainda está sendo montada pelo Sentinela da casa." : "Nenhum ponto deste tipo guardado para esta área."));
@@ -518,6 +523,7 @@ export function renderGuias(e, raiz) {
   raiz.textContent = "";
   const s = situacao(e);
   const destaque = guiasPara(s.diag, luzDe(e), e.agora, !e.online);
+  const { rural } = ajustesContexto(e.ctx);
   if (e.guia && GUIAS[e.guia]) {
     const g = GUIAS[e.guia];
     raiz.appendChild(botao("‹ Guias", "guia-voltar", "voltar"));
@@ -525,16 +531,18 @@ export function renderGuias(e, raiz) {
     t.appendChild(icone(ICONE_GUIA[e.guia] || "guias", "ic grande"));
     t.appendChild(document.createTextNode(g.titulo));
     raiz.appendChild(t);
+    if (rural && g.rural) raiz.appendChild(el("p", "ctx-selo", "Área rural · passos adaptados"));
     const ol = el("ol", "passos");
-    for (const p of g.passos) ol.appendChild(el("li", "", p));
+    for (const p of passosDe(e.guia, rural)) ol.appendChild(el("li", "", p));
     raiz.appendChild(ol);
     raiz.appendChild(el("p", "rodape", "Orientação geral; siga sempre a instrução das autoridades locais."));
     return;
   }
   raiz.appendChild(el("h1", "titulo", "O que fazer"));
   raiz.appendChild(el("p", "titulo-sub", "Passo a passo para cada situação. Funciona sem internet."));
+  if (rural) raiz.appendChild(el("p", "ctx-selo", "Área rural · passos adaptados"));
   const grade = el("div", "guias");
-  for (const k of [...destaque, ...ORDEM.filter((x) => !destaque.includes(x))]) {
+  for (const k of [...destaque, ...ordemPara(rural).filter((x) => !destaque.includes(x))]) {
     const b = botao("", "guia", `guia-bt${destaque.includes(k) ? " destaque" : ""}`, { valor: k });
     const ic = el("span", "guia-ic");
     ic.appendChild(icone(ICONE_GUIA[k] || "guias"));

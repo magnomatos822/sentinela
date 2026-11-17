@@ -149,7 +149,7 @@ describe("Quedas de internet (Cloudflare Radar)", () => {
     expect(screen.getByText(/^Brisanet .* \(sua internet\)$/)).toBeTruthy();
     expect(screen.getByText("queda há 2 h")).toBeTruthy();
     expect(screen.getByText(/Queda confirmada · corte de energia · desde .* · ativa/)).toBeTruthy();
-    expect(screen.getByText(/Amarelo com tráfego ≤ 70% do normal por 2 h/)).toBeTruthy();
+    expect(screen.getByText(/Atenção com tráfego ≤ 70% do normal por 2 h/)).toBeTruthy();
   });
   it("sem token e fora de cobertura", () => {
     render(<BlocoRadar agora={agora} r={{ ativo: false }} />);

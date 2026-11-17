@@ -45,7 +45,7 @@ def test_avisa_so_quando_sobe_respeita_minimo_e_volta_ao_normal():
     assert alertas.processar(c, {1: r(VERDE), 2: r(VERDE)}, env) == []
     assert alertas.processar(c, {1: r(AMARELO, clima=1, riscos=1, saude=0), 2: r(AMARELO, clima=1)}, env) == [1]   # 2 so quer vermelho
     t, titulo, corpo, prio = enviados[-1]
-    assert titulo == "Sentinela · Casa da Mãe: AMARELO" and corpo == "Nível AMARELO na sua casa: Tempo, Riscos naturais. Abra o Sentinela para ver o motivo." and prio == 4
+    assert titulo == "Sentinela · Casa da Mãe: Atenção" and corpo == "Atenção na sua casa: Tempo, Riscos naturais. Abra o Sentinela para ver o motivo." and prio == 4
     assert alertas.processar(c, {1: r(AMARELO, clima=1)}, env) == []          # continua amarelo: nao repete
     assert alertas.processar(c, {1: r(VERMELHO, avisos=2), 2: r(VERMELHO, avisos=2)}, env) == [1, 2]
     assert enviados[-1][3] == 5
@@ -85,7 +85,7 @@ def test_ciclo_de_casas_dispara_alerta(monkeypatch):
     real = alertas.processar
     monkeypatch.setattr(alertas, "processar", lambda c, d, enviar_fn=None: real(c, d, lambda *a: enviados.append(a) or True))
     casas.coletar(niveis=lambda la, lo: {"clima": 2})
-    assert enviados and enviados[0][1] == "Sentinela · Casa: VERMELHO"
+    assert enviados and enviados[0][1] == "Sentinela · Casa: Perigo"
 
 
 def test_rotas_so_da_propria_conta(monkeypatch):

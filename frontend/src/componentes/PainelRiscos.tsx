@@ -34,7 +34,7 @@ export function BlocoChuva({ c }: { c: Chuva }) {
           ))}
         </div>
       )}
-      <div className="fraco">Limiar do painel: 60 mm em 24 h (amarelo) e 100 mm (vermelho). A Cemaden usa limiares por município, que não são públicos.</div>
+      <div className="fraco">Limiar do painel: 60 mm em 24 h (atenção) e 100 mm (perigo). A Cemaden usa limiares por município, que não são públicos.</div>
     </>
   );
 }

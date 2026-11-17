@@ -2,6 +2,7 @@
 // A API exige login; 401 em qualquer consulta dispara EVENTO_SESSAO e o painel volta para a tela de entrar.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Paper, TextField } from "@mui/material";
+import { ativarSePreciso } from "./modoRua";
 
 export const EVENTO_SESSAO = "sentinela:sessao";
 const CHAVE_EU = "sentinela.eu";       // ultimo usuario, para abrir offline (as copias da API sao dele)
@@ -71,7 +72,11 @@ export function Entrar({ onEntrou }: { onEntrou: (u: Eu, senha: string) => void 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
     setEnviando(true); setErro(null);
-    try { onEntrou(await pedir<Eu>("/api/conta/entrar", "POST", { login, senha }), senha); }
+    try {
+      const u = await pedir<Eu>("/api/conta/entrar", "POST", { login, senha });
+      void ativarSePreciso(senha);   // Modo Rua com a senha ainda na mao: o card nao pede de novo
+      onEntrou(u, senha);
+    }
     catch (x) { setErro((x as Error).message); }
     finally { setEnviando(false); setSenha(""); }
   };
@@ -97,6 +102,7 @@ export function AceitarConvite({ token, onEntrou }: { token: string; onEntrou: (
     try {
       const u = await pedir<Eu>(`/api/conta/convite/${encodeURIComponent(token)}`, "POST", { login, nome, senha });
       window.history.replaceState(null, "", "/");
+      void ativarSePreciso(senha);
       onEntrou(u, senha);
     } catch (x) { setErro((x as Error).message); }
   };
@@ -215,7 +221,7 @@ export function PaginaAlertas({ temCasa }: { temCasa: boolean }) {
           </ol>
           <h3 className="amb-tit">Avisar a partir de</h3>
           <div className="loc-recentes">
-            {[[1, "Amarelo"], [2, "Só vermelho"]].map(([n, rotulo]) => (
+            {[[1, "Atenção"], [2, "Só perigo"]].map(([n, rotulo]) => (
               <button key={n} type="button" aria-pressed={a.nivel_min === n} className={a.nivel_min === n ? "ativo" : ""} onClick={() => acao("minimo", { nivel_min: n })}>{rotulo}</button>
             ))}
           </div>

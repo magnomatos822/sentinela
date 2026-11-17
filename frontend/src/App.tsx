@@ -87,8 +87,8 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
           cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }} />}
         <footer>
           Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não
-          previsões. Amarelo significa "olhe com atenção e confirme em fonte oficial"; vermelho significa "condição
-          medida já fora do normal". Notícias sozinhas nunca passam de amarelo.
+          previsões. Atenção significa "olhe com cuidado e confirme em fonte oficial"; Perigo significa "condição
+          medida já fora do normal". Notícias sozinhas nunca passam de Atenção.
         </footer>
       </main>
     </div>

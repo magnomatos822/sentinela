@@ -2,8 +2,8 @@
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { GUIAS, ORDEM } from "../../crise/public/rua/guias.js";
-import { chegada, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, mediaCircular, minutosAPe, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
+import { GUIAS, ORDEM, ordemPara, passosDe } from "../../crise/public/rua/guias.js";
+import { chegada, contexto, ajustesContexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, mediaCircular, minutosAPe, minutosVeiculo, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
 import { abrir, derivar, entrarConta, falhaPacote, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
 
 const FORTALEZA = { lat: -3.72, lon: -38.54 };
@@ -74,12 +74,52 @@ describe("Modo Rua: contas no aparelho", () => {
     expect(ORDEM.every((k) => GUIAS[k].passos.length >= 3)).toBe(true);
   });
 
+  it("guias por contexto urbano/rural", () => {
+    for (const rural of [false, true]) {
+      const ordem = ordemPara(rural);
+      expect(ordem).toHaveLength(ORDEM.length + 1);
+      expect(ordem.every((k) => passosDe(k, rural).length >= 3)).toBe(true);
+    }
+    expect(ordemPara(true)[0]).toBe("acesso_rural");
+    expect(ordemPara(false).at(-1)).toBe("acesso_rural");
+    expect(passosDe("anoitecer", true)).toBe(GUIAS.anoitecer.rural);
+    expect(passosDe("anoitecer", false)).toBe(GUIAS.anoitecer.passos);
+    expect(passosDe("chuva", true)).toBe(GUIAS.chuva.passos);          // sem variante: volta aos passos comuns
+    expect(passosDe("nao_existe", true)).toEqual([]);
+    expect(GUIAS.anoitecer.rural[0]).toMatch(/de carro/);
+    expect(GUIAS.sem_sinal.rural.length).toBeGreaterThanOrEqual(3);
+  });
+
   it("SMS com posição de 4 casas e vários números", () => {
     const agora = Date.parse("2026-11-12T21:40Z");
     const t = textoSms("ajuda", { lat: -3.731234, lon: -38.526789 }, agora);
     expect(t).toBe("PRECISO DE AJUDA. Minha posição às 18:40: -3.7312,-38.5268 https://maps.google.com/?q=-3.7312,-38.5268");
     expect(textoSms("bem", null, agora)).toBe("Estou bem. (18:40, sem localização no momento)");
     expect(linkSms(["(85) 99999-0000", "+55 85 98888-1111"], "oi")).toBe("sms:85999990000,+5585988881111?&body=oi");
+  });
+
+  it("contexto urbano/rural pela densidade de apoios, com histerese na transicao", () => {
+    const pos = { lat: -3.72, lon: -38.54 };
+    const anel = (n, raioKm) => Array.from({ length: n }, (_, i) => {   // n pontos a ~raioKm ao redor
+      const a = (i / n) * Math.PI * 2;
+      return { lat: pos.lat + (raioKm / 111) * Math.sin(a), lon: pos.lon + (raioKm / (111 * 0.9)) * Math.cos(a) };
+    });
+    expect(contexto(pos, anel(8, 0.6)).ctx).toBe("urbano");            // 8 a <1 km
+    expect(contexto(pos, anel(1, 2)).ctx).toBe("rural");               // 1 a 2 km (s3=1 <=2)
+    const meio = anel(4, 2);                                            // s1=0, s3=4 -> faixa intermediaria
+    expect(contexto(pos, meio, "rural").ctx).toBe("rural");            // mantem rural
+    expect(contexto(pos, meio, "urbano").ctx).toBe("urbano");          // mantem urbano
+    expect(contexto(pos, meio, null).ctx).toBe("urbano");              // sem historico: cai no urbano (comportamento atual)
+    expect(contexto(pos, [...anel(6, 0.5), ...anel(2, 2.5)], "rural").ctx).toBe("urbano");  // cruzou o limiar: sai do rural
+    const c = contexto(pos, anel(3, 0.8));
+    expect(c.serv1).toBe(3) && expect(c.serv3).toBe(3);
+  });
+
+  it("ajustes por contexto e tempo de carro", () => {
+    expect(ajustesContexto("urbano")).toMatchObject({ rural: false, raioTipoKm: 5, caixaKm: 3, modo: "a_pe", guiasExtra: [] });
+    expect(ajustesContexto("rural")).toMatchObject({ rural: true, raioTipoKm: 25, caixaKm: 10, cacheMin: 60, modo: "carro", guiasExtra: ["acesso_rural"] });
+    expect(minutosVeiculo(50)).toBe(72);                               // 50 km x 1,2 / 50 km/h
+    expect(minutosAPe(4)).toBeGreaterThan(minutosVeiculo(4));         // a pe e sempre mais lento que de carro
   });
 });
 

@@ -12,19 +12,19 @@ describe("nivel pela posicao do usuario", () => {
     const semNoticias = { ...e, setores: e.setores.filter((s) => s.chave !== "noticias") };
     const verde = ajustarEstado(semNoticias, { avisos: deAvisos(avisos({ nivel: 0, ativos: [] })),
       saude: deSaude(saudeCard({ nivel: 0, motivos: [] })), riscos: deRiscos(riscosCard({ nivel: 0, motivos: [] })) });
-    expect(verde.setores.find((s) => s.chave === "avisos")).toMatchObject({ nivel: 0, rotulo: "VERDE",
+    expect(verde.setores.find((s) => s.chave === "avisos")).toMatchObject({ nivel: 0, rotulo: "Normal",
       resumo: "Nenhum aviso ativo na sua localização · fonte INMET" });
     expect(verde.geral).toBe(0); // o AMARELO do backend (ponto fixo) nao vale para este usuario
     const ris = ajustarEstado(semNoticias, { avisos: null, riscos: deRiscos(riscosCard()) });
     expect(ris.geral).toBe(2);
-    expect(ris.setores.find((s) => s.chave === "riscos")).toMatchObject({ nivel: 2, rotulo: "VERMELHO",
+    expect(ris.setores.find((s) => s.chave === "riscos")).toMatchObject({ nivel: 2, rotulo: "Perigo",
       resumo: "1 sismo(s) em 24 h · 1 alerta(s) GDACS perto de você" });
   });
   it("sem dados mantem o backend; avisos sem cobertura viram SEM DADOS", () => {
     const e = estadoTeste();
     expect(ajustarEstado(e, { avisos: null, saude: null, riscos: null })).toBe(e);
     const fora = ajustarEstado(e, { avisos: deAvisos(avisos({ cobertura: false, fonte: null, nivel: 0 })) });
-    expect(fora.setores.find((s) => s.chave === "avisos")).toMatchObject({ nivel: null, rotulo: "SEM DADOS" });
+    expect(fora.setores.find((s) => s.chave === "avisos")).toMatchObject({ nivel: null, rotulo: "Sem dados" });
   });
   it("resumos de saúde e riscos com e sem blocos", () => {
     expect(resumoSaude(saudeCard())).toBe("Ar moderado (AQI 53) · calor moderado · dengue baixo · 1 surto(s) recente(s) no seu país");
@@ -47,7 +47,7 @@ describe("nivel pela posicao do usuario", () => {
     const e = estadoTeste();
     const semNoticias = { ...e, setores: e.setores.filter((s) => s.chave !== "noticias") };
     const r = ajustarEstado(semNoticias, { clima: deTempo(tempoCard({ nivel: 2 })) });
-    expect(r.setores.find((s) => s.chave === "clima")).toMatchObject({ nivel: 2, rotulo: "VERMELHO" });
+    expect(r.setores.find((s) => s.chave === "clima")).toMatchObject({ nivel: 2, rotulo: "Perigo" });
     expect(r.geral).toBe(2);
     expect(deTempo({} as never)).toBeNull();                       // resposta malformada: fica o card do backend
   });
@@ -75,7 +75,7 @@ describe("mar e costa", () => {
   it("litoral substitui o card; interior oculta o card da barra e da visao geral", () => {
     const e = estadoTeste(); // setor 3 e o mar
     const litoral = ajustarEstado(e, { mar: deMar(marCosta({ nivel: 1, motivos: ["ressaca"] })) });
-    expect(litoral.setores.find((s) => s.chave === "mar")).toMatchObject({ nivel: 1, rotulo: "AMARELO" });
+    expect(litoral.setores.find((s) => s.chave === "mar")).toMatchObject({ nivel: 1, rotulo: "Atenção" });
     const interior = ajustarEstado(e, { mar: deMar(marCosta({ litoral: false, serie: [], mares: [], proximas_mares: [] })) });
     expect(interior.setores.find((s) => s.chave === "mar")).toBeUndefined();
     expect(interior.setores).toHaveLength(e.setores.length - 1);

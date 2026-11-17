@@ -213,7 +213,7 @@ export function BlocoVias({ v, centro }: { v: Vias; centro: Ponto }) {
           ))}
         </div>
       ) : <div className="amb-na">Nenhuma interdição, alagamento ou acidente a até {v.raio_km} km.</div>}
-      <div className="fraco">TomTom (atualiza a cada ~5 min). Amarelo com alagamento ou 3+ interdições novas; interdições antigas (obras) são contexto.</div>
+      <div className="fraco">TomTom (atualiza a cada ~5 min). Atenção com alagamento ou 3+ interdições novas; interdições antigas (obras) são contexto.</div>
     </>
   );
 }
@@ -268,7 +268,7 @@ export function BlocoRadar({ r, agora }: { r: RadarTrafego; agora: number }) {
           ))}
         </ul>
       )}
-      <div className="fraco">{`Amarelo com tráfego ≤ ${limiar}% do normal por ${r.horas ?? 2} h seguidas no seu estado ou numa operadora grande (operadora pequena, como a de casa quando tem pouco tráfego no estado: ≤ 50%). O Radar vê o tráfego que passa pela Cloudflare (grande parte da internet, não toda). Dados: ${r.fonte ?? "Cloudflare Radar"}.`}</div>
+      <div className="fraco">{`Atenção com tráfego ≤ ${limiar}% do normal por ${r.horas ?? 2} h seguidas no seu estado ou numa operadora grande (operadora pequena, como a de casa quando tem pouco tráfego no estado: ≤ 50%). O Radar vê o tráfego que passa pela Cloudflare (grande parte da internet, não toda). Dados: ${r.fonte ?? "Cloudflare Radar"}.`}</div>
     </>
   );
 }

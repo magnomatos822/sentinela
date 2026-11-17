@@ -41,7 +41,8 @@ describe("contas no painel", () => {
     const pedidos: [string, string][] = [];
     vi.stubGlobal("fetch", vi.fn(async (u: string, o: RequestInit = {}) => {
       pedidos.push([o.method || "GET", u]);
-      return (o.method || "GET") === "GET" ? resp({ valido: true, admin: false }) : resp({ id: 2, login: "maria", nome: "Maria", admin: false });
+      if ((o.method || "GET") === "GET") return u.includes("modo-rua") ? resp({ configurado: true }) : resp({ valido: true, admin: false });
+      return resp({ id: 2, login: "maria", nome: "Maria", admin: false });
     }));
     const entrou = vi.fn();
     render(<AceitarConvite token="tok_abcdefghij" onEntrou={entrou} />);
@@ -55,9 +56,32 @@ describe("contas no painel", () => {
     expect(screen.getByRole("alert").textContent).toBe("as senhas não conferem");
     fireEvent.change(screen.getByLabelText("Repita a senha"), { target: { value: "senha-muito-forte" } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Criar conta" })); });
-    expect(pedidos).toEqual([["GET", "/api/conta/convite/tok_abcdefghij"], ["POST", "/api/conta/convite/tok_abcdefghij"]]);
+    // o GET extra confere se o Modo Rua ja existe (ja configurado: nao recria)
+    expect(pedidos).toEqual([["GET", "/api/conta/convite/tok_abcdefghij"], ["POST", "/api/conta/convite/tok_abcdefghij"],
+      ["GET", "/api/conta/modo-rua"]]);
     expect(entrou).toHaveBeenCalledWith({ id: 2, login: "maria", nome: "Maria", admin: false }, "senha-muito-forte");
   });
+
+  it("entrar: ativa o Modo Rua com a senha do login, sem pedir de novo", async () => {
+    const pedidos: [string, string][] = [];
+    let corpo: Record<string, unknown> | null = null;
+    vi.stubGlobal("fetch", vi.fn(async (u: string, o: RequestInit = {}) => {
+      pedidos.push([o.method || "GET", u]);
+      if (u === "/api/conta/entrar") return resp({ id: 1, login: "maria", nome: "Maria", admin: false });
+      if ((o.method || "GET") === "GET") return resp({ configurado: false });
+      corpo = JSON.parse(String(o.body));
+      return resp({ configurado: true, id_publico: "abc123" });
+    }));
+    const entrou = vi.fn();
+    render(<Entrar onEntrou={entrou} />);
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "maria" } });
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "senha-muito-forte" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Entrar" })); });
+    expect(entrou).toHaveBeenCalledWith({ id: 1, login: "maria", nome: "Maria", admin: false }, "senha-muito-forte");
+    await vi.waitFor(() => expect(corpo).not.toBeNull(), { timeout: 15000 });
+    expect(Object.keys(corpo!).sort()).toEqual(["chave_publica", "iter", "privada", "sal"]);   // chave cifrada, senha nao viaja
+    expect(pedidos).toContainEqual(["PUT", "/api/conta/modo-rua"]);
+  }, 20000);
 
   it("convite vencido explica o que fazer", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => resp({ valido: false, admin: false })));
@@ -115,8 +139,8 @@ describe("contas no painel", () => {
     expect(screen.getByText(/Cadastre sua casa/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Ativar alertas" })); });
     expect(document.querySelector(".pessoas-link code")?.textContent).toBe("sentinela-abc");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Só vermelho" })); });
-    expect(screen.getByRole("button", { name: "Só vermelho" }).getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Só perigo" })); });
+    expect(screen.getByRole("button", { name: "Só perigo" }).getAttribute("aria-pressed")).toBe("true");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Enviar um teste" })); });
     expect(screen.getByRole("status").textContent).toBe("Teste enviado: confira o celular.");
     expect(corpos).toEqual([{ acao: "ativar" }, { acao: "minimo", nivel_min: 2 }, { acao: "teste" }]);
