@@ -149,7 +149,7 @@ export function BlocoSismos({ sismos, agora, janela }: { sismos: SismosBloco; ag
 }
 
 export function BlocoFogo({ fogo, janela }: { fogo: FogoBloco | null; janela: Janela }) {
-  if (!fogo || !fogo.ativo) return <div className="amb-na">Inativo: defina FIRMS_MAP_KEY no .env (chave gratuita da NASA FIRMS) para ativar.</div>;
+  if (!fogo || !fogo.ativo) return <div className="amb-na">Fonte não configurada nesta instalação.</div>;
   const inc = fogo.incendios ?? [];
   return (
     <>

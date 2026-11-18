@@ -7,5 +7,8 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: { proxy: { "/api": "http://localhost:8000" } },
-  test: { environment: "jsdom", env: { TZ: "America/Sao_Paulo" } }, // horarios previsiveis nos testes
+  test: {
+    environment: "jsdom", env: { TZ: "America/Sao_Paulo" }, // horarios previsiveis nos testes
+    css: { include: [/tokens\.css/, /tema\.css/] },        // o tema MUI le tokens.css (?raw); sem isto o Vitest entrega vazio
+  },
 });

@@ -2,13 +2,15 @@
    Claro de alto contraste ou grafite, seguindo o sistema; data-tema="claro|escuro" na raiz fixa um dos dois.
    Cor so para estado (n0 verde, n1 ambar, n2 vermelho), sempre com icone ou palavra junto. */
 :root {
-  --fonte: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fonte: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* painel: hospedada (@fontsource) */
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  /* escala de tipos (5 tamanhos) e pesos: nada fora disso */
+  --fs-1: 12px; --fs-2: 14px; --fs-3: 16px; --fs-4: 20px; --fs-5: 28px; --peso: 400; --peso-forte: 600;
   --fundo: #f2f4f7; --sup: #ffffff; --sup2: #f7f8fa; --linha: #e3e7ec; --linha-forte: #cfd5dd;
   --texto: #0f141a; --fraco: #5b6573; --acento: #1a56db; --acento-bg: #e8effd;
   --n0: #15803d; --n1: #a35a00; --n2: #c81e1e; --n0-bg: #ecf8f0; --n1-bg: #fff5e0; --n2-bg: #fdecec;
-  --sos: #d11f1f; --laranja: #c2410c; --sobre-cor: #ffffff; --sombra: 0 1px 2px rgba(15, 20, 26, .05); --sombra-alta: 0 8px 24px rgba(15, 20, 26, .10);
-  --raio: 14px; --raio-p: 10px;
+  --sos: #d11f1f; --laranja: #c2410c; --sobre-cor: #ffffff; --sombra: none; --sombra-alta: 0 4px 16px rgba(15, 20, 26, .12);
+  --raio: 8px; --raio-p: 6px; /* superficies planas: sombra so em menu ou janela que flutua (--sombra-alta) */
   /* categorias de ponto */
   --c-saude: #d63a3a; --c-policia: #2559c9; --c-farmacia: #148a55; --c-posto: #b26a00; --c-transp: #6d48c7; --c-bomb: #d4561c;
   color-scheme: light;

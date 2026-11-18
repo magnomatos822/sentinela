@@ -35,7 +35,7 @@ describe("Observatório municipal", () => {
   it("card Saúde mostra o protocolo dentro da cobertura e nada fora dela", () => {
     const dentro = render(<ProvedorJanela><PainelSaude dados={saudeCard({ calor_oficial: calor() })} erro={null} detalhes={[]} /></ProvedorJanela>);
     expect(screen.getByText("Protocolo municipal de calor")).toBeTruthy();
-    expect(screen.getByText("ALERTA")).toBeTruthy();
+    expect(document.querySelector(".saude-nivel.prot-txt-3")?.textContent).toBe("Alerta");
     expect(screen.getByText(/Estação mais perto: Benfica \(0,2 km\) · agora 30,9 °C · máxima de hoje 40,2 °C/)).toBeTruthy();
     expect(screen.getByText(/Maior da cidade hoje: 40,9 °C em Dom Lustosa às 12:10/)).toBeTruthy();
     expect(screen.getByText(/esta previsão é referência/)).toBeTruthy();

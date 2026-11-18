@@ -20,31 +20,36 @@ describe("PainelSaude", () => {
     expect(grupos.map((g) => g.querySelector(".rot")?.textContent)).toEqual(
       ["Todos", "Grupos sensíveis (crianças, idosos, gestantes, doença respiratória ou cardíaca)"]);
     const recs = [...grupos[0].querySelectorAll("li.rec")];
-    expect(recs[0].className).toBe("rec n1");
-    expect(recs[1].textContent).toBe("Calor moderado: beba água ao longo do dia e evite sol e esforço das 10h às 16h. · Open-Meteo · ver Tempo");
+    expect(recs[0].className).toBe("rec vg-motivo n1");
+    expect(recs[1].textContent).toBe("Calor moderado: beba água ao longo do dia e evite sol e esforço das 10h às 16h.Fonte: Open-MeteoAbrir Tempo");
     expect(recs[1].querySelector("a")?.getAttribute("href")).toBe("#sec-02");
     expect(recs[0].querySelector("a")).toBeNull();                                   // recomendacao do proprio card: sem link
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
-      ["Hoje para sua saúde", "Qualidade do ar", "Calor e frio", "Doenças por mosquito", "Vírus respiratórios",
-        "Medicamentos na rede municipal (SUS)", "Surtos de doenças (OMS)"]);
-    expect(screen.getByText(/^Fortaleza · posição de 08\/11 \(há 3 dia\(s\)\) · 7 unidade\(s\) reportando · 1 parada\(s\) · 420 produtos em estoque/)).toBeTruthy();
-    expect(container.querySelector(".amb-txt .var-baixa")?.textContent).toBe(" (-16% desde 18/10)");
+      // fora do normal sobe (chikungunya em atencao; farmacia basica -25%), na ordem fixa entre si; o resto segue a ordem fixa
+      ["Hoje para sua saúde", "Doenças por mosquito", "Medicamentos na rede municipal (SUS)", "Qualidade do ar", "Calor e frio",
+        "Vírus respiratórios", "Surtos de doenças (OMS)", "Fontes e método"]);
+    const metaMed = [...container.querySelectorAll(".vg-meta")].find((x) => x.textContent?.includes("unidade(s) reportando"));
+    expect([...metaMed!.children].map((x) => x.textContent)).toEqual(["Fortaleza", "Posição de 08/11 (há 3 dia(s))", "7 unidade(s) reportando",
+      "1 parada(s)", "420 produtos em estoque (-16% desde 18/10)"]);
+    expect(metaMed!.querySelector(".var-baixa")?.textContent).toBe(" (-16% desde 18/10)");
     const estoque = [...container.querySelectorAll(".tab-estoque")].map((l) => [l.getAttribute("title"), l.textContent, l.querySelector(".var-queda")?.textContent ?? null]);
-    expect(estoque).toEqual([["AF", "Farmácia básica120 produto(s)-25%5 lote(s) vencendo em 30 d", "-25%"],
-      ["ODONTO", "Odontologia200 produto(s)+5%", null], ["JUD", "Demandas judiciais100 produto(s)sem comparação ainda7 lote(s) vencendo em 30 d", null]]);
+    expect(estoque).toEqual([["AF", "Farmácia básica120-25%5 lote(s)", "-25%"],
+      ["ODONTO", "Odontologia200+5%—", null], ["JUD", "Demandas judiciais100sem comparação ainda7 lote(s)", null]]);
     expect(screen.getByText("Sensação máxima 35 °C (10/11)")).toBeTruthy();
     expect(screen.getByText("Noite mais quente: mínima de 25 °C (11/11)")).toBeTruthy();
     expect(screen.getByText("detalhes em Tempo").getAttribute("href")).toBe("#sec-02");
-    expect(screen.getByText("Fortaleza · semana epidemiológica 44/2026 (dados semanais, InfoDengue)")).toBeTruthy();
+    expect(screen.getByText("Semana epidemiológica 44/2026")).toBeTruthy();
     const linhas = [...container.querySelectorAll(".tab-lin:not(.tab-estoque)")].map((l) => l.textContent);
-    expect(linhas).toEqual(["Dengue" + "baixo" + "91 casos est." + "3.5/100 mil" + "Rt 0.89",
-      "Chikungunya" + "atenção" + "7 casos est." + "0.3/100 mil" + "Rt 1.10"]);
-    expect(container.querySelector(".saude-nivel.id-2")?.textContent).toBe("atenção");
+    expect(linhas).toEqual(["Dengue" + "Baixo" + "91" + "3.5/100 mil" + "0.89",
+      "Chikungunya" + "Atenção" + "7" + "0.3/100 mil" + "1.10"]);
+    expect(container.querySelector(".saude-nivel.id-2")?.textContent).toBe("Atenção");
     expect(screen.getByText("Zika: sem dados do InfoDengue para o município.")).toBeTruthy();
-    expect(screen.getByText("Influenza em 2.3% dos testes (semana 43/2026) · estável · VSR 107 caso(s)")).toBeTruthy();
+    expect(screen.getByText("Influenza em 2.3% dos testes (semana 43/2026)")).toBeTruthy();
+    expect(screen.getByText("Tendência: estável")).toBeTruthy();
+    expect(screen.getByText("VSR: 107 caso(s)")).toBeTruthy();
     expect([...container.querySelectorAll(".grafico-tit")].map((t) => t.textContent)).toEqual([
-      "AQI (EUA) · 24 h atrás até 24 h à frente", "Dengue · casos estimados por semana · últimas 12 semanas",
-      "Influenza · % de testes positivos · Brasil", "Produtos em estoque na rede municipal · posições guardadas"]);
+      "Dengue: casos estimados por semana, últimas 12 semanas", "Produtos em estoque na rede municipal: posições guardadas",
+      "AQI (EUA) · 24 h atrás até 24 h à frente", "Influenza: % de testes positivos, Brasil"]);
     expect(screen.getByText(/pólen: o modelo só cobre a Europa\. Orientação geral de saúde pública/)).toBeTruthy();
   });
 
@@ -70,9 +75,9 @@ describe("PainelSaude", () => {
     const programas = Array.from({ length: 11 }, (_, i) => ({ sigla: `P${i}`, nome: `Prog ${i}`, produtos: 20 - i, lotes: 1, vencendo_30d: 0, produtos_antes: null, variacao_pct: i === 9 ? -50 : null }));
     const { container } = render(<PainelSaude dados={saudeCard({ medicamentos: { ...base, programas, municipio: { codigo: "2304400", nome: "SAO GONCALO DO AMARANTE" } } })} erro={null} detalhes={[]} />);
     expect(container.querySelectorAll(".tab-estoque")).toHaveLength(8);
-    expect(container.querySelector(".amb-mais summary")?.textContent).toBe("+3 programas menores (33 produtos)");
-    expect(container.querySelector(".amb-mais div")?.textContent).toBe("Prog 8 12 · Prog 9 11 (-50%) · Prog 10 10");
-    expect(screen.getByText(/^Sao Goncalo do Amarante · posição/)).toBeTruthy();
+    expect(container.querySelector(".amb-mais summary")?.textContent).toBe("Mais 3 programas menores (33 produtos)");
+    expect(container.querySelector(".amb-mais div")?.textContent).toBe("Prog 8: 12; Prog 9: 11 (-50%); Prog 10: 10");
+    expect(screen.getByText("Sao Goncalo do Amarante")).toBeTruthy();
     expect(nomeProprio("FORTALEZA")).toBe("Fortaleza");
   });
 

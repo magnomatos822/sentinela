@@ -75,8 +75,8 @@ describe("painel inteiro", () => {
     const { container } = render(<Painel leitura={{ estado: estadoTeste(), erro: null, ultimaResposta: new Date() }} />);
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/avisos", expect.anything());
-    expect(container.querySelector(".geral .val")?.textContent).toBe("Perigo");
-    expect(container.querySelector(".card .tag")?.textContent).toBe("Perigo");
+    expect(container.querySelector(".geral .vg-estado")?.textContent).toBe("Perigo");
+    expect(container.querySelector(".card h2 .vg-estado")?.textContent).toBe("Perigo");
     expect(container.querySelector(".card .res")?.textContent).toBe("1 aviso(s) ativo(s) na sua localização · fonte INMET");
     expect(container.querySelector('.item[href="#sec-01"]')?.className).toContain("n2");
   });

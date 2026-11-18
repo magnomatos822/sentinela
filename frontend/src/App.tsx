@@ -81,13 +81,13 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
           </div>
         )}
         <SeletorJanela />
-        <FaixaAmeaca nivel={estado.geral} />
+        <FaixaAmeaca nivel={estado.geral} setores={estado.setores} />
         {eu?.admin && window.location.hash === "#pessoas" ? <Pessoas eu={eu} />
           : eu && window.location.hash === "#alertas" ? <PaginaAlertas temCasa={!!loc.casa} />
           : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} senhaConta={senhaSessao} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
           cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }} />}
         <footer>
-          Os níveis vêm de limiares fixos definidos em backend/app/config.py. São heurísticas de triagem, não
+          Os níveis vêm de limiares fixos. São heurísticas de triagem, não
           previsões. Atenção significa "olhe com cuidado e confirme em fonte oficial"; Perigo significa "condição
           medida já fora do normal". Notícias sozinhas nunca passam de Atenção.
         </footer>

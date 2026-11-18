@@ -4,6 +4,7 @@
 import type { Janela } from "../janela";
 import type { CalorOficial, ChuvaMunicipal, Municipal, Ocorrencias, RecursosHidricos } from "../tipos";
 import { SerieTempo } from "./SerieTempo";
+import { SeloFonte } from "./Estado";
 
 const num = (v: number | null | undefined, casas = 1) => (v == null ? "—" : v.toFixed(casas).replace(".", ","));
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -41,7 +42,7 @@ export function BlocoCalorOficial({ c, janela }: { c: CalorOficial; janela: Jane
   return (
     <>
       <div className="aqi-cab">
-        <span className={`saude-nivel prot-txt-${nivel}`}>{(c.nivel_nome ?? "").toUpperCase()}</span>
+        <SeloFonte classe={`prot-txt-${nivel}`} texto={c.nivel_nome ?? ""} />
         <span className="fraco">{`nível ${nivel} de 5 · protocolo municipal (sensação térmica UTCI)`}</span>
       </div>
       <EscalaProtocolo nivel={nivel} nomes={c.niveis} />

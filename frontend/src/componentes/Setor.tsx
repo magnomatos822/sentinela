@@ -9,7 +9,7 @@ import { PainelEconomia } from "./PainelEconomia";
 import { PainelRiscos } from "./PainelRiscos";
 import { PainelSaude } from "./PainelSaude";
 import { PainelTempo } from "./PainelTempo";
-import { Tag } from "./Tag";
+import { EstadoChip } from "./Estado";
 
 const PROPRIOS = ["conectividade", "avisos", "clima", "saude", "riscos", "mar", "noticias", "economia"]; // cards com painel proprio: a lista de texto vira reserva dentro dele
 
@@ -35,7 +35,7 @@ export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade,
     <section className={`card ${cls(setor.nivel)}`} aria-labelledby={`tit-${setor.chave}`}>
       <h2>
         <span className="tit" id={`tit-${setor.chave}`}>{setor.titulo}</span>
-        <Tag rotulo={setor.rotulo} />
+        <EstadoChip nivel={setor.nivel} rotulo={setor.rotulo} />
       </h2>
       <p className="res">{setor.resumo}</p>
       <MemoriaCrise velho={({ saude: saude?.dados, riscos: riscos?.dados, conectividade: infra?.dados, noticias: noticias?.dados, clima: tempo?.dados, mar: mar?.dados, economia: economia?.dados } as Record<string, { velho_de?: string | null } | null | undefined>)[setor.chave]?.velho_de} />

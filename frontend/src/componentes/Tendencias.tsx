@@ -2,6 +2,7 @@
 // graficos de 2 anos. Um eixo por grafico; legenda escrita; valor de cada barra no title (hover) e tabela acessivel.
 import { useLargura } from "../useLargura";
 import type { Enso, MesClima, Tendencias } from "../tipos";
+import { SeloFonte } from "./Estado";
 
 const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 export const rotMes = (m: string) => `${MES[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
@@ -83,7 +84,7 @@ export function BlocoEnso({ e }: { e: Enso }) {
     <>
       <div className="aqi-cab">
         <span className={`aqi-num ${classe}`}>{sinal(e.atual.anom, 2)}</span>
-        <span className={`saude-nivel ${classe}`}>{e.fase === "neutro" ? "neutro" : `${e.fase} ${e.intensidade}`}</span>
+        <SeloFonte classe={classe} texto={e.fase === "neutro" ? "neutro" : `${e.fase} ${e.intensidade}`} />
         <span className="fraco">{`ONI · ${e.atual.periodo}`}</span>
       </div>
       <div className="enso-barras" role="img" aria-label={`Índice ONI nos últimos ${e.serie.length} períodos`}>

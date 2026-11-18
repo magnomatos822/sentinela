@@ -67,7 +67,8 @@ export function motivos(estado: Estado, c: Cards): Motivo[] {
 
 export interface Acao { texto: string; card: string; nivel: number }
 
-/** Ate 3 coisas a fazer agora: recomendacoes de saude com nivel e servicos essenciais em atencao. */
+/** Ate 3 coisas a fazer agora: recomendacoes de saude com nivel e servicos essenciais em atencao.
+ *  As acoes das falhas em cadeia ficam na propria cadeia (FalhasEmCadeia) e nao se repetem aqui. */
 export function acoes(c: Cards): Acao[] {
   const recs = (c.saude?.dados?.recomendacoes ?? []).filter((r) => r.nivel >= 1)
     .map((r) => ({ texto: r.texto, card: r.card === "saude" ? "saude" : r.card, nivel: r.nivel }));
@@ -100,15 +101,19 @@ function trechos<T extends { t: string }>(serie: T[], valor: (p: T) => number | 
   return saida;
 }
 
+/** "ter 21:00": dia da semana abreviado e hora, sem pontuacao no meio. */
+export const diaHora = (t: number) =>
+  `${new Date(t).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")} ${new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+
 export function eventos48h(c: Cards, agora: number): Evento[] {
   const ate = agora + 48 * 3_600_000;
   const ev: Evento[] = [];
-  const hora = (t: number) => new Date(t).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
+  const hora = (t: number) => diaHora(t);
   for (const a of [...(c.avisos?.dados?.ativos ?? []), ...(c.avisos?.dados?.proximos ?? [])].filter((x) => x?.atinge)) {
     const ini = Math.max(agora, a.inicio ? Date.parse(a.inicio) : agora);
     if (ini > ate) continue;
-    ev.push({ ini, fim: a.fim ? Math.min(ate, Date.parse(a.fim)) : null, nivel: a.grau >= 2 ? 2 : 1, rotulo: `Aviso: ${a.evento}`,
-      detalhe: `${a.fonte} · ${a.severidade}${a.fim ? ` · até ${hora(Date.parse(a.fim))}` : ""}`, card: "avisos" });
+    ev.push({ ini, fim: a.fim ? Math.min(ate, Date.parse(a.fim)) : null, nivel: a.grau >= 2 ? 2 : 1, rotulo: `Aviso de ${a.evento}`,
+      detalhe: `${a.fonte}, ${a.severidade}${a.fim ? `, até ${hora(Date.parse(a.fim))}` : ""}`, card: "avisos" });
   }
   const serie = Array.isArray(c.tempo?.dados?.serie) ? c.tempo!.dados!.serie : [];
   for (const x of trechos(serie, (p) => p.chuva, CHUVA_FORTE_MM_H, agora, ate)) {

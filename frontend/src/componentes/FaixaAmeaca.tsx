@@ -1,17 +1,16 @@
-import { ROTULO, cls, type Nivel } from "../tipos";
+// Barra de status do topo: nivel geral (Chip com a palavra) e quais dominios estao fora do normal.
+import { cls, type Nivel, type Setor } from "../tipos";
+import { EstadoChip } from "./Estado";
 
-export function FaixaAmeaca({ nivel }: { nivel: Nivel }) {
+export function FaixaAmeaca({ nivel, setores = [] }: { nivel: Nivel; setores?: Setor[] }) {
+  const fora = setores.filter((s) => (s.nivel ?? 0) > 0).sort((a, b) => (b.nivel ?? 0) - (a.nivel ?? 0));
   return (
     <div className={`geral ${cls(nivel)}`} role="status">
-      <div>
-        <div className="rot">Nível geral</div>
-        <div className="val">{ROTULO[String(nivel)]}</div>
-      </div>
-      <div className="medidor" aria-hidden="true">
-        <i className="s0" />
-        <i className="s1" />
-        <i className="s2" />
-      </div>
+      <span className="rot">Nível geral</span>
+      <EstadoChip nivel={nivel} grande />
+      <span className="geral-resumo">
+        {fora.length ? `${fora.length} domínio(s) fora do normal: ${fora.map((s) => s.titulo).join(", ")}.` : "Todos os domínios dentro do normal."}
+      </span>
     </div>
   );
 }

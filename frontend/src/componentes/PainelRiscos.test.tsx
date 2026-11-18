@@ -32,7 +32,7 @@ describe("PainelRiscos", () => {
     expect(links).not.toContain("javascript:alert(1)");                       // link perigoso vira texto
     expect(screen.getByText("1 nas últimas 24 h · 1 em 7 dias (≥ M2.5, até 300 km)")).toBeTruthy();
     expect(screen.getByText(/Pico previsto 420\.0 m³\/s em 12\/11 · 3\.2× a mediana/)).toBeTruthy();
-    expect(container.querySelector(".amb-vazios")?.textContent).toBe("Sem ocorrência: incêndios (inativo: defina FIRMS_MAP_KEY no .env)");
+    expect(container.querySelector(".amb-vazios")?.textContent).toBe("Sem ocorrência: incêndios (fonte não configurada nesta instalação)");
     expect(screen.getByText(/anéis: 300 km sismos · 500 km GDACS$/)).toBeTruthy();   // sem FIRMS, sem o anel de 25 km
   });
 

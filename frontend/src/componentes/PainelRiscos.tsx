@@ -56,7 +56,7 @@ export function semOcorrencia(r: RiscosCard): string[] {
   const d = r.desastres;
   if (!e.desastres && d && !d.perto.length && !d.mundo.length) vazios.push("alertas GDACS a até 500 km");
   if (!e.sismos && r.sismos && !r.sismos.length) vazios.push("sismos ≥ M2.5 a até 300 km em 30 dias");
-  if (!e.fogo && r.fogo && !r.fogo.ativo) vazios.push("incêndios (inativo: defina FIRMS_MAP_KEY no .env)");
+  if (!e.fogo && r.fogo && !r.fogo.ativo) vazios.push("incêndios (fonte não configurada nesta instalação)");
   else if (!e.fogo && r.fogo && !(r.fogo.incendios?.length) && r.fogo.por_dia.every((x) => !x.focos)) vazios.push("incêndios a até 25 km em 7 dias");
   if (!e.rios && (!r.rios || !r.rios.relevante)) vazios.push(r.rios ? "rios (nenhum rio relevante perto)" : "rios (fora da rede do modelo)");
   const c = r.chuva;

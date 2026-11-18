@@ -57,8 +57,8 @@ export function useConta() {
 function Cartao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <div className="conta-fundo">
-      <Paper component="form" className="conta-cartao" elevation={8} onSubmit={(e) => e.preventDefault()}>
-        <div className="marca">SENTINELA <span>//</span></div>
+      <Paper component="form" className="conta-cartao" onSubmit={(e) => e.preventDefault()}>
+        <div className="marca">Sentinela</div>
         <h1>{titulo}</h1>
         {children}
       </Paper>

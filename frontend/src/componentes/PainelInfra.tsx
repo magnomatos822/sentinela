@@ -8,6 +8,7 @@ import { MapaVias, classeVia } from "./MapaVias";
 import { Atencao, Bloco } from "./blocosAmbiente";
 import { nomeProprio } from "./PainelSaude";
 import { SerieTempo } from "./SerieTempo";
+import { SeloFonte } from "./Estado";
 
 const NOME_CARD: Record<string, string> = { saude: "Saúde" };
 const num = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
@@ -48,7 +49,7 @@ export function BlocoEnergia({ e, agora }: { e: Energia; agora: number }) {
     <>
       <div className="aqi-cab">
         <span className="aqi-num">{e.razao_pct != null ? `${e.razao_pct}%` : "—"}</span>
-        <span className={`saude-nivel ${e.queda ? "id-4" : "id-1"}`}>{e.queda ? "queda repentina" : "normal"}</span>
+        <SeloFonte classe={e.queda ? "id-4" : "id-1"} texto={e.queda ? "queda repentina" : "normal"} />
         <span className="fraco">da carga programada</span>
       </div>
       {e.agora_mw != null && (
@@ -184,7 +185,7 @@ export function BlocoServicos({ centro }: { centro: Ponto }) {
 }
 
 export function BlocoVias({ v, centro }: { v: Vias; centro: Ponto }) {
-  if (!v.ativo) return <div className="amb-na">Inativo: defina TOMTOM_KEY no .env (chave gratuita em developer.tomtom.com).</div>;
+  if (!v.ativo) return <div className="amb-na">Fonte não configurada nesta instalação.</div>;
   const lista = v.lista ?? [];
   const destaque = lista.filter((o) => o.categoria !== 6).slice(0, 8);
   const tipos = Object.entries(v.por_tipo ?? {}).sort((a, b) => b[1] - a[1]);

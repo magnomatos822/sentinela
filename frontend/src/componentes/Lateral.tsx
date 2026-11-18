@@ -5,6 +5,7 @@ import { useLocal } from "../localizacao";
 import { cls, type Estado, type Nivel } from "../tipos";
 import type { Lugar } from "../useLocalizacao";
 import { idAba } from "./VisaoGeral";
+import { EstadoChip } from "./Estado";
 
 const REDE: Record<string, string> = { "0": "Rede online", "1": "Rede instável", "2": "Rede offline", null: "Rede sem dados" };
 
@@ -18,7 +19,7 @@ function Item({ id, nome, nivel, ativo }: { id: string; nome: string; nivel: Niv
   return (
     <a className={`item ${cls(nivel)}${ativo ? " ativo" : ""}`} href={`#${id}`} aria-current={ativo ? "page" : undefined}>
       <span className="nome">{nome}</span>
-      <i className="led" />
+      {nivel !== 0 && <EstadoChip nivel={nivel} className="item-selo" />}
     </a>
   );
 }

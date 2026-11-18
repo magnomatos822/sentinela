@@ -24,7 +24,7 @@ afterEach(() => {
 
 describe("Embarcações", () => {
   it("situação: sem chave, coletando, sem receptor e fonte com erro", () => {
-    expect(situacao({ ativo: false, raio_km: 30, navios: [] })).toBe("Inativo: defina AISSTREAM_KEY no .env (chave gratuita em aisstream.io).");
+    expect(situacao({ ativo: false, raio_km: 30, navios: [] })).toBe("Fonte não configurada nesta instalação.");
     expect(situacao(dados({ navios: [], minutos_coletando: 2 }))).toBe("Coletando há 2 min: embarcações paradas só transmitem a cada ~3 min.");
     expect(situacao(dados({ navios: [], minutos_coletando: 12 }))).toMatch(/^Nenhuma embarcação recebida em 12 min a até 30 km\. Provavelmente nenhum receptor AIS/);
     expect(situacao(dados({ conectado: false, erro: "aisstream: Api Key Is Not Valid" }))).toBe("Fonte aisstream: Api Key Is Not Valid.");

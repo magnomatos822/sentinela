@@ -63,6 +63,26 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
 - Visão geral (`componentes/VisaoGeral.tsx`, lógica pura em `frontend/src/visao.ts`): monta-se no navegador a partir dos cards já calculados para a posição — briefing "por que este nível" com o que fazer, próximas 48 h (chuva forte, rajadas, calor, pico do ar, ressaca, maior preamar, avisos), matriz de domínios ordenada pela atenção, saúde das fontes e "desde sua última visita" (localStorage). Histórico de 7 dias em `/api/historico` (blocos de 3 h, leituras da coleta de 15 min): só existe para o ponto do `.env` e some com o usuário a > 25 km dele. Card novo que tenha motivos, eventos futuros ou fontes deve entrar em `visao.ts`.
+- Falhas em cadeia na Visão geral (`frontend/src/cascata.ts`, puro; tela em `componentes/FalhasEmCadeia.tsx`): a partir de
+  **raízes** — falhas medidas por fontes que já existem — deduz os **efeitos** que elas costumam provocar, agrupados por
+  **faixa de criticidade** (Vida e segurança → Comunicação e serviços → Mobilidade → Comida e abastecimento). Raízes:
+  energia (`infra.energia.queda` do ONS, regional: o texto diz a área; início estimado pelo trecho final da série ≤ 85 %
+  da programada, até 6 h para trás); internet (IODA regional em `queda` ou Cloudflare Radar — o nível do card soma clima
+  espacial, que não é queda de rede); chuva (aviso do INMET que `atinge` o ponto com evento Tempestade, Chuvas Intensas ou
+  Acumulado de Chuva — vocabulário fechado, comparação exata —, chuva ≥ 10 mm/h nas próximas 6 h no Open-Meteo ou
+  alagamento no TomTom); desordem (notícias da cidade, ≥ 3 veículos em 6 h, como o Modo Rua); transporte (notícia de
+  greve em 12 h). Cada regra (`REGRAS`) tem faixa, horizonte (agora, ao anoitecer pelo pôr do sol do card Tempo, horas
+  após a queda, na hora da chuva), `evidencia` (forte/moderada/fraca) e `base`; efeito é **Confirmado** quando outra fonte
+  mede o efeito (ex.: internet caída depois da energia), senão **Provável**; regra fraca só aparece com a raiz
+  confirmada por 2+ sinais; aviso oficial que prevê o efeito (riscos publicados pelo INMET por evento e severidade:
+  corte de energia, queda de árvores, raios, deslizamento, transtornos rodoviários) troca a base pelo número do aviso.
+  Com 2+ raízes, linha "Falhas correlacionadas" (energia + internet = apagão regional provável, como em `rua.py`).
+  **Efeito deduzido nunca muda nível**: o geral continua vindo só do que foi medido. Modos da tela (`modoVisao`):
+  normal (sem raiz e nível Normal: layout de sempre e "Nenhuma falha em cadeia detectada"), atenção (1 raiz ou nível
+  Atenção: cadeia logo abaixo do briefing, matriz só com o que está fora do normal) e crise (nível Perigo ou 2+ raízes:
+  cadeia no topo com 2 efeitos por faixa à mostra — as ações ficam na cadeia e não se repetem em "O que fazer
+  agora" —, 48 h em lista, matriz recolhida). Greve no
+  transporte sozinha não muda o modo. Card novo que seja raiz ou efeito entra em `cascata.ts`, com base empírica.
 - Tendências de 2 anos (M3, `/api/tendencias?lat&lon`, `app/tendencias.py`, informativo): chuva e temperatura mensais
   × normal 1991–2020 no ponto (Open-Meteo Arquivo/ERA5; a normal fica no disco sem prazo; "% do normal" só com normal
   ≥ 30 mm/mês — na estação seca, mm lado a lado), El Niño/La Niña (ONI da NOAA, efeito típico por macrorregião
@@ -90,3 +110,41 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   ativo (sem gráficos); 24 h (padrão) e 7 dias = horizonte para trás e para frente, cortado no limite da fonte,
   com a janela real no título. O backend recebe `janela=24h|7d` (`JANELAS` em `config.py`). Avisos e aeronaves
   não dependem da janela (vigente/ao vivo).
+
+### Base empírica das falhas em cadeia
+
+Referências das `base` em `frontend/src/cascata.ts` (força da evidência entre parênteses). Muito vem dos EUA; do Brasil,
+o apagão de 15/08/2023, a NT 138/2022 do Ministério da Saúde e relatos de imprensa.
+
+- **E1 semáforos** (moderada): semáforos apagados no apagão de 2023 em várias capitais (imprensa); aumento de
+  acidentes não comprovado — desligamentos preventivos na Califórnia, 2019, tiveram ~7 % menos acidentes
+  (CDC, stacks.cdc.gov/view/cdc/208743). O texto não afirma aumento de acidentes.
+- **E2 rua escura** (forte): Chalfin et al. 2022, J. Quant. Criminology — iluminação em NY, −36 % de crimes noturnos ao
+  ar livre; Doleac e Sanders 2015, REStat — luz reduz roubo na hora do pôr do sol; Imelda e Guo 2024 (Cidade do Cabo)
+  — racionamento aumenta roubo e furto, não arrombamento; postes apagados em Chicago deslocam roubo para ruas vizinhas.
+- **E3 saúde em casa** (forte): Casey et al. 2020, Curr Environ Health Rep (revisão de 50 estudos); Anderson e Bell 2012,
+  Epidemiology (NY 2003, +25 % de mortes por doença); Dominianni et al. 2018 (internações respiratórias); FDA (insulina
+  até 28 dias fora da geladeira entre 15 e 30 °C, varia por produto).
+- **E12 monóxido de carbono** (forte): mortes oficiais de NY 2003 na maioria por CO; Texas 2021, geradores em mais da
+  metade das mortes conhecidas por CO (Texas Tribune); Casey et al. 2020.
+- **E4 celular** (moderada): FCC DIRS — no furacão Milton, 1.351 de 1.953 antenas fora por falta de energia; baterias
+  duram horas (a exigência de 8 h da FCC foi derrubada).
+- **E5 Pix e cartão** (fraca): sem estudo; só aparece com internet caída ou maquininhas fora (card Economia).
+- **E6 metrô e elevador** (forte): NY 2003 (centenas de trens parados entre estações, resgates em elevadores); apagão
+  BR 2023 (metrô parado ou atrasado em 5 capitais).
+- **E7 postos** (moderada): furacão Sandy, ~60 % dos postos fechados em NJ e ~70 % em Long Island (AAA; EIA).
+- **E8–E10 geladeira, freezer, comércio** (forte/moderada): CDC/USDA (4 h; freezer 48 h cheio, 24 h pela metade; descarte
+  acima de 4 °C por mais de 2 h); Marx et al. 2006, AJPH — diarreia após o apagão de NY ligada a carne (OR 2,7) e frutos
+  do mar.
+- **E11 água** (forte): apagão BR 2023 (Embasa em todos os 367 municípios, Compesa com 80 % das unidades paradas);
+  Cleveland e Detroit 2003 (ordem de ferver por queda de pressão).
+- **K5 calor + queda** (moderada, simulação): Stone et al. 2023, Environ Sci Technol — onda de calor com apagão em Phoenix.
+- **I2 avisos pela internet**, **C2 sem aviso**, **D2** (fracas): dedução ou relatos isolados.
+- **C1 enchente** (forte): 58–63 % das mortes em enchente nos EUA dentro de veículos (CIRA/Colorado State 1996–2023;
+  Han e Sharif 2021, Texas).
+- **C2, C4, C5, C6 com aviso** (forte): riscos publicados pelo INMET por evento e severidade (modelo fixo; conferido em
+  30 dias de CAP no WIS2, `wis2bra.inmet.gov.br`, out–nov/2026).
+- **C3 leptospirose** (forte): Ministério da Saúde, NT 138/2022 — 1 a 30 dias após a exposição, em geral 5 a 14.
+- **D1 ônibus recolhidos** (moderada): relatos de Natal 2023, Fortaleza 2018, Porto Velho 2025.
+- **D3 noite** (moderada): Doleac e Sanders 2015.
+- **T1 greve** (forte): Anderson 2014, AER — greve de transporte em Los Angeles, +47 % de atraso nas vias expressas.

@@ -65,6 +65,8 @@ Regras:
   (`Bloco fechado` para contexto/histórico).
 - Card calculado por posição substitui o do backend e o nível geral via `frontend/src/nivelLocal.ts`; `oculto: true`
   tira o card de quem ele não se aplica. Card com motivos, eventos futuros ou fontes entra em `frontend/src/visao.ts`.
+- Falhas em cadeia: card novo que seja origem de falha (raiz) ou efeito entra em `frontend/src/cascata.ts`, com faixa de
+  criticidade, `evidencia` e `base` (referências em `docs/cards.md`, "Base empírica"). Efeito deduzido nunca muda nível.
 - Gráficos de tempo: `componentes/SerieTempo.tsx`. Janela: `useJanela()` no frontend, `janela=24h|7d` no backend.
 - Visual: cores, fontes e níveis em `crise/public/tokens.css` (cópia idêntica em `frontend/src/tokens.css`, conferida
   em teste); claro/grafite seguindo o sistema; cor só para estado, sempre com palavra ou ícone.

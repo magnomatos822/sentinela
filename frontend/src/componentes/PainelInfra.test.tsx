@@ -88,7 +88,7 @@ describe("PainelInfra", () => {
       agua: { ...b.agua!, copia_de: "2026-11-10T12:00:00+00:00" } });
     const { container } = render(<ProvedorJanela><PainelInfra dados={d} erro={null} /></ProvedorJanela>);
     expect(container.querySelector(".diagnostico")?.className).toContain("n2");
-    expect(container.querySelector(".saude-nivel")?.textContent).toBe("queda repentina");
+    expect(container.querySelector(".saude-nivel")?.textContent).toBe("Queda repentina");
     expect(screen.getByText("O ONS não publica série da sua UF (PE): mostra o subsistema Nordeste.")).toBeTruthy();
     expect(screen.getByText("ONS sem atualizar há 3 h.")).toBeTruthy();
     expect(screen.getByText(/^A ANA está sem dados agora: mostrando a última cópia/)).toBeTruthy();
@@ -132,7 +132,7 @@ describe("Vias e trânsito", () => {
     expect(l).toMatchObject({ estado: "n1", texto: "1 alagamento(s) · 1 interdição(ões) nova(s) em 6 h · 2 interditada(s) no total a até 10 km" });
     cleanup();
     render(<BlocoVias v={{ ativo: false }} centro={{ lat: 0, lon: 0 }} />);
-    expect(screen.getByText(/^Inativo: defina TOMTOM_KEY/)).toBeTruthy();
+    expect(screen.getByText("Fonte não configurada nesta instalação.")).toBeTruthy(); // sem chave nem .env na tela
   });
 });
 

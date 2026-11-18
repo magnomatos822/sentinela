@@ -69,7 +69,7 @@ function MapaEmbarcacoes({ centro, navios, raioKm }: { centro: Ponto; navios: Em
 
 /** Texto de situacao quando nao ha embarcacao: coletando, sem receptor que cubra a orla ou fonte com erro. */
 export function situacao(e: Embarcacoes): string | null {
-  if (!e.ativo) return "Inativo: defina AISSTREAM_KEY no .env (chave gratuita em aisstream.io).";
+  if (!e.ativo) return "Fonte não configurada nesta instalação.";
   if (e.erro && !e.conectado) return `Fonte ${e.erro}.`;
   if (e.navios.length) return null;
   const min = e.minutos_coletando ?? 0;
