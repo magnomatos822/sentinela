@@ -27,8 +27,9 @@ describe("Combustível, alimentos e abastecimento", () => {
   it("combustível com alta marcada, estado quando o município não é pesquisado e fora do Brasil", () => {
     const { container } = render(<BlocoCombustivel c={comb()} />);
     const linhas = [...container.querySelectorAll(".tab-comb")].map((l) => l.textContent);
-    expect(linhas).toEqual(["produtopreço3 sem.postos", "Gasolina comumR$ 6,980,0%44 p.", "Botijão de gás (13 kg)R$ 115,80+10,8%21 p.", "EtanolR$ 4,93—47 p."]);
-    expect(container.querySelectorAll(".tab-comb")[2].querySelector(".var-queda")).toBeTruthy();
+    expect([...container.querySelectorAll("thead th")].map((h) => h.textContent)).toEqual(["Produto", "Preço", "3 sem.", "Postos"]);
+    expect(linhas).toEqual(["Gasolina comumR$ 6,980,0%44", "Botijão de gás (13 kg)R$ 115,80+10,8%21", "EtanolR$ 4,93—47"]);
+    expect(container.querySelectorAll(".tab-comb")[1].querySelector(".var-queda")).toBeTruthy();
     cleanup();
     render(<BlocoCombustivel c={comb({ escala: "estado", lugar: "Pará" })} />);
     expect(screen.getByText(/^Pará \(seu município não é pesquisado: média do estado\)/)).toBeTruthy();
@@ -67,17 +68,18 @@ describe("PainelInfra", () => {
     const { container } = render(<ProvedorJanela><PainelInfra dados={infraCard()} erro={null} /></ProvedorJanela>);
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
       ["Energia elétrica (ONS)", "Água: reservatórios (ANA)", "Combustível (ANP)", "Preço dos alimentos (IBGE)", "Vias e trânsito (TomTom)",
-        "Abastecimento perto de você"]);
+        "Abastecimento perto de você", "Fontes e método"]);
     expect(screen.getByText("97%")).toBeTruthy();
-    expect(screen.getByText(/^Ceará: 3\.823 MW verificados · 3\.931 MW programados/)).toBeTruthy();
-    expect(screen.getByText(/^Carga \(MW\) · 24 h atrás/)).toBeTruthy();
+    expect(screen.getByText("Ceará: 3.823 MW verificados")).toBeTruthy();
+    expect(screen.getByText("3.931 MW programados")).toBeTruthy();
+    expect(screen.getByText(/^Carga \(MW\): 24 h atrás/)).toBeTruthy();
     expect(container.querySelector(".amb-txt b")?.textContent).toBe("60%");
     expect(screen.getByText(/−?-5,9 p\.p\. em 30 dias/)).toBeTruthy();
     expect(screen.getByText("57%")).toBeTruthy();
     const linhas = [...container.querySelectorAll(".tab-estoque")].map((l) => l.textContent);
-    expect(linhas[0]).toBe("Pacoti61%30 km · 380 hm³10/11/2026");
+    expect(linhas[0]).toBe("Pacoti61%30 km380 hm³10/11/2026");
     expect(container.querySelectorAll(".tab-estoque")[1].querySelector(".var-queda")?.textContent).toBe("15%");
-    expect(linhas[2]).toContain("medição antiga: 01/03/2025");
+    expect(linhas[2]).toContain("antiga: 01/03/2025");
     expect(screen.getByText(/1 com medição antiga ficam fora/)).toBeTruthy();
   });
 
@@ -125,7 +127,7 @@ describe("Vias e trânsito", () => {
     const { container } = render(<BlocoVias v={v} centro={{ lat: -3.72, lon: -38.54 }} />);
     expect(container.querySelector(".aqi-num")?.className).toContain("var-baixa");                 // alagamento pesa
     const linhas = [...container.querySelectorAll(".tab-emb")].map((l) => l.textContent);
-    expect(linhas).toEqual(["alagamentoAv Beira Mar → Rua Zhá 1 h2,0 km", "via interditada · novaRua A → Rua Bdois sentidos · há 1 h0,7 km",
+    expect(linhas).toEqual(["alagamentoAv Beira Mar → Rua Zhá 1 h2,0 km", "via interditada (nova)Rua A → Rua Bdois sentidos, há 1 h0,7 km",
       "via interditadaObra G → Obra Hhá 20 dias3,0 km"]);                                           // congestionamento fica so no mapa
     expect(container.querySelector(".mapa-emb")?.getAttribute("aria-label")).toBe("Mapa de trânsito: 4 ocorrência(s) a até 10 km");
     const l = servicosEmCrise(infraCard({ vias: v }), null, null).find((x) => x.servico === "Vias e trânsito");
@@ -148,7 +150,7 @@ describe("Quedas de internet (Cloudflare Radar)", () => {
     expect(screen.getByText("97%")).toBeTruthy();
     expect(screen.getByText(/^Brisanet .* \(sua internet\)$/)).toBeTruthy();
     expect(screen.getByText("queda há 2 h")).toBeTruthy();
-    expect(screen.getByText(/Queda confirmada · corte de energia · desde .* · ativa/)).toBeTruthy();
+    expect(screen.getByText(/Queda confirmada \(corte de energia\), desde .*, ativa/)).toBeTruthy();
     expect(screen.getByText(/Atenção com tráfego ≤ 70% do normal por 2 h/)).toBeTruthy();
   });
   it("sem token e fora de cobertura", () => {

@@ -24,16 +24,18 @@ describe("PainelRiscos", () => {
     const { container } = render(<PainelRiscos dados={riscosCard()} erro={null} detalhes={[]} />);
     expect(container.querySelector(".diagnostico")?.className).toContain("n2");
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
-      ["Desastres perto de você (GDACS)", "Sismos", "Rios e cheias"]);
+      ["Desastres perto de você (GDACS)", "Sismos", "Rios e cheias", "Sem ocorrência", "Fontes e método"]); // GDACS vermelho, sismo M4.8 a 40 km, rio 3,2x
     expect(container.querySelector(".mapa-riscos")?.getAttribute("aria-label")).toBe("Mapa de riscos naturais: 2 ocorrência(s) perto de você");
-    expect(container.querySelector("li.risco-vermelho")?.textContent).toBe("VERMELHO · Seca · você está na área · Brazil · GDACS");
+    expect(container.querySelector(".desastre-lin")?.textContent).toBe("VERMELHOSecavocê está na áreaBrazil");
+    expect(container.querySelector(".desastre-lin .vg-estado, .desastre-lin .MuiChip-colorError")).toBeTruthy();
     expect(screen.getByText(/^No mundo: 1 alerta\(s\) laranja\/vermelho de eventos repentinos/)).toBeTruthy();
-    const links = [...container.querySelectorAll(".amb-lista a")].map((a) => a.getAttribute("href"));
+    const links = [...container.querySelectorAll(".desastre-lin a")].map((a) => a.getAttribute("href"));
     expect(links).not.toContain("javascript:alert(1)");                       // link perigoso vira texto
-    expect(screen.getByText("1 nas últimas 24 h · 1 em 7 dias (≥ M2.5, até 300 km)")).toBeTruthy();
-    expect(screen.getByText(/Pico previsto 420\.0 m³\/s em 12\/11 · 3\.2× a mediana/)).toBeTruthy();
-    expect(container.querySelector(".amb-vazios")?.textContent).toBe("Sem ocorrência: incêndios (fonte não configurada nesta instalação)");
-    expect(screen.getByText(/anéis: 300 km sismos · 500 km GDACS$/)).toBeTruthy();   // sem FIRMS, sem o anel de 25 km
+    expect(screen.getByText("1 nas últimas 24 h")).toBeTruthy();
+    expect(screen.getByText("1 em 7 dias")).toBeTruthy();
+    expect(screen.getByText("Pico previsto 420,0 m³/s em 12/11 (3,2× a mediana)")).toBeTruthy();
+    expect([...container.querySelectorAll(".vazios-lista li")].map((l) => l.textContent)).toEqual(["Incêndios (fonte não configurada nesta instalação)"]);
+    expect(screen.getByText(/Anéis: sismos 300 km; GDACS 500 km$/)).toBeTruthy();   // sem FIRMS, sem o anel de 25 km
   });
 
   it("incêndios agrupados com potência; nada perto vira uma linha só", () => {
@@ -42,14 +44,15 @@ describe("PainelRiscos", () => {
     const { container } = render(<ProvedorJanela><PainelRiscos dados={riscosCard({ rios: { ...base.rios!, relevante: false }, sismos: [],
       desastres: { ...base.desastres!, perto: [], mundo: [], mundo_total: 0 }, fogo: fogoAtivo([inc(8.4, 3, 12.5), inc(22.1)]),
       motivos: ["incêndio a 8 km (3 foco(s), 24 h)"], nivel: 1 })} erro={null} detalhes={[]} /></ProvedorJanela>);
-    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(["Incêndios"]);
-    expect(screen.getByText("2 incêndio(s) a até 25 km nas últimas 24 h (4 foco(s) de satélite) · mais perto a 8.4 km")).toBeTruthy();
-    const itens = [...container.querySelectorAll(".amb-lista li")].map((l) => [l.className, l.textContent]);
-    expect(itens).toEqual([["recente", "8.4 km · 3 foco(s) · 12.5 MW · confiança nominal"], ["", "22.1 km · 1 foco(s) · 3.2 MW · confiança nominal"]]);
-    expect(screen.getByText("Focos por dia (UTC) · 7 dias")).toBeTruthy();
-    expect(container.querySelector(".amb-vazios")?.textContent).toBe(
-      "Sem ocorrência: alertas GDACS a até 500 km · sismos ≥ M2.5 a até 300 km em 30 dias · rios (nenhum rio relevante perto)");
-    expect(container.querySelector(".mapa-riscos-caixa")?.textContent).toContain("25 km incêndios");
+    expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(["Incêndios", "Sem ocorrência", "Fontes e método"]);
+    expect(screen.getByText("2 incêndio(s) a até 25 km nas últimas 24 h (4 foco(s) de satélite)")).toBeTruthy();
+    expect(screen.getByText("Mais perto a 8,4 km")).toBeTruthy();                                      // vírgula decimal (pt-BR)
+    const itens = [...container.querySelectorAll(".fogo-lin")].map((l) => [l.classList.contains("recente"), l.textContent]);
+    expect(itens).toEqual([[true, "8,4 km312,5 MWnominal"], [false, "22,1 km13,2 MWnominal"]]);
+    expect(screen.getByText("Focos por dia (UTC): 7 dias")).toBeTruthy();
+    expect([...container.querySelectorAll(".vazios-lista li")].map((l) => l.textContent)).toEqual(
+      ["Alertas GDACS a até 500 km", "Sismos ≥ M2.5 a até 300 km em 30 dias", "Rios (nenhum rio relevante perto)"]);
+    expect(container.querySelector(".mapa-riscos-caixa")?.textContent).toContain("incêndios 25 km");
   });
 
   it("fonte com erro continua em bloco; reserva quando a API falha", () => {
@@ -95,10 +98,10 @@ describe("contagem por dia", () => {
     const { container } = render(<ProvedorJanela><PainelRiscos dados={riscosCard({ chuva: chuvaCemaden() })} erro={null} detalhes={[]} /></ProvedorJanela>);
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toContain("Chuva observada (Cemaden)");
     expect(screen.getByText("65 mm")).toBeTruthy();
-    expect(screen.getByText("em 24 h · maior acumulado entre 3 estação(ões) ativa(s) em Fortaleza")).toBeTruthy();
+    expect(screen.getByText("em 24 h, o maior acumulado entre 3 estação(ões) ativa(s) em Fortaleza")).toBeTruthy();
     expect(screen.getByText("Em 72 h: até 80 mm.")).toBeTruthy();
     expect([...container.querySelectorAll(".tab-chuva .tab-nome")].map((x) => x.textContent)).toEqual(["João XXIII", "Vila Pery"]);  // seca fica de fora
-    expect(container.querySelectorAll(".tab-chuva")[1].textContent).toBe(`João XXIII3,06580${new Date(Date.parse("2026-11-10T15:00:00Z")).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
+    expect(container.querySelectorAll(".tab-chuva")[0].textContent).toBe(`João XXIII3,06580${new Date(Date.parse("2026-11-10T15:00:00Z")).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`);
     const vazios = (c: Parameters<typeof chuvaCemaden>[0]) => semOcorrencia(riscosCard({ chuva: chuvaCemaden(c) })).filter((v) => v.startsWith("chuva"));
     expect(vazios({ max_24h: 0, max_72h: 0 })).toEqual(["chuva nas 3 estações do Cemaden do seu município em 72 h"]);
     expect(vazios({ ativas: 0, max_24h: null, max_72h: null })).toEqual(["chuva observada (as 12 estações do Cemaden no seu município estão sem leitura recente)"]);

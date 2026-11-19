@@ -1,6 +1,7 @@
 // Fonte municipal (Observatorio de Riscos Climaticos da prefeitura), so dentro da cobertura: app/observatorio.py.
 // Saude: protocolo oficial de calor. Tempo: estacao municipal mais proxima. Riscos: chuva das estacoes, ocorrencias
 // da Defesa Civil e limpeza de canais e lagoas (contexto, nao muda o nivel).
+import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import type { Janela } from "../janela";
 import type { CalorOficial, ChuvaMunicipal, Municipal, Ocorrencias, RecursosHidricos } from "../tipos";
 import { SerieTempo } from "./SerieTempo";
@@ -43,22 +44,22 @@ export function BlocoCalorOficial({ c, janela }: { c: CalorOficial; janela: Jane
     <>
       <div className="aqi-cab">
         <SeloFonte classe={`prot-txt-${nivel}`} texto={c.nivel_nome ?? ""} />
-        <span className="fraco">{`nível ${nivel} de 5 · protocolo municipal (sensação térmica UTCI)`}</span>
+        <span className="fraco">{`nível ${nivel} de 5 do protocolo municipal (sensação térmica UTCI)`}</span>
       </div>
       <EscalaProtocolo nivel={nivel} nomes={c.niveis} />
       {c.situacao && <div className="amb-txt">{c.situacao}</div>}
       {c.aviso && <div className="fraco">{c.aviso}</div>}
       {c.estacao && (
-        <div className="amb-txt">
-          {`Estação mais perto: ${c.estacao.nome} (${num(c.estacao.km)} km) · agora ${num(c.estacao.agora)} °C`}
-          {c.estacao.dia_max != null && ` · máxima de hoje ${num(c.estacao.dia_max)} °C`}
+        <div className="vg-meta vg-meta-forte">
+          <span>{`Estação mais perto: ${c.estacao.nome} (${num(c.estacao.km)} km)`}</span><span>{`Agora ${num(c.estacao.agora)} °C`}</span>
+          {c.estacao.dia_max != null && <span>{`Máxima de hoje ${num(c.estacao.dia_max)} °C`}</span>}
         </div>
       )}
       {c.max_dia && (
         <div className="fraco">{`Maior da cidade hoje: ${num(c.max_dia.valor)} °C em ${c.max_dia.estacao}${c.max_dia.hora ? ` às ${c.max_dia.hora}` : ""}`}</div>
       )}
       {janela !== "agora" && serie.length > 1 && (
-        <SerieTempo titulo={`Sensação térmica máxima do dia (UTCI, °C) · últimos ${serie.length} dias`} agora={Date.now()} unidade="°C"
+        <SerieTempo titulo={`Sensação térmica máxima do dia (UTCI, °C): últimos ${serie.length} dias`} agora={Date.now()} unidade="°C"
           formato={(v) => v.toFixed(0)} altura={140}
           series={[{ nome: "Maior da cidade", classe: "s-principal", pontos: serie.map((p) => ({ t: t(p.data), v: p.cidade })) },
             ...(c.estacao ? [{ nome: `Estação ${c.estacao.nome}`, classe: "s-secundaria", pontos: serie.map((p) => ({ t: t(p.data), v: p.estacao })) }] : [])]} />
@@ -66,21 +67,22 @@ export function BlocoCalorOficial({ c, janela }: { c: CalorOficial; janela: Jane
       {(c.ranking?.length ?? 0) > 0 && (
         <details className="obs-mais">
           <summary>{`Sensação por estação (${c.ranking!.length})`}</summary>
-          <div className="tab-saude" role="table" aria-label="Sensação térmica por estação municipal">
-            <div className="tab-chuva fraco" role="row">
-              <span role="columnheader">estação</span><span role="columnheader">agora</span><span role="columnheader">máx. hoje</span>
-              <span role="columnheader">nível</span><span role="columnheader" />
-            </div>
-            {c.ranking!.map((e) => (
-              <div key={e.nome} className="tab-chuva" role="row">
-                <span role="cell" className="tab-nome">{e.nome}</span>
-                <span role="cell">{num(e.agora)}</span>
-                <span role="cell">{num(e.dia_max)}</span>
-                <span role="cell">{e.dia_nivel ? NOMES[e.dia_nivel - 1] : "—"}</span>
-                <span role="cell" />
-              </div>
-            ))}
-          </div>
+          <TableContainer component={Paper} className="saude-tabela">
+            <Table aria-label="Sensação térmica por estação municipal">
+              <TableHead><TableRow><TableCell>Estação</TableCell><TableCell align="right">Agora (°C)</TableCell>
+                <TableCell align="right">Máx. hoje (°C)</TableCell><TableCell className="col-larga">Nível</TableCell></TableRow></TableHead>
+              <TableBody>
+                {c.ranking!.map((e) => (
+                  <TableRow key={e.nome} className="tab-chuva">
+                    <TableCell component="th" scope="row" className="tab-nome">{e.nome}</TableCell>
+                    <TableCell align="right">{num(e.agora)}</TableCell>
+                    <TableCell align="right">{num(e.dia_max)}</TableCell>
+                    <TableCell className="col-larga">{e.dia_nivel ? NOMES[e.dia_nivel - 1] : "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </details>
       )}
       <div className="fraco">Critério: Atenção = UTCI ≥ 38 °C por 4 h ou mais; Alerta = 3 dias seguidos ≥ 38 °C; Emergência = ≥ 40 °C depois disso; Resposta ampliada = acima de 46 °C. O nível vale para todo o município.</div>
@@ -98,16 +100,16 @@ export function BlocoEstacaoMunicipal({ m }: { m: Municipal }) {
     <>
       <div className="aqi-cab">
         <span className="aqi-num">{`${num(e.temp)} °C`}</span>
-        <span className="fraco">{`${e.nome} · a ${num(e.km)} km · leitura às ${hora(e.leitura)} (há ${e.idade_min} min)`}</span>
+        <span className="vg-meta"><span>{e.nome}</span><span>{`A ${num(e.km)} km`}</span><span>{`Leitura às ${hora(e.leitura)} (há ${e.idade_min} min)`}</span></span>
       </div>
-      <div className="obs-medidas">
-        <span>{`Mín. ${num(e.min)} · máx. ${num(e.max)} °C`}</span>
-        <span>{`Sensação ${num(e.sensacao)} °C`}</span>
-        <span>{`Umidade ${num(e.umidade, 0)} %`}</span>
-        <span>{`Vento ${num(e.vento_kmh)} km/h${e.vento_de ? ` de ${e.vento_de}` : ""}${e.rajada_kmh != null ? ` · rajada máx. ${num(e.rajada_kmh, 0)}` : ""}`}</span>
-        <span>{`Chuva ${num(e.chuva_24h)} mm em 24 h · ${num(e.chuva_mes)} mm no mês`}</span>
-        <span>{`UV ${num(e.uv)}${e.uv_categoria ? ` (${e.uv_categoria})` : ""} · ${num(e.pressao, 0)} hPa`}</span>
-      </div>
+      <dl className="amb-dl obs-dl">
+        <dt>Mínima e máxima</dt><dd>{`${num(e.min)} e ${num(e.max)} °C`}</dd>
+        <dt>Sensação</dt><dd>{`${num(e.sensacao)} °C`}</dd>
+        <dt>Umidade</dt><dd>{`${num(e.umidade, 0)} %`}</dd>
+        <dt>Vento</dt><dd>{`${num(e.vento_kmh)} km/h${e.vento_de ? ` de ${e.vento_de}` : ""}${e.rajada_kmh != null ? ` (rajada máx. ${num(e.rajada_kmh, 0)})` : ""}`}</dd>
+        <dt>Chuva</dt><dd>{`${num(e.chuva_24h)} mm em 24 h; ${num(e.chuva_mes)} mm no mês`}</dd>
+        <dt>UV e pressão</dt><dd>{`${num(e.uv)}${e.uv_categoria ? ` (${e.uv_categoria})` : ""}; ${num(e.pressao, 0)} hPa`}</dd>
+      </dl>
       {m.velho && <div className="fraco">Observatório fora do ar: última leitura guardada.</div>}
       <Fonte texto={m.fonte} link={m.link} />
     </>
@@ -121,21 +123,23 @@ export function BlocoChuvaMunicipal({ c }: { c: ChuvaMunicipal }) {
     <>
       <div className="aqi-cab">
         <span className={`aqi-num ${max >= 100 ? "var-queda" : max >= 60 ? "var-baixa" : ""}`}>{`${num(max)} mm`}</span>
-        <span className="fraco">{`em 24 h · maior entre ${lista.length} estação(ões) municipal(is) a até 10 km${c.estacao_max ? ` (${c.estacao_max})` : ""}`}</span>
+        <span className="fraco">{`em 24 h, a maior entre ${lista.length} estação(ões) municipal(is) a até 10 km${c.estacao_max ? ` (${c.estacao_max})` : ""}`}</span>
       </div>
-      <div className="tab-saude" role="table" aria-label="Chuva nas estações municipais (mm)">
-        <div className="tab-chuva fraco" role="row">
-          <span role="columnheader">estação (mm)</span><span role="columnheader">24 h</span><span role="columnheader">hoje</span>
-          <span role="columnheader">mês</span><span role="columnheader">km</span>
-        </div>
-        {lista.slice(0, 6).map((x) => (
-          <div key={x.nome} className="tab-chuva" role="row">
-            <span role="cell" className="tab-nome">{x.nome}</span>
-            <span role="cell">{num(x.mm_24h)}</span><span role="cell">{num(x.mm_hoje)}</span><span role="cell">{num(x.mm_mes)}</span>
-            <span role="cell" className="fraco">{num(x.km)}</span>
-          </div>
-        ))}
-      </div>
+      <TableContainer component={Paper} className="saude-tabela">
+        <Table aria-label="Chuva nas estações municipais (mm)">
+          <TableHead><TableRow><TableCell>Estação (mm)</TableCell><TableCell align="right">24 h</TableCell><TableCell align="right">Hoje</TableCell>
+            <TableCell align="right" className="col-larga">Mês</TableCell><TableCell align="right" className="col-larga">km</TableCell></TableRow></TableHead>
+          <TableBody>
+            {lista.slice(0, 6).map((x) => (
+              <TableRow key={x.nome} className="tab-chuva">
+                <TableCell component="th" scope="row" className="tab-nome">{x.nome}</TableCell>
+                <TableCell align="right">{num(x.mm_24h)}</TableCell><TableCell align="right">{num(x.mm_hoje)}</TableCell>
+                <TableCell align="right" className="col-larga">{num(x.mm_mes)}</TableCell><TableCell align="right" className="col-larga fraco">{num(x.km)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
       <div className="fraco">Mesmo limiar do Cemaden: 60 mm em 24 h (atenção) e 100 mm (perigo).</div>
       <Fonte texto={c.fonte} link={c.link} />
     </>

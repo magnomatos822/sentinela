@@ -97,18 +97,19 @@ describe("PainelConectividade", () => {
     const { container } = render(<Conectado />);
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/conectividade", expect.anything());
-    const vals = [...container.querySelectorAll(".bloco .val")].map((e) => e.textContent);
-    expect(vals).toEqual(["Online", "Normal", "R0 S0 G1", "Normal", "Normal"]);  // clima espacial entrou na infraestrutura
+    // uma linha por fonte, estado num selo com a palavra
+    const vals = [...container.querySelectorAll(".bloco-fonte .vg-estado")].map((e) => e.textContent);
+    expect(vals).toEqual(["Online", "Normal", "R0 S0 G1", "Normal", "Normal"]);
     expect(screen.getByText("GPS e rádio HF sem impacto esperado")).toBeTruthy();
-    expect(screen.getByText("BGP visível 99% (318/320)")).toBeTruthy();
-    expect(screen.getByText("servidores ETICE 15 ms")).toBeTruthy();
-    expect(screen.getByText("trânsito: BR.Digital Telecom · ALOO TELECOM")).toBeTruthy();
+    expect(screen.getByText("BGP visível 99% (318 de 320)")).toBeTruthy();
+    expect(screen.getByText("Servidores ETICE 15 ms")).toBeTruthy();
+    expect(screen.getByText("BR.Digital Telecom; ALOO TELECOM")).toBeTruthy();       // operadoras de transito, recolhidas
     expect(screen.getByText("AS7738 V tal")).toBeTruthy();
     expect(screen.getByText("IP 200.149.62.217")).toBeTruthy();
-    expect(screen.getByText("BGP 100% · sondagem ativa 99%")).toBeTruthy();
+    expect(screen.getByText("BGP 100% do normal")).toBeTruthy();
     expect(container.querySelector(".diagnostico")?.textContent).toBe("Tudo normal: a rede do servidor e a internet da sua região.");
     expect(container.querySelectorAll(".tab-conect tbody tr")).toHaveLength(8); // 5 destinos + DNS + grupo + ETICE
-    expect(container.querySelector(".tab-conect tr.grupo")?.textContent).toBe("Rede da ETICE (Cinturão Digital · AS28197)");
+    expect(container.querySelector(".tab-conect tr.grupo")?.textContent).toBe("Rede da ETICE (Cinturão Digital, AS28197)");
     expect(container.querySelector(".grafico path.linha")?.getAttribute("d")).toMatch(/^M[\d.]+ [\d.]+(L[\d.]+ [\d.]+){11}$/);
     expect(container.querySelectorAll(".grafico rect.falha")).toHaveLength(1);
     expect(container.querySelectorAll(".mini-graf")).toHaveLength(4); // so quem tem historico (D0, D1, DNS, ETICE)
@@ -119,11 +120,11 @@ describe("PainelConectividade", () => {
     servir(dados({ regional: [reg("queda")[0], { nome: "Brasil", estado: null, erro: "IODA indisponível (TimeoutError)", sinais: [] }] }));
     const { container } = render(<Conectado />);
     await act(async () => {});
-    const blocosEl = [...container.querySelectorAll(".bloco")];
+    const linhas = [...container.querySelectorAll(".bloco-fonte")];
     // ordem: sua rede, Cinturão Digital, clima espacial, Ceará, Brasil
-    expect(blocosEl[3].className).toContain("n2");
-    expect(blocosEl[3].querySelector(".val")?.textContent).toBe("Queda detectada");
-    expect(blocosEl[4].querySelector(".val")?.textContent).toBe("Sem dados");
+    expect(linhas[3].querySelector(".vg-estado")?.className).toContain("MuiChip-colorError");
+    expect(linhas[3].querySelector(".vg-estado")?.textContent).toBe("Queda detectada");
+    expect(linhas[4].querySelector(".vg-estado")?.textContent).toBe("Sem dados");
     expect(screen.getByText("IODA indisponível (TimeoutError)")).toBeTruthy();
     expect(container.querySelector(".diagnostico")?.className).toContain("n2");
   });
@@ -132,7 +133,7 @@ describe("PainelConectividade", () => {
     servir(null, 502);
     render(<Conectado detalhes={[{ t: "Cloudflare DNS: 8 ms (perda 0%)", u: null }]} />);
     await act(async () => {});
-    expect(screen.getByText("detalhe ao vivo indisponível (HTTP 502) · mostrando a última coleta")).toBeTruthy();
+    expect(screen.getByText("Detalhe ao vivo indisponível (HTTP 502): mostrando a última coleta.")).toBeTruthy();
     expect(screen.getByText("Cloudflare DNS: 8 ms (perda 0%)")).toBeTruthy();
   });
 });
@@ -145,8 +146,8 @@ describe("conectividade pela posição do usuário", () => {
     const { container } = render(<Conectado ponto={{ lat: 38.7223, lon: -9.1393 }} />);
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/conectividade?lat=38.7223&lon=-9.1393", expect.anything());
-    expect([...container.querySelectorAll(".bloco .rot")].map((e) => e.textContent))
-      .toEqual(["Rede do servidor", "Clima espacial · NOAA", "Portugal"]);
+    expect([...container.querySelectorAll(".bloco-fonte th")].map((e) => e.textContent))
+      .toEqual(["Rede do servidor", "Clima espacial (NOAA)", "Portugal (IODA)"]);
     expect(container.querySelector(".tab-conect tr.grupo")).toBeNull();
     expect(screen.getByText("A IODA não tem dados por estado/província para Lisboa; a visão regional mostra o país.")).toBeTruthy();
     expect(screen.getByText(/a visão regional \(IODA\) é a da sua posição \(Lisboa, Portugal\)\./)).toBeTruthy();
@@ -164,10 +165,10 @@ describe("Cinturão Digital", () => {
       transito_perdido: ["ALOO TELECOM"], erro_ripe: null }) }));
     const { container } = render(<Conectado />);
     await act(async () => {});
-    const bloco = [...container.querySelectorAll(".bloco")][1];
-    expect(bloco.className).toContain("n1");
-    expect(bloco.querySelector(".val")?.textContent).toBe("Com problema");
-    expect(screen.getByText("deixou de usar: ALOO TELECOM")).toBeTruthy();
+    const linha = [...container.querySelectorAll(".bloco-fonte")][1];
+    expect(linha.querySelector(".vg-estado")?.className).toContain("MuiChip-colorWarning");
+    expect(linha.querySelector(".vg-estado")?.textContent).toBe("Com problema");
+    expect(screen.getByText("Deixou de usar: ALOO TELECOM.")).toBeTruthy();
     expect(container.querySelector(".diagnostico")?.textContent).toMatch(/^Cinturão Digital \(ETICE\) com problema: prefixo visível/);
   });
 
@@ -176,9 +177,9 @@ describe("Cinturão Digital", () => {
       coletores: null, transito: [], erro_ripe: "RIPEstat indisponível (TimeoutError)" }) }));
     const { container } = render(<Conectado />);
     await act(async () => {});
-    const bloco = [...container.querySelectorAll(".bloco")][1];
-    expect(bloco.querySelector(".val")?.textContent).toBe("Sem dados");
-    expect(screen.getByText("IODA indisponível (TimeoutError) · RIPEstat indisponível (TimeoutError)")).toBeTruthy();
+    const linha = [...container.querySelectorAll(".bloco-fonte")][1];
+    expect(linha.querySelector(".vg-estado")?.textContent).toBe("Sem dados");
+    expect(screen.getByText("IODA indisponível (TimeoutError); RIPEstat indisponível (TimeoutError)")).toBeTruthy();
   });
 });
 
@@ -205,12 +206,12 @@ describe("conectividade com janela", () => {
     render(<ProvedorJanela><Conectado /></ProvedorJanela>);
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/conectividade?horas=168", expect.anything());
-    expect(screen.getByText("Latência mediana dos destinos · últimos 7 dias (blocos de 30 min)")).toBeTruthy();
+    expect(screen.getByText("Latência mediana dos destinos: últimos 7 dias (blocos de 30 min)")).toBeTruthy();
     cleanup();
     localStorage.setItem("sentinela.janela", "agora");
     const { container } = render(<ProvedorJanela><Conectado /></ProvedorJanela>);
     await act(async () => {});
     expect(container.querySelector(".grafico")).toBeNull();
-    expect(container.querySelectorAll(".bloco")).toHaveLength(5);   // blocos e tabela continuam
+    expect(container.querySelectorAll(".bloco-fonte")).toHaveLength(5);   // fontes e tabela continuam
   });
 });

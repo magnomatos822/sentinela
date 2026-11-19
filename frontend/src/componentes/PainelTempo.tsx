@@ -1,5 +1,6 @@
 // Tempo e clima no ponto do usuario (GET /api/tempo): agora, graficos da janela, proximos dias e UV.
-import type { ReactNode } from "react";
+import { Tab, Tabs } from "@mui/material";
+import { useState, type ReactNode } from "react";
 import { useJanela } from "../janela";
 import type { Detalhe, IconeTempo, Municipal, TempoCard, Tendencias } from "../tipos";
 import { BlocoClima } from "./Tendencias";
@@ -40,6 +41,41 @@ export function Icone({ tipo, noite = false, tamanho = 28 }: { tipo: IconeTempo 
   );
 }
 
+type Pts = (k: "temp" | "sensacao" | "chuva_prob" | "chuva" | "vento" | "rajada") => { t: number; v: number | null }[];
+
+/** Graficos das proximas horas em abas escolhidas pelo usuario (nada troca sozinho): um grafico por vez. */
+function ProximasHoras({ titulo, agora, choveu, pts }: { dados: TempoCard; titulo: string; agora: number; choveu: boolean; pts: Pts }) {
+  const [aba, setAba] = useState(0);
+  return (
+    <>
+      <Tabs value={aba} onChange={(_, v: number) => setAba(v)} aria-label="Gráfico das próximas horas" className="tempo-abas">
+        <Tab label="Temperatura" /><Tab label="Chuva" /><Tab label="Vento" />
+      </Tabs>
+      <div role="tabpanel">
+        {aba === 0 && (
+          <SerieTempo titulo={`Temperatura (°C): ${titulo}`} agora={agora} unidade="°C" formato={(v) => v.toFixed(0)}
+            series={[{ nome: "Temperatura", classe: "s-principal", pontos: pts("temp") },
+              { nome: "Sensação", classe: "s-secundaria", pontos: pts("sensacao") }]} />
+        )}
+        {aba === 1 && (
+          <>
+            <SerieTempo titulo="Chance de chuva (%)" agora={agora} unidade="%" formato={(v) => v.toFixed(0)} altura={130} teto={100}
+              series={[{ nome: "Chance de chuva", classe: "s-principal", pontos: pts("chuva_prob") }]} />
+            {choveu ? (
+              <SerieTempo titulo="Chuva (mm por hora)" agora={agora} unidade="mm" altura={130}
+                series={[{ nome: "Chuva", classe: "s-principal", pontos: pts("chuva") }]} />
+            ) : <div className="amb-na">Sem chuva prevista nem medida no período.</div>}
+          </>
+        )}
+        {aba === 2 && (
+          <SerieTempo titulo="Vento (km/h)" agora={agora} unidade="km/h" formato={(v) => v.toFixed(0)} altura={140}
+            series={[{ nome: "Vento", classe: "s-principal", pontos: pts("vento") }, { nome: "Rajada", classe: "s-secundaria", pontos: pts("rajada") }]} />
+        )}
+      </div>
+    </>
+  );
+}
+
 export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias = null, municipal = null }: {
   dados: TempoCard | null; erro: string | null; detalhes: Detalhe[]; padrao?: boolean; tendencias?: Tendencias | null;
   municipal?: Municipal | null; // estacao da prefeitura mais proxima (so na cobertura)
@@ -73,22 +109,6 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias 
         {dados.sol && <Medida rotulo="Sol" valor={`${hora(dados.sol.nascer)} – ${hora(dados.sol.por)}`} detalhe="nascer – pôr" />}
       </div>
 
-      {janela !== "agora" && (
-        <>
-          <SerieTempo titulo={`Temperatura (°C) · ${titulo}`} agora={agora} unidade="°C" formato={(v) => v.toFixed(0)}
-            series={[{ nome: "Temperatura", classe: "s-principal", pontos: pts("temp") },
-              { nome: "Sensação", classe: "s-secundaria", pontos: pts("sensacao") }]} />
-          <SerieTempo titulo="Chance de chuva (%)" agora={agora} unidade="%" formato={(v) => v.toFixed(0)} altura={130} teto={100}
-            series={[{ nome: "Chance de chuva", classe: "s-principal", pontos: pts("chuva_prob") }]} />
-          {choveu && (
-            <SerieTempo titulo="Chuva (mm por hora)" agora={agora} unidade="mm" altura={130}
-              series={[{ nome: "Chuva", classe: "s-principal", pontos: pts("chuva") }]} />
-          )}
-          <SerieTempo titulo="Vento (km/h)" agora={agora} unidade="km/h" formato={(v) => v.toFixed(0)} altura={140}
-            series={[{ nome: "Vento", classe: "s-principal", pontos: pts("vento") }, { nome: "Rajada", classe: "s-secundaria", pontos: pts("rajada") }]} />
-        </>
-      )}
-
       {dados.dias.length > 0 && (
         <div className="tempo-dias" role="list" aria-label="Próximos dias">
           {dados.dias.map((d, i) => (
@@ -96,7 +116,7 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias 
               <div className="rot">{diaSemana(d.dia, i)}</div>
               <Icone tipo={d.icone} />
               <div className="tempo-max">{`${grau(d.max)} / `}<span className="fraco">{grau(d.min)}</span></div>
-              <div className="fraco">{`chuva ${(d.chuva ?? 0).toFixed(0)} mm${d.chuva_prob !== null ? ` · ${d.chuva_prob.toFixed(0)}%` : ""}`}</div>
+              <div className="fraco">{`chuva ${(d.chuva ?? 0).toFixed(0)} mm${d.chuva_prob !== null ? ` (${d.chuva_prob.toFixed(0)}%)` : ""}`}</div>
               {(d.neve ?? 0) > 0 && <div className="fraco">{`neve ${d.neve!.toFixed(0)} cm`}</div>}
               {d.rajada !== null && <div className="fraco">{`rajada ${d.rajada.toFixed(0)} km/h`}</div>}
               {d.uv_max !== null && <div className="fraco">{`UV máx. ${d.uv_max.toFixed(0)}`}</div>}
@@ -106,6 +126,11 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias 
       )}
 
       <div className="amb-grade">
+        {janela !== "agora" && (
+          <Bloco titulo="Próximas horas" classe="largo">
+            <ProximasHoras dados={dados} titulo={titulo} agora={agora} choveu={choveu} pts={pts} />
+          </Bloco>
+        )}
         {municipal?.cobertura && (
           <Bloco titulo="Observado agora na estação municipal" classe="largo"><BlocoEstacaoMunicipal m={municipal} /></Bloco>
         )}

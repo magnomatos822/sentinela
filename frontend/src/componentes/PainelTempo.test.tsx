@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { tempoCard } from "../teste/tempo";
@@ -17,12 +17,20 @@ describe("PainelTempo", () => {
     expect(screen.getByText("Parcialmente nublado", { selector: ".tempo-cond" })).toBeTruthy();
     expect(screen.getByText("sensação 33 °C")).toBeTruthy();
     expect(screen.getByText("rajada 32 · de L (100°)")).toBeTruthy();       // vento informado de onde vem
-    expect([...container.querySelectorAll(".grafico-tit")].map((t) => t.textContent)).toEqual(
-      ["Temperatura (°C) · 24 h atrás até 24 h à frente", "Chance de chuva (%)", "Chuva (mm por hora)", "Vento (km/h)"]);
+    // graficos em abas: um por vez, escolhido pelo usuario
+    const tit = () => [...container.querySelectorAll(".grafico-tit")].map((t) => t.textContent);
+    expect(tit()).toEqual(["Temperatura (°C): 24 h atrás até 24 h à frente"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Chuva" }));
+    expect(tit()).toEqual(["Chance de chuva (%)", "Chuva (mm por hora)"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Vento" }));
+    expect(tit()).toEqual(["Vento (km/h)"]);
+    // proximos dias vem antes dos graficos
+    expect([...container.querySelectorAll(".tempo-dias, .amb-tit")].map((n) => n.className.includes("tempo-dias") ? "dias" : n.textContent).slice(0, 2))
+      .toEqual(["dias", "Próximas horas"]);
     const dias = [...container.querySelectorAll(".tempo-dia")];
     expect(dias).toHaveLength(7);
     expect(dias[0].querySelector(".rot")?.textContent).toBe("Hoje");
-    expect(dias[1].textContent).toContain("chuva 18 mm · 80%");
+    expect(dias[1].textContent).toContain("chuva 18 mm (80%)");
     expect(dias[1].getAttribute("title")).toBe("Chuva moderada");
     expect(screen.getByText("Amanhã: máximo 9 (Muito alto)")).toBeTruthy();  // UV veio do card Saude
     expect(screen.queryByText(/posição aproximada/)).toBeNull();                  // com ponto escolhido, sem a ressalva
@@ -38,8 +46,10 @@ describe("PainelTempo", () => {
     cleanup();
     localStorage.setItem("sentinela.janela", "7d");
     const r = render(<ProvedorJanela><PainelTempo dados={seco} erro={null} detalhes={[]} /></ProvedorJanela>);
-    expect([...r.container.querySelectorAll(".grafico-tit")].map((t) => t.textContent)).toEqual(
-      ["Temperatura (°C) · 7 dias atrás até 7 à frente", "Chance de chuva (%)", "Vento (km/h)"]);   // sem chuva: sem grafico de mm
+    expect([...r.container.querySelectorAll(".grafico-tit")].map((t) => t.textContent)).toEqual(["Temperatura (°C): 7 dias atrás até 7 à frente"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Chuva" }));
+    expect([...r.container.querySelectorAll(".grafico-tit")].map((t) => t.textContent)).toEqual(["Chance de chuva (%)"]); // sem chuva: sem grafico de mm
+    expect(screen.getByText("Sem chuva prevista nem medida no período.")).toBeTruthy();
     cleanup();
     render(<PainelTempo dados={null} erro="HTTP 502" detalhes={[{ t: "Agora: 29 °C", u: null }]} />);
     expect(screen.getByText("tempo para sua localização indisponível (HTTP 502) · mostrando a última coleta")).toBeTruthy();

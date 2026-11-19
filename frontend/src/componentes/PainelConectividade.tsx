@@ -1,8 +1,11 @@
-import { useMemo, useState } from "react";
+import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
+import { useMemo, useState, type ReactNode } from "react";
 import { agregar, caminho, tetoRedondo, type PontoSerie } from "../serie";
 import { useJanela } from "../janela";
 import { useLargura } from "../useLargura";
-import type { Cinturao, Conectividade, Detalhe, InfraCard, Medida, PontoHistorico, Regional, SaudeCard } from "../tipos";
+import type { Cinturao, Conectividade, Detalhe, InfraCard, Medida, Nivel, PontoHistorico, Regional, SaudeCard } from "../tipos";
+import { Bloco } from "./blocosAmbiente";
+import { EstadoChip } from "./Estado";
 import { PainelInfra, ServicosEssenciais } from "./PainelInfra";
 
 const ESTADO_REG: Record<string, [string, string]> = {
@@ -40,77 +43,73 @@ export function diagnostico(m: Medida | null, reg: Regional[] | null, cint: Cint
   return { texto: semIoda ? "A rede do servidor está normal (visão regional indisponível)." : "Tudo normal: a rede do servidor e a internet da sua região.", classe: "n0" };
 }
 
-function Blocos({ c }: { c: Conectividade }) {
+const NIVEL_CLASSE: Record<string, Nivel> = { n0: 0, n1: 1, n2: 2, nx: null };
+
+/** Uma linha por fonte (rede do servidor, Cinturao, clima espacial, IODA): estado com a palavra e o detalhe. */
+function FontesInternet({ c }: { c: Conectividade }) {
   const rede = c.agora ? estadoRede(c.agora) : null;
   const ok = c.agora?.destinos.filter((d) => d.ms !== null).length ?? 0;
   const perda = c.agora ? Math.round(c.agora.destinos.reduce((s, d) => s + d.perda, 0) / c.agora.destinos.length) : 0;
-  const classeRede = { online: "n0", instavel: "n1", offline: "n2" }[rede ?? "online"];
+  const linhas: { fonte: string; nivel: Nivel; rotulo: string; detalhe: ReactNode }[] = [];
+  linhas.push({ fonte: "Rede do servidor", nivel: rede ? { online: 0, instavel: 1, offline: 2 }[rede] as Nivel : null,
+    rotulo: rede ? { online: "Online", instavel: "Instável", offline: "Offline" }[rede] : "Sem dados",
+    detalhe: <span className="vg-meta">{c.agora && <span>{`${ok} de ${c.agora.destinos.length} destinos, perda ${perda}%`}</span>}
+      {c.ip && <span>{c.ip.provedor}</span>}{c.ip && <span>{`IP ${c.ip.ip}`}</span>}</span> });
+  if (c.cinturao) {
+    const ci = c.cinturao;
+    const etice = c.agora?.etice ?? [];
+    const ms = etice.filter((d) => d.ms !== null).map((d) => d.ms as number);
+    const [rotulo, classe] = ci.problemas.length ? ["Com problema", "n1"] : ci.estado ? ESTADO_REG[ci.estado] : ["Sem dados", "nx"];
+    linhas.push({ fonte: "Cinturão Digital (ETICE)", nivel: NIVEL_CLASSE[classe], rotulo, detalhe: (
+      <>
+        <span className="vg-meta">
+          {ci.visibilidade !== null && <span>{`BGP visível ${ci.visibilidade}% (${ci.vistos} de ${ci.coletores})`}</span>}
+          {etice.length > 0 && <span>{ms.length ? `Servidores ETICE ${Math.min(...ms).toFixed(0)} ms` : "Servidores ETICE sem resposta"}</span>}
+          <span>AS28197, borda com a internet</span>
+        </span>
+        {ci.transito_perdido.length > 0 && <div className="vg-fora">{`Deixou de usar: ${ci.transito_perdido.join(", ")}.`}</div>}
+        {(ci.erro || ci.erro_ripe) && <div className="fraco">{[ci.erro, ci.erro_ripe].filter(Boolean).join("; ")}</div>}
+        {ci.transito.length > 0 && (
+          <details className="amb-mais"><summary className="fraco">{`Operadoras de trânsito (${ci.transito.length})`}</summary>
+            <div className="fraco">{ci.transito.map((t) => t.nome).join("; ")}</div></details>
+        )}
+      </>
+    ) });
+  }
+  if (c.espaco) {
+    const e = c.espaco;
+    linhas.push({ fonte: "Clima espacial (NOAA)", nivel: ((e.nivel ?? 0) as Nivel), rotulo: `R${e.r} S${e.s} G${e.g}`, detalhe: (
+      <span className="vg-meta"><span>{`Rádio HF R${e.r}, radiação S${e.s}, geomagnética G${e.g}`}</span>
+        {e.kp != null && <span>{`Índice Kp ${e.kp.toFixed(1)}`}</span>}<span>{e.impacto ?? "GPS e rádio HF sem impacto esperado"}</span></span>
+    ) });
+  }
+  for (const r of c.regional ?? []) {
+    const [rotulo, classe] = r.estado ? ESTADO_REG[r.estado] : ["Sem dados", "nx"];
+    linhas.push({ fonte: `${r.nome} (IODA)`, nivel: NIVEL_CLASSE[classe], rotulo, detalhe: r.erro
+      ? <span className="fraco">{r.erro}</span>
+      : <span className="vg-meta">{r.sinais.map((s) => <span key={s.chave}>{`${s.nome} ${s.pct ?? "?"}% do normal`}</span>)}</span> });
+  }
   return (
-    <div className="blocos">
-      <div className={`bloco ${rede ? classeRede : "nx"}`}>
-        <div className="rot">Rede do servidor</div>
-        <div className="val">{rede ? { online: "Online", instavel: "Instável", offline: "Offline" }[rede] : "—"}</div>
-        {c.agora && <div className="det">{`${ok}/${c.agora.destinos.length} destinos · perda ${perda}%`}</div>}
-        {c.ip && <div className="det">{c.ip.provedor}</div>}
-        {c.ip && <div className="det fraco">{`IP ${c.ip.ip}`}</div>}
-      </div>
-      {c.cinturao && <BlocoCinturao c={c.cinturao} etice={c.agora?.etice ?? []} />}
-      {c.espaco && <BlocoEspaco e={c.espaco} />}
-      {(c.regional ?? []).map((r) => {
-        const [rotulo, classe] = r.estado ? ESTADO_REG[r.estado] : ["Sem dados", "nx"];
-        return (
-          <div key={r.nome} className={`bloco ${classe}`}>
-            <div className="rot">{r.nome}</div>
-            <div className="val">{rotulo}</div>
-            {r.erro ? (
-              <div className="det fraco">{r.erro}</div>
-            ) : (
-              <div className="det">{r.sinais.map((s) => `${s.nome} ${s.pct ?? "?"}%`).join(" · ")}</div>
-            )}
-            {!r.erro && <div className="det fraco">do normal (IODA)</div>}
-          </div>
-        );
-      })}
-    </div>
+    <TableContainer component={Paper} className="saude-tabela conect-fontes">
+      <Table aria-label="Fontes da internet">
+        <TableHead><TableRow><TableCell>Fonte</TableCell><TableCell>Estado</TableCell><TableCell>Detalhe</TableCell></TableRow></TableHead>
+        <TableBody>
+          {linhas.map((l) => (
+            <TableRow key={l.fonte} className="bloco-fonte">
+              <TableCell component="th" scope="row" className="tab-nome">{l.fonte}</TableCell>
+              <TableCell><EstadoChip nivel={l.nivel} rotulo={l.rotulo} /></TableCell>
+              <TableCell className="fonte-det">{l.detalhe}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }
 
-function BlocoEspaco({ e }: { e: NonNullable<Conectividade["espaco"]> }) {
-  const classe = ["n0", "n1", "n2"][e.nivel ?? 0];
-  return (
-    <div className={`bloco ${classe}`}>
-      <div className="rot">Clima espacial · NOAA</div>
-      <div className="val">{`R${e.r} S${e.s} G${e.g}`}</div>
-      <div className="det">{`rádio HF R${e.r} · radiação S${e.s} · geomagnética G${e.g}`}</div>
-      {e.kp != null && <div className="det fraco">{`índice Kp ${e.kp.toFixed(1)}`}</div>}
-      <div className="det fraco">{e.impacto ?? "GPS e rádio HF sem impacto esperado"}</div>
-    </div>
-  );
-}
+const M = { esq: 58, dir: 12, topo: 18, base: 24 };
 
-function BlocoCinturao({ c, etice }: { c: Cinturao; etice: Medida["etice"] }) {
-  const problema = c.problemas.length > 0;
-  const [rotulo, classe] = problema ? ["Com problema", "n1"] : c.estado ? ESTADO_REG[c.estado] : ["Sem dados", "nx"];
-  const ms = etice.filter((d) => d.ms !== null).map((d) => d.ms as number);
-  return (
-    <div className={`bloco ${classe}`}>
-      <div className="rot">Cinturão Digital · ETICE</div>
-      <div className="val">{rotulo}</div>
-      {c.visibilidade !== null && <div className="det">{`BGP visível ${c.visibilidade}% (${c.vistos}/${c.coletores})`}</div>}
-      {etice.length > 0 && (
-        <div className="det">{ms.length ? `servidores ETICE ${Math.min(...ms).toFixed(0)} ms` : "servidores ETICE sem resposta"}</div>
-      )}
-      {c.transito.length > 0 && <div className="det fraco">{`trânsito: ${c.transito.map((t) => t.nome).join(" · ")}`}</div>}
-      {c.transito_perdido.length > 0 && <div className="det">{`deixou de usar: ${c.transito_perdido.join(", ")}`}</div>}
-      {(c.erro || c.erro_ripe) && <div className="det fraco">{[c.erro, c.erro_ripe].filter(Boolean).join(" · ")}</div>}
-      <div className="det fraco">AS28197 · borda com a internet</div>
-    </div>
-  );
-}
-
-const M = { esq: 44, dir: 12, topo: 18, base: 24 };
-
-export function GraficoLatencia({ serie, desde, ate, blocoMin, titulo = "Latência mediana dos destinos · últimas 24 h" }: {
+export function GraficoLatencia({ serie, desde, ate, blocoMin, titulo = "Latência mediana dos destinos: últimas 24 h" }: {
   serie: PontoSerie[]; desde: number; ate: number; blocoMin: number; titulo?: string;
 }) {
   const [ref, largura] = useLargura<HTMLDivElement>(720);
@@ -200,33 +199,25 @@ function Tabela({ c, desde, ate }: { c: Conectividade; desde: number; ate: numbe
       erro: c.agora.dns.falhas.length ? `falhou: ${c.agora.dns.falhas.join(", ")}` : null }] : []),
   ];
   const etice = c.agora?.etice ?? [];
+  const linha = (l: { nome: string; ms: number | null; perda: number; erro: string | null }, tetoL: number) => (
+    <TableRow key={l.nome} className={l.ms === null ? "n2" : l.perda > 0 ? "n1" : undefined}>
+      <TableCell component="th" scope="row">{l.nome === "DNS" ? "DNS (resolução de nomes)" : l.nome}</TableCell>
+      <TableCell align="right">{l.ms !== null ? `${l.ms.toFixed(0)} ms` : l.erro ?? "falhou"}</TableCell>
+      <TableCell align="right">{`${l.perda}%`}</TableCell>
+      <TableCell className="col-larga">{hist[l.nome]?.length ? <Mini pontos={hist[l.nome]} teto={tetoL} desde={desde} ate={ate} /> : "—"}</TableCell>
+    </TableRow>
+  );
   return (
-    <table className="tab-conect">
-      <thead>
-        <tr><th>Destino</th><th>Agora</th><th>Perda</th><th>24 h</th></tr>
-      </thead>
-      <tbody>
-        {linhas.map((l) => (
-          <tr key={l.nome} className={l.ms === null ? "n2" : l.perda > 0 ? "n1" : undefined}>
-            <td>{l.nome === "DNS" ? "DNS (resolução de nomes)" : l.nome}</td>
-            <td>{l.ms !== null ? `${l.ms.toFixed(0)} ms` : l.erro ?? "falhou"}</td>
-            <td>{`${l.perda}%`}</td>
-            <td>{hist[l.nome]?.length ? <Mini pontos={hist[l.nome]} teto={l.nome === "DNS" ? tetoRedondo(Math.max(0, ...hist.DNS.map((p) => p.ms ?? 0))) : teto} desde={desde} ate={ate} /> : "—"}</td>
-          </tr>
-        ))}
-        {etice.length > 0 && (
-          <tr className="grupo"><td colSpan={4}>Rede da ETICE (Cinturão Digital · AS28197)</td></tr>
-        )}
-        {etice.map((l) => (
-          <tr key={l.nome} className={l.ms === null ? "n2" : l.perda > 0 ? "n1" : undefined}>
-            <td>{l.nome}</td>
-            <td>{l.ms !== null ? `${l.ms.toFixed(0)} ms` : l.erro ?? "falhou"}</td>
-            <td>{`${l.perda}%`}</td>
-            <td>{hist[l.nome]?.length ? <Mini pontos={hist[l.nome]} teto={teto} desde={desde} ate={ate} /> : "—"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <TableContainer component={Paper} className="saude-tabela tab-conect">
+      <Table aria-label="Destinos medidos">
+        <TableHead><TableRow><TableCell>Destino</TableCell><TableCell align="right">Agora</TableCell><TableCell align="right">Perda</TableCell><TableCell className="col-larga">24 h</TableCell></TableRow></TableHead>
+        <TableBody>
+          {linhas.map((l) => linha(l, l.nome === "DNS" ? tetoRedondo(Math.max(0, ...(hist.DNS ?? []).map((p) => p.ms ?? 0))) : teto))}
+          {etice.length > 0 && <TableRow className="grupo"><TableCell colSpan={4}>Rede da ETICE (Cinturão Digital, AS28197)</TableCell></TableRow>}
+          {etice.map((l) => linha(l, teto))}
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }
 
@@ -234,12 +225,14 @@ export function PainelConectividade({ dados, erro, detalhes, infra = null, erroI
   dados: Conectividade | null; erro: string | null; detalhes: Detalhe[];
   infra?: InfraCard | null; erroInfra?: string | null; saude?: SaudeCard | null; ancora?: (chave: string) => string | null;
 }) {
+  const diag = dados ? diagnostico(dados.agora, dados.regional, dados.cinturao) : null;
+  const internet = { nivel: (diag ? NIVEL_CLASSE[diag.classe] : 0) ?? 0, el: (
+    <Bloco key="internet" titulo="Internet" classe="largo"><Rede dados={dados} erro={erro} detalhes={detalhes} /></Bloco>
+  ) };
   return (
     <>
       <ServicosEssenciais infra={infra} conect={dados} saude={saude} ancora={ancora} />
-      <PainelInfra dados={infra} erro={erroInfra} />
-      <h3 className="amb-tit conect-tit">Internet</h3>
-      <Rede dados={dados} erro={erro} detalhes={detalhes} />
+      <PainelInfra dados={infra} erro={erroInfra} internet={internet} />
     </>
   );
 }
@@ -254,7 +247,7 @@ function Rede({ dados, erro, detalhes }: { dados: Conectividade | null; erro: st
   if (!dados) {
     return (
       <>
-        <div className="sub">{erro ? `detalhe ao vivo indisponível (${erro}) · mostrando a última coleta` : "carregando medidas…"}</div>
+        <div className="sub">{erro ? `Detalhe ao vivo indisponível (${erro}): mostrando a última coleta.` : "carregando medidas…"}</div>
         <ul>{detalhes.map((d, i) => <li key={i}>{d.t}</li>)}</ul>
       </>
     );
@@ -264,11 +257,11 @@ function Rede({ dados, erro, detalhes }: { dados: Conectividade | null; erro: st
   const diag = diagnostico(dados.agora, dados.regional, dados.cinturao);
   return (
     <div className="conect">
-      <Blocos c={dados} />
       <div className={`diagnostico ${diag.classe}`}><i className="led" />{diag.texto}</div>
+      <FontesInternet c={dados} />
       {janela !== "agora" && (
         <GraficoLatencia serie={serie} desde={desde} ate={ate} blocoMin={dados.historico.bloco_min}
-          titulo={`Latência mediana dos destinos · ${janela === "7d" ? "últimos 7 dias (blocos de 30 min)" : "últimas 24 h"}`} />
+          titulo={`Latência mediana dos destinos: ${janela === "7d" ? "últimos 7 dias (blocos de 30 min)" : "últimas 24 h"}`} />
       )}
       <Tabela c={dados} desde={desde} ate={ate} />
       {dados.regiao && !dados.regiao_ioda && (
@@ -279,9 +272,9 @@ function Rede({ dados, erro, detalhes }: { dados: Conectividade | null; erro: st
           + `${dados.regiao ? ` (${dados.regiao.nome}${dados.pais ? `, ${dados.pais.nome}` : ""})` : dados.pais ? ` (${dados.pais.nome})` : ""}.`}
       </div>
       <div className="sub">
-        {`Medida a cada 60 s (3 conexões por destino)${dados.agora ? ` · última ${hora(dados.agora.ts)}` : ""}` +
-          (dados.regional_em ? ` · visão regional atualizada às ${hora(dados.regional_em)}` : "") +
-          (erro ? ` · atualização falhou (${erro})` : "")}
+        {`Medida a cada 60 s (3 conexões por destino).${dados.agora ? ` Última: ${hora(dados.agora.ts)}.` : ""}` +
+          (dados.regional_em ? ` Visão regional atualizada às ${hora(dados.regional_em)}.` : "") +
+          (erro ? ` Atualização falhou (${erro}).` : "")}
       </div>
     </div>
   );

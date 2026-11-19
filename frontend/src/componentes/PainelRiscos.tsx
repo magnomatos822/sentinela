@@ -1,3 +1,5 @@
+import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
+import type { ReactNode } from "react";
 import { useJanela } from "../janela";
 import type { Chuva, Desastre, Detalhe, RiscosCard } from "../tipos";
 import { Atencao, Bloco, BlocoFogo, BlocoRios, BlocoSismos, Reserva } from "./blocosAmbiente";
@@ -16,36 +18,49 @@ export function BlocoChuva({ c }: { c: Chuva }) {
     <>
       <div className="aqi-cab">
         <span className={`aqi-num ${(c.max_24h ?? 0) >= 100 ? "var-queda" : (c.max_24h ?? 0) >= 60 ? "var-baixa" : ""}`}>{mm(c.max_24h ?? 0)}</span>
-        <span className="fraco">{`em 24 h · maior acumulado entre ${c.ativas} estação(ões) ativa(s)${c.cidade ? ` em ${nomeProprio(c.cidade)}` : ""}`}</span>
+        <span className="fraco">{`em 24 h, o maior acumulado entre ${c.ativas} estação(ões) ativa(s)${c.cidade ? ` em ${nomeProprio(c.cidade)}` : ""}`}</span>
       </div>
       {c.max_72h != null && c.max_72h > (c.max_24h ?? 0) && <div className="amb-txt">{`Em 72 h: até ${mm(c.max_72h)}.`}</div>}
       {lista.some((x) => x.mm["72h"] > 0) && (
-        <div className="tab-saude" role="table" aria-label="Chuva acumulada por estação (mm)">
-          <div className="tab-chuva fraco" role="row">
-            <span role="columnheader">estação (mm)</span><span role="columnheader">1 h</span><span role="columnheader">24 h</span>
-            <span role="columnheader">72 h</span><span role="columnheader">hora</span>
-          </div>
-          {lista.filter((x) => x.mm["72h"] > 0).slice(0, 6).map((x) => (
-            <div key={x.nome} className="tab-chuva" role="row">
-              <span role="cell" className="tab-nome">{x.nome}</span>
-              {(["1h", "24h", "72h"] as const).map((k) => <span key={k} role="cell">{num(x.mm[k])}</span>)}
-              <span role="cell" className="fraco">{hora(x.t)}</span>
-            </div>
-          ))}
-        </div>
+        <TableContainer component={Paper} className="saude-tabela">
+          <Table aria-label="Chuva acumulada por estação (mm)">
+            <TableHead><TableRow><TableCell>Estação (mm)</TableCell><TableCell align="right">1 h</TableCell><TableCell align="right">24 h</TableCell>
+              <TableCell align="right">72 h</TableCell><TableCell align="right" className="col-larga">Leitura</TableCell></TableRow></TableHead>
+            <TableBody>
+              {lista.filter((x) => x.mm["72h"] > 0).slice(0, 6).map((x) => (
+                <TableRow key={x.nome} className="tab-chuva">
+                  <TableCell component="th" scope="row" className="tab-nome">{x.nome}</TableCell>
+                  {(["1h", "24h", "72h"] as const).map((k) => <TableCell key={k} align="right">{num(x.mm[k])}</TableCell>)}
+                  <TableCell align="right" className="col-larga fraco">{hora(x.t)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
       <div className="fraco">Limiar do painel: 60 mm em 24 h (atenção) e 100 mm (perigo). A Cemaden usa limiares por município, que não são públicos.</div>
     </>
   );
 }
 
-function LinhaDesastre({ d }: { d: Desastre }) {
-  const onde = d.na_area ? "você está na área" : `a ${d.km} km`;
+/** Desastres do GDACS em tabela; o alerta (verde/laranja/vermelho do GDACS) vira selo com a palavra. */
+function TabelaDesastres({ lista, rotulo }: { lista: Desastre[]; rotulo: string }) {
   return (
-    <li className={d.grau >= 2 ? "risco-vermelho" : d.grau === 1 ? "risco-laranja" : undefined}>
-      <b>{d.alerta}</b>{` · ${d.tipo} · ${onde}${d.pais ? ` · ${d.pais}` : ""} · `}
-      {d.link && /^https?:\/\//i.test(d.link) ? <a href={d.link} target="_blank" rel="noopener noreferrer">GDACS</a> : "GDACS"}
-    </li>
+    <TableContainer component={Paper} className="saude-tabela">
+      <Table aria-label={rotulo}>
+        <TableHead><TableRow><TableCell>Alerta</TableCell><TableCell>Tipo</TableCell><TableCell>Onde</TableCell><TableCell className="col-larga">País</TableCell></TableRow></TableHead>
+        <TableBody>
+          {lista.map((d, i) => (
+            <TableRow key={i} className="desastre-lin">
+              <TableCell component="th" scope="row"><Chip label={d.alerta} color={d.grau >= 2 ? "error" : d.grau === 1 ? "warning" : "default"} /></TableCell>
+              <TableCell>{d.link && /^https?:\/\//i.test(d.link) ? <a href={d.link} target="_blank" rel="noopener noreferrer">{d.tipo}</a> : d.tipo}</TableCell>
+              <TableCell>{d.na_area ? "você está na área" : `a ${d.km} km`}</TableCell>
+              <TableCell className="col-larga">{d.pais ?? "—"}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }
 
@@ -77,42 +92,46 @@ export function PainelRiscos({ dados, erro, detalhes }: { dados: RiscosCard | nu
   const d = dados.desastres;
   const vazios = semOcorrencia(dados);
   const vazio = (trecho: string) => vazios.some((v) => v.startsWith(trecho));
+  // nivel de cada bloco pelos mesmos limiares do backend (config.py): o que tem ocorrencia sobe
+  const inc = dados.fogo?.incendios ?? [];
+  const nFogo = inc.some((i) => i.km <= 10) || inc.length >= 5 ? 1 : 0;
+  const nSismo = Math.max(0, ...(dados.sismos ?? []).filter((s) => s.horas <= 24).map((s) => (s.mag >= 6 && s.km <= 300 ? 2 : s.mag >= 4.5 && s.km <= 100 ? 1 : 0)));
+  const r = dados.rios;
+  const nRio = r?.relevante && (r.fator ?? 0) >= 3 && r.pico_m3s >= 100 ? 1 : 0;
+  const nChuva = (dados.chuva?.max_24h ?? 0) >= 100 ? 2 : (dados.chuva?.max_24h ?? 0) >= 60 ? 1 : 0;
+  const nMun = (dados.chuva_municipal?.max_24h ?? 0) >= 100 ? 2 : (dados.chuva_municipal?.max_24h ?? 0) >= 60 ? 1 : 0;
+  const nGdacs = Math.max(0, ...(d?.perto ?? []).map((x) => x.grau));
+  const pecas: { nivel: number; el: ReactNode }[] = [];
+  if (e.desastres || !vazio("alertas GDACS")) pecas.push({ nivel: nGdacs, el: (
+    <Bloco key="gdacs" titulo="Desastres perto de você (GDACS)" erro={e.desastres} classe="largo">
+      {d && (
+        <>
+          {d.perto.length ? <TabelaDesastres lista={d.perto} rotulo="Desastres perto de você" />
+            : <div className="amb-na">Nenhum evento do GDACS na sua área nem a até 500 km.</div>}
+          {d.mundo.length > 0 && (
+            <>
+              <div className="fraco">{`No mundo: ${d.mundo_total} alerta(s) laranja/vermelho de eventos repentinos (secas só no seu país)`}</div>
+              <TabelaDesastres lista={d.mundo.slice(0, 4)} rotulo="Desastres no mundo" />
+            </>
+          )}
+        </>
+      )}
+    </Bloco>
+  ) });
+  if (e.fogo || !vazio("incêndios")) pecas.push({ nivel: nFogo, el: <Bloco key="fogo" titulo="Incêndios" erro={e.fogo}><BlocoFogo fogo={dados.fogo} janela={janela} /></Bloco> });
+  if (e.sismos || !vazio("sismos")) pecas.push({ nivel: nSismo, el: <Bloco key="sismos" titulo="Sismos" erro={e.sismos}>{dados.sismos && <BlocoSismos sismos={dados.sismos} agora={agora} janela={janela} />}</Bloco> });
+  if (e.chuva || (dados.chuva && !vazio("chuva"))) pecas.push({ nivel: nChuva, el: <Bloco key="cemaden" titulo="Chuva observada (Cemaden)" erro={e.chuva}>{dados.chuva && <BlocoChuva c={dados.chuva} />}</Bloco> });
+  if (e.chuva_municipal || dados.chuva_municipal?.cobertura) pecas.push({ nivel: nMun, el: (
+    <Bloco key="chuvamun" titulo="Chuva nas estações municipais" erro={e.chuva_municipal}>{dados.chuva_municipal?.cobertura && <BlocoChuvaMunicipal c={dados.chuva_municipal} />}</Bloco>
+  ) });
+  if (e.rios || !vazio("rios")) pecas.push({ nivel: nRio, el: <Bloco key="rios" titulo="Rios e cheias" erro={e.rios}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco> });
+  const ordenadas = pecas.map((p, i) => ({ p, i })).sort((a, b) => b.p.nivel - a.p.nivel || a.i - b.i).map((x) => x.p);
   return (
     <div className="ambiente">
       <Atencao motivos={dados.motivos} nivel={dados.nivel} />
       <div className="amb-grade">
-        {(e.desastres || !vazio("alertas GDACS")) && (
-          <Bloco titulo="Desastres perto de você (GDACS)" erro={e.desastres} classe="largo">
-            {d && (
-              <>
-                {d.perto.length ? <ul className="amb-lista">{d.perto.map((x, i) => <LinhaDesastre key={i} d={x} />)}</ul>
-                  : <div className="amb-na">Nenhum evento do GDACS na sua área nem a até 500 km.</div>}
-                {d.mundo.length > 0 && (
-                  <>
-                    <div className="fraco">{`No mundo: ${d.mundo_total} alerta(s) laranja/vermelho de eventos repentinos (secas só no seu país)`}</div>
-                    <ul className="amb-lista">{d.mundo.slice(0, 4).map((x, i) => <LinhaDesastre key={i} d={x} />)}</ul>
-                  </>
-                )}
-              </>
-            )}
-          </Bloco>
-        )}
         <section className="amb-bloco largo"><MapaRiscos dados={dados} /></section>
-        {(e.fogo || !vazio("incêndios")) && <Bloco titulo="Incêndios" erro={e.fogo}><BlocoFogo fogo={dados.fogo} janela={janela} /></Bloco>}
-        {(e.sismos || !vazio("sismos")) && (
-          <Bloco titulo="Sismos" erro={e.sismos}>{dados.sismos && <BlocoSismos sismos={dados.sismos} agora={agora} janela={janela} />}</Bloco>
-        )}
-        {(e.chuva || (dados.chuva && !vazio("chuva"))) && (
-          <Bloco titulo="Chuva observada (Cemaden)" erro={e.chuva}>{dados.chuva && <BlocoChuva c={dados.chuva} />}</Bloco>
-        )}
-        {(e.chuva_municipal || dados.chuva_municipal?.cobertura) && (
-          <Bloco titulo="Chuva nas estações municipais" erro={e.chuva_municipal}>
-            {dados.chuva_municipal?.cobertura && <BlocoChuvaMunicipal c={dados.chuva_municipal} />}
-          </Bloco>
-        )}
-        {(e.rios || !vazio("rios")) && (
-          <Bloco titulo="Rios e cheias" erro={e.rios}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco>
-        )}
+        {ordenadas.map((p) => p.el)}
         {(e.ocorrencias || dados.ocorrencias?.cobertura) && (
           <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias} fechado>
             {dados.ocorrencias?.cobertura && <BlocoOcorrencias o={dados.ocorrencias} />}
@@ -123,9 +142,16 @@ export function PainelRiscos({ dados, erro, detalhes }: { dados: RiscosCard | nu
             {dados.recursos?.cobertura && <BlocoRecursos r={dados.recursos} />}
           </Bloco>
         )}
+        {vazios.length > 0 && (
+          <section className="amb-bloco amb-vazios" aria-label="Sem ocorrência">
+            <h3 className="amb-tit">Sem ocorrência</h3>
+            <ul className="vazios-lista">{vazios.map((v) => <li key={v}>{v.charAt(0).toUpperCase() + v.slice(1)}</li>)}</ul>
+          </section>
+        )}
+        <Bloco titulo="Fontes e método" fechado>
+          <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km); chuva observada pelas estações do Cemaden do seu município (leituras de até 3 h){(dados.chuva_municipal?.cobertura || dados.ocorrencias?.cobertura) ? "; estações, Defesa Civil e canais pela fonte municipal, só onde ela cobre" : ""}.</div>
+        </Bloco>
       </div>
-      {vazios.length > 0 && <div className="amb-vazios"><b>Sem ocorrência:</b>{` ${vazios.join(" · ")}`}</div>}
-      <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km); chuva observada pelas estações do Cemaden do seu município (leituras de até 3 h){(dados.chuva_municipal?.cobertura || dados.ocorrencias?.cobertura) ? "; estações, Defesa Civil e canais pela fonte municipal, só onde ela cobre" : ""}.</div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { aviso, avisos } from "../teste/avisos";
 import { Painel } from "../App";
 import { ProvedorLocalizacao } from "../localizacao";
 import { estadoTeste } from "../teste/dados";
-import { PainelAvisos } from "./PainelAvisos";
+import { ordenarAvisos, PainelAvisos } from "./PainelAvisos";
 
 afterEach(() => {
   cleanup();
@@ -26,7 +26,11 @@ describe("PainelAvisos", () => {
     expect(container.querySelectorAll(".av-cartao")).toHaveLength(4);
     expect([...container.querySelectorAll(".av-tag")].map((t) => t.textContent)).toEqual(
       ["Atinge você", "A 38 km de você", "Área não informada", "Atinge você"]);
-    expect(screen.getByText("Ativos agora · 1 atinge(m) você")).toBeTruthy();
+    expect(screen.getByText("Ativos agora")).toBeTruthy();
+    expect(screen.getByText("1 atinge(m) você")).toBeTruthy();
+    // "O que fazer" ja aberto em quem atinge voce; fechado nos outros
+    expect([...container.querySelectorAll(".av-cartao details")].map((d) => (d as HTMLDetailsElement).open)).toEqual([true, false, false, true]);
+    expect(container.querySelector<HTMLDetailsElement>(".av-mapa")?.open).toBe(true);           // ha aviso por perto: mapa aberto
     expect(screen.getByText("Próximos")).toBeTruthy();
     expect(screen.getAllByText("O que fazer")).toHaveLength(4);
     const links = [...container.querySelectorAll(".av-link")].map((a) => a.getAttribute("href"));
@@ -50,14 +54,25 @@ describe("PainelAvisos", () => {
     await act(async () => {});
     expect(screen.getByText("Nenhum aviso ativo na sua localização nem nos arredores.")).toBeTruthy();
     expect(screen.getByText("Nenhum aviso do seu país no agregador da WMO agora.")).toBeTruthy();
-    expect(screen.getByText(/Fonte WMO · Japão · para a posição aproximada · baixando mais 12 aviso\(s\) da WMO/)).toBeTruthy();
+    expect(screen.getByText("Fonte: WMO")).toBeTruthy();
+    expect(screen.getByText("Baixando mais 12 aviso(s) da WMO…")).toBeTruthy();
+    // nada por perto: mapa recolhido e o Leaflet nem e montado
+    expect(document.querySelector<HTMLDetailsElement>(".av-mapa")?.open).toBe(false);
+    expect(document.querySelector(".mapa-avisos")).toBeNull();
     cleanup();
     montar(avisos({ cobertura: false, fonte: null, pais: null }));
     expect(screen.getByText("Nenhuma fonte de avisos meteorológicos cobre local sem país identificado.")).toBeTruthy();
     cleanup();
     montar(null, "HTTP 502");
-    expect(screen.getByText("avisos para sua localização indisponíveis (HTTP 502) · mostrando a última coleta")).toBeTruthy();
+    expect(screen.getByText("Avisos para sua localização indisponíveis (HTTP 502): mostrando a última coleta.")).toBeTruthy();
     expect(screen.getByText("reserva da coleta")).toBeTruthy();
+  });
+});
+
+describe("ordem dos avisos", () => {
+  it("quem atinge primeiro, depois o mais grave", () => {
+    const l = ordenarAvisos([aviso({ id: "x", atinge: false, grau: 3 }), aviso({ id: "y", atinge: true, grau: 1 }), aviso({ id: "z", atinge: true, grau: 2 })]);
+    expect(l.map((a) => a.id)).toEqual(["z", "y", "x"]);
   });
 });
 

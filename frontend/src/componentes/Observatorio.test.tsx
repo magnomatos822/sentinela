@@ -36,7 +36,9 @@ describe("Observatório municipal", () => {
     const dentro = render(<ProvedorJanela><PainelSaude dados={saudeCard({ calor_oficial: calor() })} erro={null} detalhes={[]} /></ProvedorJanela>);
     expect(screen.getByText("Protocolo municipal de calor")).toBeTruthy();
     expect(document.querySelector(".saude-nivel.prot-txt-3")?.textContent).toBe("Alerta");
-    expect(screen.getByText(/Estação mais perto: Benfica \(0,2 km\) · agora 30,9 °C · máxima de hoje 40,2 °C/)).toBeTruthy();
+    expect(screen.getByText("Estação mais perto: Benfica (0,2 km)")).toBeTruthy();
+    expect(screen.getByText("Agora 30,9 °C")).toBeTruthy();
+    expect(screen.getByText("Máxima de hoje 40,2 °C")).toBeTruthy();
     expect(screen.getByText(/Maior da cidade hoje: 40,9 °C em Dom Lustosa às 12:10/)).toBeTruthy();
     expect(screen.getByText(/esta previsão é referência/)).toBeTruthy();
     expect(dentro.container.querySelector("a[href='https://observatorio.exemplo/painel-de-calor']")).toBeTruthy();
@@ -55,8 +57,8 @@ describe("Observatório municipal", () => {
         leitura: "2026-11-12T21:16:17+00:00", idade_min: 10 } };
     render(<BlocoEstacaoMunicipal m={m} />);
     expect(screen.getByText("28,3 °C")).toBeTruthy();
-    expect(screen.getByText("Vento 2,4 km/h de O · rajada máx. 37")).toBeTruthy();
-    expect(screen.getByText("Chuva 0,0 mm em 24 h · 1,2 mm no mês")).toBeTruthy();
+    expect(screen.getByText("2,4 km/h de O (rajada máx. 37)")).toBeTruthy();
+    expect(screen.getByText("0,0 mm em 24 h; 1,2 mm no mês")).toBeTruthy();
     cleanup();
     render(<BlocoEstacaoMunicipal m={{ cobertura: true, erro: "indisponível (TimeoutError)" }} />);
     expect(screen.getByText("Fonte indisponível (TimeoutError)")).toBeTruthy();

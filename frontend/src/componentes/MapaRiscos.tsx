@@ -87,7 +87,7 @@ export function MapaRiscos({ dados }: { dados: RiscosCard }) {
         <span><i className="l-sismo" />sismos (30 dias; recentes em destaque)</span>
         <span><i className="l-incendio" />incêndios (24 h; cor pela potência)</span>
         <span><i className="l-gdacs" />alertas GDACS</span>
-        <span>{`anéis: ${ANEIS.filter((a) => a.nome !== "incêndios" || dados.fogo?.ativo).map((a) => `${a.km} km ${a.nome}`).join(" · ")}`}</span>
+        <span>{`Anéis: ${ANEIS.filter((a) => a.nome !== "incêndios" || dados.fogo?.ativo).map((a) => `${a.nome} ${a.km} km`).join("; ")}`}</span>
       </div>
     </div>
   );

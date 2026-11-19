@@ -1,5 +1,6 @@
 import L from "leaflet";
-import { useEffect, useRef } from "react";
+import { Chip } from "@mui/material";
+import { useEffect, useRef, useState } from "react";
 import { corSegura, janela } from "../avisos";
 import { useLocal } from "../localizacao";
 import { criarMapa, el, enquadrar, ll } from "../mapaBase";
@@ -10,11 +11,16 @@ const RAIO_CONTEXTO_KM = 300; // igual a AVISOS_RAIO_CONTEXTO_KM do backend
 const hora = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
 
+/** Onde o aviso esta em relacao a voce. "Atinge voce" usa a cor do nivel do Sentinela (texto sempre legivel). */
 function Situacao({ a }: { a: Aviso }) {
-  if (a.atinge) return <span className="av-tag atinge">Atinge você</span>;
-  if (a.atinge === null) return <span className="av-tag">Área não informada</span>;
-  return <span className="av-tag">{`A ${a.distancia_km?.toFixed(0)} km de você`}</span>;
+  if (a.atinge) return <Chip className="av-tag atinge" label="Atinge você" color={a.grau >= 2 ? "error" : "warning"} />;
+  if (a.atinge === null) return <Chip className="av-tag" label="Área não informada" />;
+  return <Chip className="av-tag" label={`A ${a.distancia_km?.toFixed(0)} km de você`} />;
 }
+
+/** Quem atinge voce primeiro, depois o mais grave (empate: ordem da fonte). */
+export const ordenarAvisos = (lista: Aviso[]) =>
+  lista.map((a, i) => ({ a, i })).sort((x, y) => Number(!!y.a.atinge) - Number(!!x.a.atinge) || y.a.grau - x.a.grau || x.i - y.i).map((x) => x.a);
 
 export function AvisoCartao({ a, agora }: { a: Aviso; agora?: number }) {
   const j = janela(a, agora);
@@ -22,7 +28,7 @@ export function AvisoCartao({ a, agora }: { a: Aviso; agora?: number }) {
     <article className={`av-cartao grau${a.grau}${a.atinge ? " atinge" : ""}`} style={{ ["--sev" as string]: corSegura(a) }}>
       <header>
         <span className="av-ev">{a.evento || a.titulo}</span>
-        <span className="av-sev"><i />{a.severidade}</span>
+        <span className="av-sev"><i aria-hidden="true" /><Chip label={a.severidade} /></span>
         <Situacao a={a} />
       </header>
       <div className="av-tempo">
@@ -35,7 +41,7 @@ export function AvisoCartao({ a, agora }: { a: Aviso; agora?: number }) {
       {a.area && <div className="av-area" title={a.area}>{a.area}</div>}
       {a.riscos.length > 0 && <ul className="av-riscos">{a.riscos.map((r, i) => <li key={i}>{r}</li>)}</ul>}
       {a.instrucoes.length > 0 && (
-        <details>
+        <details open={!!a.atinge}>
           <summary>O que fazer</summary>
           <ul>{a.instrucoes.map((r, i) => <li key={i}>{r}</li>)}</ul>
         </details>
@@ -99,12 +105,23 @@ function MapaAvisos({ dados }: { dados: Avisos }) {
   return <div className="mapa mapa-avisos" ref={div} role="region" aria-label={`Mapa de avisos: ${n} perto de você`} />;
 }
 
+/** Mapa num bloco recolhivel: aberto quando ha aviso ativo ou previsto por perto. Fechado, o Leaflet nem e montado. */
+function MapaRecolhivel({ dados }: { dados: Avisos }) {
+  const [aberto, setAberto] = useState(dados.ativos.length + dados.proximos.length > 0);
+  return (
+    <details className="amb-bloco av-mapa" open={aberto} onToggle={(e) => setAberto(e.currentTarget.open)}>
+      <summary className="amb-tit">Mapa dos avisos</summary>
+      {aberto && <MapaAvisos dados={dados} />}
+    </details>
+  );
+}
+
 export function PainelAvisos({ dados, erro, detalhes }: { dados: Avisos | null; erro: string | null; detalhes: Detalhe[] }) {
   const loc = useLocal();
   if (!dados) {
     return (
       <>
-        <div className="sub">{erro ? `avisos para sua localização indisponíveis (${erro}) · mostrando a última coleta` : "buscando avisos para sua localização…"}</div>
+        <div className="sub">{erro ? `Avisos para sua localização indisponíveis (${erro}): mostrando a última coleta.` : "buscando avisos para sua localização…"}</div>
         <ul>{detalhes.map((d, i) => <li key={i}>{d.t}</li>)}</ul>
       </>
     );
@@ -122,18 +139,21 @@ export function PainelAvisos({ dados, erro, detalhes }: { dados: Avisos | null; 
   const meus = dados.ativos.filter((a) => a.atinge);
   return (
     <div className="avisos">
-      <div className="sub">
-        {`Fonte ${dados.fonte} · ${onde} · para ${origem}`}
-        {dados.pendentes > 0 && ` · baixando mais ${dados.pendentes} aviso(s) da WMO…`}
-        {erro && ` · atualização falhou (${erro})`}
+      <div className="vg-meta">
+        <span>{`Fonte: ${dados.fonte}`}</span><span>{onde}</span><span>{`Para ${origem}`}</span>
+        {dados.pendentes > 0 && <span>{`Baixando mais ${dados.pendentes} aviso(s) da WMO…`}</span>}
+        {erro && <span className="vg-fora">{`Atualização falhou (${erro})`}</span>}
       </div>
       {dados.erro && <div className="av-nota n1">{dados.erro}</div>}
       {dados.nota && <div className="av-nota">{dados.nota}</div>}
-      <MapaAvisos dados={dados} />
+      <MapaRecolhivel dados={dados} />
       <section>
-        <h3 className="av-sec">{`Ativos agora${dados.ativos.length ? ` · ${meus.length} atinge(m) você` : ""}`}</h3>
+        <div className="vg-cab">
+          <h3 className="av-sec">Ativos agora</h3>
+          {dados.ativos.length > 0 && <span className="vg-meta">{`${meus.length} atinge(m) você`}</span>}
+        </div>
         {dados.ativos.length ? (
-          <div className="av-lista">{dados.ativos.map((a) => <AvisoCartao key={a.id} a={a} />)}</div>
+          <div className="av-lista">{ordenarAvisos(dados.ativos).map((a) => <AvisoCartao key={a.id} a={a} />)}</div>
         ) : (
           <div className="av-vazio">Nenhum aviso ativo na sua localização nem nos arredores.</div>
         )}
@@ -141,7 +161,7 @@ export function PainelAvisos({ dados, erro, detalhes }: { dados: Avisos | null; 
       {dados.proximos.length > 0 && (
         <section>
           <h3 className="av-sec">Próximos</h3>
-          <div className="av-lista">{dados.proximos.map((a) => <AvisoCartao key={a.id} a={a} />)}</div>
+          <div className="av-lista">{ordenarAvisos(dados.proximos).map((a) => <AvisoCartao key={a.id} a={a} />)}</div>
         </section>
       )}
       {dados.longe_no_pais > 0 && (

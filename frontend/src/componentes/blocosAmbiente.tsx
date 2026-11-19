@@ -1,3 +1,4 @@
+import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import { Fragment, type ReactNode } from "react";
 import { type Janela } from "../janela";
 import { BarrasDia, contarPorDia } from "./BarrasDia";
@@ -101,6 +102,9 @@ export function BlocoUv({ uv, amanha }: { uv: Uv; amanha: UvAmanha | null }) {
   );
 }
 
+/** Numero no formato pt-BR com uma casa (16,7). */
+export const dec = (v: number) => v.toFixed(1).replace(".", ",");
+
 export function BlocoRios({ rios, janela }: { rios: RiosBloco; janela: Janela }) {
   if (!rios.relevante) return <div className="amb-na">Vazão desprezível no ponto do modelo (sem rio relevante por perto).</div>;
   const t = (dia: string) => Date.parse(`${dia}T12:00:00`);
@@ -110,14 +114,14 @@ export function BlocoRios({ rios, janela }: { rios: RiosBloco; janela: Janela })
   return (
     <>
       {janela !== "agora" && (
-        <SerieTempo titulo={`Vazão (m³/s) · ${dias} dias atrás até ${dias} à frente (dados diários)`} agora={hoje} unidade="m³/s"
+        <SerieTempo titulo={`Vazão (m³/s): ${dias} dias atrás até ${dias} à frente (dados diários)`} agora={hoje} unidade="m³/s"
           formato={(v) => (v >= 10 ? v.toFixed(0) : v.toFixed(1))} altura={140}
           series={[{ nome: "Vazão", classe: "s-principal", pontos: serie.map((p) => ({ t: t(p.dia), v: p.vazao })) },
             { nome: "Mediana histórica", classe: "s-secundaria", pontos: serie.map((p) => ({ t: t(p.dia), v: p.mediana })) }]} />
       )}
       <div className="amb-txt">
-        {`Pico previsto ${rios.pico_m3s.toFixed(1)} m³/s em ${rios.pico_dia.slice(8, 10)}/${rios.pico_dia.slice(5, 7)}`}
-        {rios.fator !== null && ` · ${rios.fator}× a mediana`}
+        {`Pico previsto ${dec(rios.pico_m3s)} m³/s em ${rios.pico_dia.slice(8, 10)}/${rios.pico_dia.slice(5, 7)}`}
+        {rios.fator !== null && ` (${dec(rios.fator)}× a mediana)`}
       </div>
     </>
   );
@@ -130,19 +134,26 @@ export function BlocoSismos({ sismos, agora, janela }: { sismos: SismosBloco; ag
   const lista = janela === "7d" ? semana : recentes;
   return (
     <>
-      <div className="amb-txt">{`${recentes.length} nas últimas 24 h · ${semana.length} em 7 dias (≥ M2.5, até 300 km)`}</div>
+      <div className="vg-meta vg-meta-forte"><span>{`${recentes.length} nas últimas 24 h`}</span><span>{`${semana.length} em 7 dias`}</span><span className="fraco">≥ M2.5, até 300 km</span></div>
       {janela === "7d" && semana.length > 0 && (
-        <BarrasDia titulo="Sismos por dia · 7 dias" unidade="sismo(s)" dias={contarPorDia(semana.map((s) => s.quando), 7, agora)} />
+        <BarrasDia titulo="Sismos por dia: 7 dias" unidade="sismo(s)" dias={contarPorDia(semana.map((s) => s.quando), 7, agora)} />
       )}
       {lista.length > 0 ? (
-        <ul className="amb-lista">
-          {lista.slice(0, 6).map((s, i) => (
-            <li key={i} className={s.horas <= 24 ? "recente" : undefined}>
-              <b>{`M${s.mag.toFixed(1)}`}</b>{` · ${s.km} km · há ${s.horas < 48 ? `${s.horas.toFixed(0)} h` : `${(s.horas / 24).toFixed(0)} dias`} · `}
-              {s.link && /^https?:\/\//i.test(s.link) ? <a href={s.link} target="_blank" rel="noopener noreferrer">{s.lugar || "USGS"}</a> : s.lugar}
-            </li>
-          ))}
-        </ul>
+        <TableContainer component={Paper} className="saude-tabela">
+          <Table aria-label="Sismos recentes">
+            <TableHead><TableRow><TableCell>Magnitude</TableCell><TableCell align="right">Distância</TableCell><TableCell align="right">Quando</TableCell><TableCell className="col-larga">Local</TableCell></TableRow></TableHead>
+            <TableBody>
+              {lista.slice(0, 6).map((s, i) => (
+                <TableRow key={i} className={`sismo-lin${s.horas <= 24 ? " recente" : ""}`}>
+                  <TableCell component="th" scope="row" className="tab-nome">{`M${dec(s.mag)}`}</TableCell>
+                  <TableCell align="right">{`${s.km} km`}</TableCell>
+                  <TableCell align="right">{`há ${s.horas < 48 ? `${s.horas.toFixed(0)} h` : `${(s.horas / 24).toFixed(0)} dias`}`}</TableCell>
+                  <TableCell className="col-larga">{s.link && /^https?:\/\//i.test(s.link) ? <a href={s.link} target="_blank" rel="noopener noreferrer">{s.lugar || "USGS"}</a> : s.lugar}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       ) : <div className="amb-na">{`Nenhum sismo ≥ M2.5 a até 300 km ${janela === "7d" ? "nos últimos 7 dias" : "nas últimas 24 h"}.`}</div>}
     </>
   );
@@ -155,26 +166,35 @@ export function BlocoFogo({ fogo, janela }: { fogo: FogoBloco | null; janela: Ja
     <>
       {inc.length ? (
         <>
-          <div className="amb-txt">{`${inc.length} incêndio(s) a até 25 km nas últimas 24 h (${fogo.focos} foco(s) de satélite) · mais perto a ${inc[0].km.toFixed(1)} km`}</div>
-          <ul className="amb-lista">
-            {inc.slice(0, 5).map((i, k) => (
-              <li key={k} className={i.km <= 10 ? "recente" : undefined}>
-                <b>{`${i.km.toFixed(1)} km`}</b>
-                {` · ${i.focos} foco(s)${i.frp !== null ? ` · ${i.frp.toFixed(1)} MW` : ""} · confiança ${i.confianca}`}
-              </li>
-            ))}
-          </ul>
+          <div className="vg-meta vg-meta-forte">
+            <span>{`${inc.length} incêndio(s) a até 25 km nas últimas 24 h (${fogo.focos} foco(s) de satélite)`}</span><span>{`Mais perto a ${dec(inc[0].km)} km`}</span>
+          </div>
+          <TableContainer component={Paper} className="saude-tabela">
+            <Table aria-label="Incêndios perto de você">
+              <TableHead><TableRow><TableCell>Distância</TableCell><TableCell align="right">Focos</TableCell><TableCell align="right">Potência</TableCell><TableCell>Confiança</TableCell></TableRow></TableHead>
+              <TableBody>
+                {inc.slice(0, 5).map((i, k) => (
+                  <TableRow key={k} className={`fogo-lin${i.km <= 10 ? " recente" : ""}`}>
+                    <TableCell component="th" scope="row" className="tab-nome">{`${dec(i.km)} km`}</TableCell>
+                    <TableCell align="right">{i.focos}</TableCell>
+                    <TableCell align="right">{i.frp !== null ? `${dec(i.frp)} MW` : "—"}</TableCell>
+                    <TableCell>{i.confianca}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
           <div className="fraco">Incêndio = focos a até 1,5 km um do outro. Atenção só com incêndio a até 10 km ou 5 incêndios no raio.</div>
         </>
       ) : <div className="amb-na">Nenhum incêndio a até 25 km nas últimas 24 h.</div>}
       {janela === "7d" && fogo.por_dia.length > 0 && (
-        <BarrasDia titulo="Focos por dia (UTC) · 7 dias" unidade="foco(s)" dias={fogo.por_dia.map((d) => ({ dia: d.dia, valor: d.focos }))} />
+        <BarrasDia titulo="Focos por dia (UTC): 7 dias" unidade="foco(s)" dias={fogo.por_dia.map((d) => ({ dia: d.dia, valor: d.focos }))} />
       )}
       <div className="fraco">
-        {`Satélites: ${fogo.satelites.join(", ") || "nenhum respondeu"} · `}
+        {`Satélites: ${fogo.satelites.join(", ") || "nenhum respondeu"}. `}
         {fogo.ultima_deteccao
-          ? `última detecção na região: ${new Date(fogo.ultima_deteccao).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "")}`
-          : "sem detecções na região em 24 h"}
+          ? `Última detecção na região: ${new Date(fogo.ultima_deteccao).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "")}`
+          : "Sem detecções na região em 24 h."}
       </div>
     </>
   );
