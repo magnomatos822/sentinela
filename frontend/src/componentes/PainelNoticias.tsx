@@ -1,5 +1,6 @@
 // Noticias para a posicao do usuario (GET /api/noticias): sua cidade, seu pais e sinais de crise no mundo.
-// Informativo: o card fica VERDE. A categoria vai escrita no chip (a cor nunca e a unica pista).
+// Informativo: o card fica VERDE. Categoria e selo neutro com a palavra: cor fica reservada ao estado.
+import { Chip } from "@mui/material";
 import { useState } from "react";
 import type { Detalhe, Noticia, NoticiasCard } from "../tipos";
 import { Bloco, Reserva } from "./blocosAmbiente";
@@ -26,7 +27,7 @@ export function ha(iso: string | null, agora: number): string {
 }
 
 function Chips({ cats }: { cats: string[] }) {
-  return <>{cats.map((c) => <span key={c} className={`not-chip cat-n-${c}`}>{CATEGORIAS[c] ?? c}</span>)}</>;
+  return <>{cats.map((c) => <Chip key={c} className={`not-chip cat-n-${c}`} label={CATEGORIAS[c] ?? c} />)}</>;
 }
 
 function Item({ n, agora }: { n: Noticia; agora: number }) {
@@ -37,9 +38,10 @@ function Item({ n, agora }: { n: Noticia; agora: number }) {
         <Chips cats={n.categorias} />
         {link ? <a href={link} target="_blank" rel="noopener noreferrer">{n.titulo}</a> : n.titulo}
       </div>
-      <div className="not-meta">
-        {[n.fonte, ha(n.data, agora), n.fontes.length > 1 ? `+${n.fontes.length - 1} fonte(s): ${n.fontes.slice(1).join(", ")}` : "",
-          n.idioma !== "pt" ? n.idioma.toUpperCase() : ""].filter(Boolean).join(" · ")}
+      <div className="not-meta vg-meta">
+        <span>{n.fonte}</span><span>{ha(n.data, agora)}</span>
+        {n.fontes.length > 1 && <span>{`Também em ${n.fontes.length - 1} veículo(s): ${n.fontes.slice(1).join(", ")}`}</span>}
+        {n.idioma !== "pt" && <span>{n.idioma.toUpperCase()}</span>}
       </div>
     </li>
   );
@@ -53,7 +55,7 @@ function Lista({ itens, agora, filtro, vazio, max = 10 }: { itens: Noticia[]; ag
       <ul className="not-lista">{lista.slice(0, max).map((n, i) => <Item key={`${n.link ?? n.titulo}-${i}`} n={n} agora={agora} />)}</ul>
       {lista.length > max && (
         <details className="amb-mais">
-          <summary className="fraco">{`+${lista.length - max} notícia(s)`}</summary>
+          <summary className="fraco">{`Mais ${lista.length - max} notícia(s)`}</summary>
           <ul className="not-lista">{lista.slice(max).map((n, i) => <Item key={`${n.link ?? n.titulo}-m${i}`} n={n} agora={agora} />)}</ul>
         </details>
       )}
@@ -70,7 +72,7 @@ export function LinhaCrise({ linha }: { linha: NoticiasCard["linha"] }) {
   const total = linha.reduce((s, b) => s + b.crise, 0);
   return (
     <div className="barras-dia">
-      <div className="grafico-tit">Sua cidade · notícias com sinal de crise · blocos de 6 h, últimas 48 h</div>
+      <div className="grafico-tit">Sua cidade: notícias com sinal de crise, em blocos de 6 h, nas últimas 48 h</div>
       <div className="barras" role="img" aria-label={`Notícias da sua cidade com sinal de crise: ${total} em 48 h`}>
         {linha.map((b, i) => (
           <span key={b.t} title={`${diaBloco(b.t)} ${horaBloco(b.t)}: ${b.crise} manchete(s)`} className={i === linha.length - 1 ? "hoje" : undefined}>
@@ -94,35 +96,39 @@ export function PainelNoticias({ dados, erro, detalhes }: { dados: NoticiasCard 
     <div className="ambiente noticias">
       {cats.length > 0 && (
         <div className="not-filtros" role="group" aria-label="Filtrar por categoria">
-          <button type="button" className={filtro === null ? "ativo" : undefined} aria-pressed={filtro === null} onClick={() => setFiltro(null)}>todas</button>
+          <Chip component="button" className={filtro === null ? "ativo" : undefined} aria-pressed={filtro === null} onClick={() => setFiltro(null)}
+            label="todas" color={filtro === null ? "primary" : "default"} variant={filtro === null ? "filled" : "outlined"} />
           {cats.map((k) => (
-            <button key={k} type="button" className={`cat-n-${k}${filtro === k ? " ativo" : ""}`} aria-pressed={filtro === k}
-              onClick={() => setFiltro(filtro === k ? null : k)}>{`${CATEGORIAS[k]} ${dados.por_categoria[k]}`}</button>
+            <Chip key={k} component="button" className={`cat-n-${k}${filtro === k ? " ativo" : ""}`} aria-pressed={filtro === k}
+              onClick={() => setFiltro(filtro === k ? null : k)} label={`${CATEGORIAS[k]} ${dados.por_categoria[k]}`}
+              color={filtro === k ? "primary" : "default"} variant={filtro === k ? "filled" : "outlined"} />
           ))}
         </div>
       )}
       {dados.linha.length > 0 && <LinhaCrise linha={dados.linha} />}
       <div className="amb-grade">
-        <Bloco titulo={c?.lugar ? `Sua cidade · notícias que citam ${c.lugar}` : "Sua cidade"} erro={e.cidade} classe="largo">
+        <Bloco titulo={c?.lugar ? `Sua cidade: notícias que citam ${c.lugar}` : "Sua cidade"} erro={e.cidade} classe="largo">
           {c && (c.cobertura
             ? <Lista itens={ordenarCidade(c.itens)} agora={agora} filtro={filtro} vazio={`Nenhuma notícia citando ${c.lugar} nas últimas 48 h.`} />
             : <div className="amb-na">Sem cidade ou estado identificado para este ponto.</div>)}
           {c?.escala === "estado" && <div className="fraco">Fora do Brasil a busca usa o estado/província (sem malha de municípios).</div>}
         </Bloco>
-        <Bloco titulo={m ? "Mundo · sinais de crise" : "Mundo"} erro={e.mundo} classe="largo">
+        <Bloco titulo={m ? "Mundo: sinais de crise" : "Mundo"} erro={e.mundo} classe="largo">
           {m && <Lista itens={m.itens} agora={agora} filtro={filtro} vazio="Nenhuma manchete com sinal de crise nos feeds internacionais." max={8} />}
           {m && m.falhas.length > 0 && <div className="fraco">{`Sem resposta: ${m.falhas.join(", ")}`}</div>}
         </Bloco>
-        <Bloco titulo={p?.pais ? `${p.pais} · manchetes` : "Seu país"} erro={e.pais} classe="largo">
+        <Bloco titulo={p?.pais ? `${p.pais}: manchetes` : "Seu país"} erro={e.pais} classe="largo">
           {p && (p.cobertura
             ? <Lista itens={p.itens} agora={agora} filtro={filtro} vazio="Sem manchetes da edição do seu país." max={8} />
             : <div className="amb-na">Sem país identificado para este ponto (alto-mar?).</div>)}
         </Bloco>
-      </div>
-      <div className="sub">
+        <Bloco titulo="Fontes e método" fechado>
+        <div className="sub">
         Sua cidade e seu país pelo Google News (edição do seu país); mundo pelos feeds de BBC, Guardian, Al Jazeera, NYT, DW,
         France 24 e Folha. Categorias por palavras-chave (podem errar); a mesma história em vários veículos aparece uma vez.
         Últimas 48 h (limite dos feeds). Informativo: notícias não mudam o nível do painel.
+        </div>
+        </Bloco>
       </div>
     </div>
   );

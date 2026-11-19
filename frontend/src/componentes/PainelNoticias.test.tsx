@@ -27,13 +27,15 @@ describe("PainelNoticias", () => {
   it("seções, chips com texto, várias fontes, idioma e link perigoso como texto", () => {
     const { container } = render(<PainelNoticias dados={card()} erro={null} detalhes={[]} />);
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
-      ["Sua cidade · notícias que citam Fortaleza (CE)", "Mundo · sinais de crise", "Brasil · manchetes"]);
+      ["Sua cidade: notícias que citam Fortaleza (CE)", "Mundo: sinais de crise", "Brasil: manchetes", "Fontes e método"]);
     const itens = [...container.querySelectorAll(".not-item")];
     expect(itens[0].querySelector(".not-chip")?.textContent).toBe("infraestrutura");
-    expect(itens[0].querySelector(".not-meta")?.textContent).toBe("G1 · há 2 h");
+    expect([...itens[0].querySelector(".not-meta")!.children].map((x) => x.textContent)).toEqual(["G1", "há 2 h"]);
+    expect(itens[0].querySelector(".not-chip")?.className).toContain("MuiChip-colorDefault");  // categoria neutra: cor so para estado
     expect(itens[2].className).not.toContain("crise");
     expect(itens[2].querySelector("a")).toBeNull();                                   // javascript: nao vira link
-    expect(screen.getByText("BBC World · há 2 h · +2 fonte(s): DW, The Guardian · EN")).toBeTruthy();
+    expect(screen.getByText("Também em 2 veículo(s): DW, The Guardian")).toBeTruthy();
+    expect(screen.getByText("EN")).toBeTruthy();
     expect(screen.getByText("Sem resposta: DW (TimeoutError)")).toBeTruthy();
     expect(container.querySelector(".barras")?.getAttribute("aria-label")).toBe("Notícias da sua cidade com sinal de crise: 6 em 48 h");
   });
