@@ -71,7 +71,7 @@ describe("adiante · próximas horas com fontes cruzadas", () => {
 
   it("calor durante apagão ativo vira correlação; vento junto com chuva também", () => {
     const r = comPrevisao((i) => (i === 0 ? { sensacao: 43 } : i === 2 ? { chuva: 12, rajada: 70 } : {}));
-    r.rua.diagnostico.condicoes = [{ tipo: "apagao_regional", nivel: 2 }];
+    r.rua.diagnostico.condicoes = [{ tipo: "apagao_regional", nivel: 3 }];
     const cen = cenario({ diag: r.rua.diagnostico, agora: AGORA, pos: POS, casa: CASA });
     const ad = rodar(r, { cen });
     expect(ad.modo).toBe("crise");
@@ -213,7 +213,7 @@ describe("Modo Rua · Agora montada pelo momento", () => {
     const r = comPrevisao((i) => (i === 3 ? { chuva: 25, rajada: 75 } : {}), {
       mar: { nivel: 0, motivos: [], mares: [{ t: "2026-11-13T22:30:00Z", tipo: "alta", altura: 2.7 }] } });
     r.rua.diagnostico = { situacao: "apagao_regional", frase: "Provável apagão regional.", guias: ["apagao"], fontes_fora: [],
-      itens: [{ tipo: "energia", nivel: 2, texto: "Queda de energia", fonte: "ONS" }], condicoes: [{ tipo: "apagao_regional", nivel: 2 }] };
+      itens: [{ tipo: "energia", nivel: 3, texto: "Queda de energia", fonte: "ONS" }], condicoes: [{ tipo: "apagao_regional", nivel: 3 }] };
     const e = estado(r);
     const s = situacao(e);
     expect(montarAgora(s)).toEqual(["faixa", "plano", "condicoes", "notas", "aSeguir", "tiles"]);

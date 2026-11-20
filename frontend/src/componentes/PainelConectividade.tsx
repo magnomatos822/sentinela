@@ -11,7 +11,7 @@ import { PainelInfra, ServicosEssenciais } from "./PainelInfra";
 const ESTADO_REG: Record<string, [string, string]> = {
   normal: ["Normal", "n0"],
   instavel: ["Instável", "n1"],
-  queda: ["Queda detectada", "n2"],
+  queda: ["Queda detectada", "n3"],
 };
 const hora = (t: number | string) =>
   new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); // fuso do navegador
@@ -30,20 +30,20 @@ export function diagnostico(m: Medida | null, reg: Regional[] | null, cint: Cint
   const rede = m ? estadoRede(m) : null;
   const queda = reg?.filter((r) => r.estado === "queda").map((r) => r.nome) ?? [];
   const semIoda = !reg || reg.every((r) => r.estado === null);
-  if (queda.length) return { texto: `Queda regional detectada pela IODA (${queda.join(", ")}): afeta a internet da sua região.`, classe: "n2" };
+  if (queda.length) return { texto: `Queda regional detectada pela IODA (${queda.join(", ")}): afeta a internet da sua região.`, classe: "n3" };
   if (cint?.problemas.length && rede === "online") {
     return { texto: `Cinturão Digital (ETICE) com problema: ${cint.problemas.join("; ")}. Serviços do governo podem ser afetados.`, classe: "n1" };
   }
   if (rede === "offline" || rede === "instavel") {
     return semIoda
-      ? { texto: "A rede do servidor está com problema; a visão regional está indisponível para comparar.", classe: rede === "offline" ? "n2" : "n1" }
-      : { texto: "Problema local: a rede do servidor ou o provedor dele (a sua região está normal).", classe: rede === "offline" ? "n2" : "n1" };
+      ? { texto: "A rede do servidor está com problema; a visão regional está indisponível para comparar.", classe: rede === "offline" ? "n3" : "n1" }
+      : { texto: "Problema local: a rede do servidor ou o provedor dele (a sua região está normal).", classe: rede === "offline" ? "n3" : "n1" };
   }
   if (!rede) return { texto: "Aguardando a primeira medida.", classe: "nx" };
   return { texto: semIoda ? "A rede do servidor está normal (visão regional indisponível)." : "Tudo normal: a rede do servidor e a internet da sua região.", classe: "n0" };
 }
 
-const NIVEL_CLASSE: Record<string, Nivel> = { n0: 0, n1: 1, n2: 2, nx: null };
+const NIVEL_CLASSE: Record<string, Nivel> = { n0: 0, n1: 1, n2: 2, n3: 3, nx: null };
 
 /** Uma linha por fonte (rede do servidor, Cinturao, clima espacial, IODA): estado com a palavra e o detalhe. */
 function FontesInternet({ c }: { c: Conectividade }) {
@@ -51,7 +51,7 @@ function FontesInternet({ c }: { c: Conectividade }) {
   const ok = c.agora?.destinos.filter((d) => d.ms !== null).length ?? 0;
   const perda = c.agora ? Math.round(c.agora.destinos.reduce((s, d) => s + d.perda, 0) / c.agora.destinos.length) : 0;
   const linhas: { fonte: string; nivel: Nivel; rotulo: string; detalhe: ReactNode }[] = [];
-  linhas.push({ fonte: "Rede do servidor", nivel: rede ? { online: 0, instavel: 1, offline: 2 }[rede] as Nivel : null,
+  linhas.push({ fonte: "Rede do servidor", nivel: rede ? { online: 0, instavel: 1, offline: 3 }[rede] as Nivel : null,
     rotulo: rede ? { online: "Online", instavel: "Instável", offline: "Offline" }[rede] : "Sem dados",
     detalhe: <span className="vg-meta">{c.agora && <span>{`${ok} de ${c.agora.destinos.length} destinos, perda ${perda}%`}</span>}
       {c.ip && <span>{c.ip.provedor}</span>}{c.ip && <span>{`IP ${c.ip.ip}`}</span>}</span> });
@@ -200,7 +200,7 @@ function Tabela({ c, desde, ate }: { c: Conectividade; desde: number; ate: numbe
   ];
   const etice = c.agora?.etice ?? [];
   const linha = (l: { nome: string; ms: number | null; perda: number; erro: string | null }, tetoL: number) => (
-    <TableRow key={l.nome} className={l.ms === null ? "n2" : l.perda > 0 ? "n1" : undefined}>
+    <TableRow key={l.nome} className={l.ms === null ? "n3" : l.perda > 0 ? "n1" : undefined}>
       <TableCell component="th" scope="row">{l.nome === "DNS" ? "DNS (resolução de nomes)" : l.nome}</TableCell>
       <TableCell align="right">{l.ms !== null ? `${l.ms.toFixed(0)} ms` : l.erro ?? "falhou"}</TableCell>
       <TableCell align="right">{`${l.perda}%`}</TableCell>

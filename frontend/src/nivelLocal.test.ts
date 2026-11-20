@@ -16,8 +16,8 @@ describe("nivel pela posicao do usuario", () => {
       resumo: "Nenhum aviso ativo na sua localização · fonte INMET" });
     expect(verde.geral).toBe(0); // o AMARELO do backend (ponto fixo) nao vale para este usuario
     const ris = ajustarEstado(semNoticias, { avisos: null, riscos: deRiscos(riscosCard()) });
-    expect(ris.geral).toBe(2);
-    expect(ris.setores.find((s) => s.chave === "riscos")).toMatchObject({ nivel: 2, rotulo: "Perigo",
+    expect(ris.geral).toBe(3);
+    expect(ris.setores.find((s) => s.chave === "riscos")).toMatchObject({ nivel: 3, rotulo: "Perigo",
       resumo: "1 sismo(s) em 24 h · 1 alerta(s) GDACS perto de você" });
   });
   it("sem dados mantem o backend; avisos sem cobertura viram SEM DADOS", () => {
@@ -47,7 +47,7 @@ describe("nivel pela posicao do usuario", () => {
     const e = estadoTeste();
     const semNoticias = { ...e, setores: e.setores.filter((s) => s.chave !== "noticias") };
     const r = ajustarEstado(semNoticias, { clima: deTempo(tempoCard({ nivel: 2 })) });
-    expect(r.setores.find((s) => s.chave === "clima")).toMatchObject({ nivel: 2, rotulo: "Perigo" });
+    expect(r.setores.find((s) => s.chave === "clima")).toMatchObject({ nivel: 2, rotulo: "Alerta" });   // previsao: no maximo Alerta
     expect(r.geral).toBe(2);
     expect(deTempo({} as never)).toBeNull();                       // resposta malformada: fica o card do backend
   });

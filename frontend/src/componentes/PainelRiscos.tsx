@@ -52,7 +52,7 @@ function TabelaDesastres({ lista, rotulo }: { lista: Desastre[]; rotulo: string 
         <TableBody>
           {lista.map((d, i) => (
             <TableRow key={i} className="desastre-lin">
-              <TableCell component="th" scope="row"><Chip label={d.alerta} color={d.grau >= 2 ? "error" : d.grau === 1 ? "warning" : "default"} /></TableCell>
+              <TableCell component="th" scope="row"><Chip label={d.alerta} color={d.grau >= 2 ? "error" : d.grau === 1 ? "alerta" : "default"} /></TableCell>
               <TableCell>{d.link && /^https?:\/\//i.test(d.link) ? <a href={d.link} target="_blank" rel="noopener noreferrer">{d.tipo}</a> : d.tipo}</TableCell>
               <TableCell>{d.na_area ? "você está na área" : `a ${d.km} km`}</TableCell>
               <TableCell className="col-larga">{d.pais ?? "—"}</TableCell>
@@ -95,12 +95,12 @@ export function PainelRiscos({ dados, erro, detalhes }: { dados: RiscosCard | nu
   // nivel de cada bloco pelos mesmos limiares do backend (config.py): o que tem ocorrencia sobe
   const inc = dados.fogo?.incendios ?? [];
   const nFogo = inc.some((i) => i.km <= 10) || inc.length >= 5 ? 1 : 0;
-  const nSismo = Math.max(0, ...(dados.sismos ?? []).filter((s) => s.horas <= 24).map((s) => (s.mag >= 6 && s.km <= 300 ? 2 : s.mag >= 4.5 && s.km <= 100 ? 1 : 0)));
+  const nSismo = Math.max(0, ...(dados.sismos ?? []).filter((s) => s.horas <= 24).map((s) => (s.mag >= 6 && s.km <= 300 ? 3 : s.mag >= 4.5 && s.km <= 100 ? 1 : 0)));
   const r = dados.rios;
   const nRio = r?.relevante && (r.fator ?? 0) >= 3 && r.pico_m3s >= 100 ? 1 : 0;
-  const nChuva = (dados.chuva?.max_24h ?? 0) >= 100 ? 2 : (dados.chuva?.max_24h ?? 0) >= 60 ? 1 : 0;
-  const nMun = (dados.chuva_municipal?.max_24h ?? 0) >= 100 ? 2 : (dados.chuva_municipal?.max_24h ?? 0) >= 60 ? 1 : 0;
-  const nGdacs = Math.max(0, ...(d?.perto ?? []).map((x) => x.grau));
+  const nChuva = (dados.chuva?.max_24h ?? 0) >= 100 ? 3 : (dados.chuva?.max_24h ?? 0) >= 60 ? 1 : 0;
+  const nMun = (dados.chuva_municipal?.max_24h ?? 0) >= 100 ? 3 : (dados.chuva_municipal?.max_24h ?? 0) >= 60 ? 1 : 0;
+  const nGdacs = Math.max(0, ...(d?.perto ?? []).map((x) => (x.grau >= 2 ? 3 : x.grau === 1 ? 2 : 0)));   // GDACS laranja = Alerta, vermelho = Perigo
   const pecas: { nivel: number; el: ReactNode }[] = [];
   if (e.desastres || !vazio("alertas GDACS")) pecas.push({ nivel: nGdacs, el: (
     <Bloco key="gdacs" titulo="Desastres perto de você (GDACS)" erro={e.desastres} classe="largo">

@@ -1,6 +1,7 @@
 /* Sentinela · tokens comuns ao painel web (frontend/src/tokens.css, copia identica conferida em teste) e ao Modo Rua.
    Claro de alto contraste ou grafite, seguindo o sistema; data-tema="claro|escuro" na raiz fixa um dos dois.
-   Cor so para estado (n0 verde, n1 ambar, n2 vermelho), sempre com icone ou palavra junto. */
+   Cor so para estado, escala de 4 niveis das fontes oficiais: n0 verde Normal, n1 amarelo Atencao, n2 laranja Alerta,
+   n3 vermelho Perigo; sempre com forma ou palavra junto (contraste >= 4,5:1 conferido em teste). */
 :root {
   --fonte: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* painel: hospedada (@fontsource) */
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
@@ -8,7 +9,8 @@
   --fs-1: 12px; --fs-2: 14px; --fs-3: 16px; --fs-4: 20px; --fs-5: 28px; --peso: 400; --peso-forte: 600;
   --fundo: #f2f4f7; --sup: #ffffff; --sup2: #f7f8fa; --linha: #e3e7ec; --linha-forte: #cfd5dd;
   --texto: #0f141a; --fraco: #5b6573; --acento: #1a56db; --acento-bg: #e8effd;
-  --n0: #15803d; --n1: #a35a00; --n2: #c81e1e; --n0-bg: #ecf8f0; --n1-bg: #fff5e0; --n2-bg: #fdecec;
+  --n0: #15803d; --n1: #8a6200; --n2: #c2410c; --n3: #b91c1c;
+  --n0-bg: #ecf8f0; --n1-bg: #fff8db; --n2-bg: #fff0e6; --n3-bg: #fdecec;
   --sos: #d11f1f; --laranja: #c2410c; --sobre-cor: #ffffff; --sombra: none; --sombra-alta: 0 4px 16px rgba(15, 20, 26, .12);
   --raio: 8px; --raio-p: 6px; /* superficies planas: sombra so em menu ou janela que flutua (--sombra-alta) */
   /* categorias de ponto */
@@ -19,7 +21,8 @@
   :root:not([data-tema="claro"]) {
     --fundo: #0d1015; --sup: #161a21; --sup2: #1c212a; --linha: #262c36; --linha-forte: #343c48;
     --texto: #eef1f5; --fraco: #98a2b0; --acento: #7aa7ff; --acento-bg: #1a2741;
-    --n0: #4ccb7f; --n1: #f0b33f; --n2: #ff6b6b; --n0-bg: #11241a; --n1-bg: #2a2212; --n2-bg: #2f1617;
+    --n0: #4ccb7f; --n1: #f5d04a; --n2: #ff9a3d; --n3: #ff6262;
+    --n0-bg: #11241a; --n1-bg: #29250f; --n2-bg: #2d1d10; --n3-bg: #2f1617;
     --sos: #e03131; --laranja: #ff8a3d; --sobre-cor: #0d1015; --sombra: none; --sombra-alta: 0 8px 24px rgba(0, 0, 0, .45);
     --c-saude: #ff7a7a; --c-policia: #7aa7ff; --c-farmacia: #4ccb8f; --c-posto: #f0b33f; --c-transp: #b49bff; --c-bomb: #ff9a63;
     color-scheme: dark;
@@ -28,7 +31,8 @@
 :root[data-tema="escuro"] {
   --fundo: #0d1015; --sup: #161a21; --sup2: #1c212a; --linha: #262c36; --linha-forte: #343c48;
   --texto: #eef1f5; --fraco: #98a2b0; --acento: #7aa7ff; --acento-bg: #1a2741;
-  --n0: #4ccb7f; --n1: #f0b33f; --n2: #ff6b6b; --n0-bg: #11241a; --n1-bg: #2a2212; --n2-bg: #2f1617;
+  --n0: #4ccb7f; --n1: #f5d04a; --n2: #ff9a3d; --n3: #ff6262;
+  --n0-bg: #11241a; --n1-bg: #29250f; --n2-bg: #2d1d10; --n3-bg: #2f1617;
   --sos: #e03131; --laranja: #ff8a3d; --sobre-cor: #0d1015; --sombra: none; --sombra-alta: 0 8px 24px rgba(0, 0, 0, .45);
   --c-saude: #ff7a7a; --c-policia: #7aa7ff; --c-farmacia: #4ccb8f; --c-posto: #f0b33f; --c-transp: #b49bff; --c-bomb: #ff9a63;
   color-scheme: dark;

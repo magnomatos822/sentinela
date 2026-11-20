@@ -83,7 +83,7 @@ export function resumoInfra(i: InfraCard): string {
 export function deConectividade(c: Conectividade | null, infra: InfraCard | null = null): Substituto | null {
   if (!c?.agora || !c.resumo) return null;
   const extra = infra ? resumoInfra(infra) : "";
-  const niveis = [c.nivel, infra?.nivel ?? null].filter((n): n is 0 | 1 | 2 => n !== null);
+  const niveis = [c.nivel, infra?.nivel ?? null].filter((n): n is Exclude<Nivel, null> => n !== null);
   return { nivel: niveis.length ? (Math.max(...niveis) as Nivel) : null, resumo: extra ? `${c.resumo} · ${extra}` : c.resumo };
 }
 
@@ -138,6 +138,6 @@ export function ajustarEstado(estado: Estado, subs: Record<string, Substituto | 
       const novo = subs[s.chave];
       return novo ? { ...s, nivel: novo.nivel, rotulo: ROTULO[String(novo.nivel)], resumo: novo.resumo } : s;
     });
-  const niveis = setores.map((s) => s.nivel).filter((n): n is 0 | 1 | 2 => n !== null);
+  const niveis = setores.map((s) => s.nivel).filter((n): n is Exclude<Nivel, null> => n !== null);
   return { ...estado, setores, geral: niveis.length ? (Math.max(...niveis) as Nivel) : null };
 }

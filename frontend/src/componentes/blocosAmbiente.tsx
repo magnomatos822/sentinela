@@ -3,7 +3,8 @@ import { Fragment, type ReactNode } from "react";
 import { type Janela } from "../janela";
 import { BarrasDia, contarPorDia } from "./BarrasDia";
 import { SerieTempo } from "./SerieTempo";
-import type { ArBloco, FogoBloco, RiosBloco, SismosBloco, Uv, UvAmanha } from "../tipos";
+import type { ArBloco, FogoBloco, Nivel, RiosBloco, SismosBloco, Uv, UvAmanha } from "../tipos";
+import { ROTULO, cls } from "../tipos";
 
 // faixas do AQI (EPA) em segmentos de mesma largura, para a escala ser legivel tambem no topo
 const FAIXAS_AQI: [number, number, string][] = [[0, 50, "#00e400"], [51, 100, "#ffff00"], [101, 150, "#ff7e00"],
@@ -211,7 +212,7 @@ export function BlocoPolen({ polen }: { polen: ArBloco["polen"] }) {
 /** Topo comum dos cards de blocos: motivos do nivel e reserva quando a API do ponto falhou. */
 export function Atencao({ motivos, nivel }: { motivos: string[]; nivel: number | null }) {
   return motivos.length > 0 ? (
-    <div className={`diagnostico ${nivel === 2 ? "n2" : "n1"}`}><i className="led" />{`Atenção: ${motivos.join("; ")}.`}</div>
+    <div className={`diagnostico ${cls(Math.max(1, nivel ?? 1) as Nivel)}`}><i className="led" />{`${ROTULO[String(Math.max(1, nivel ?? 1))]}: ${motivos.join("; ")}.`}</div>
   ) : null;
 }
 

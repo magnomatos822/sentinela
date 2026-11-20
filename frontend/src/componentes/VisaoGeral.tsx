@@ -41,7 +41,7 @@ function Briefing({ estado, cards, ancora, anterior }: {
             const link = ancora(m.card);
             return (
               <li key={i} className={`vg-motivo ${cls(m.nivel as Nivel)}`}>
-                <span className="vg-motivo-lin">{m.texto}{m.nivel >= 2 && <EstadoChip nivel={2} />}</span>
+                <span className="vg-motivo-lin">{m.texto}{m.nivel >= 2 && <EstadoChip nivel={m.nivel as Nivel} />}</span>
                 <span className="vg-meta"><span>{`Fonte: ${m.fonte}`}</span>{link && <a href={link}>{`Abrir ${nome(m.card)}`}</a>}</span>
               </li>
             );
@@ -178,8 +178,8 @@ function Matriz({ lista, agora, ancora, hist, soAtencao = false }: {
   );
 }
 
-const CLASSE_HD: Record<string, string> = { ok: "n0", local: "n1", atrasado: "n1", vazio: "n1", sem_hd: "n2" };
-const CLASSE_DRIVE: Record<string, string> = { ok: "n0", atrasado: "n1", nao_configurado: "n1", sem_hd: "n1", erro: "n2" };
+const CLASSE_HD: Record<string, string> = { ok: "n0", local: "n1", atrasado: "n1", vazio: "n1", sem_hd: "n3" };
+const CLASSE_DRIVE: Record<string, string> = { ok: "n0", atrasado: "n1", nao_configurado: "n1", sem_hd: "n1", erro: "n3" };
 const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
 
 /** Uma linha com o estado das copias de seguranca: a memoria de crise so vale se estiver fora deste computador. */

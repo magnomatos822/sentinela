@@ -16,7 +16,8 @@ describe("tema MUI a partir de tokens.css", () => {
     const esquemas = (materialTheme as unknown as { colorSchemes: Record<string, Esquema> }).colorSchemes;
     expect(esquemas.light.palette.primary.main).toBe(CLARO.acento);
     expect(esquemas.light.palette.warning.main).toBe(CLARO.n1);
-    expect(esquemas.dark.palette.error.main).toBe(ESCURO.n2);
+    expect(esquemas.dark.palette.error.main).toBe(ESCURO.n3);       // Perigo
+    expect(esquemas.light.palette.alerta.main).toBe(CLARO.n2);      // Alerta (laranja)
     expect(esquemas.dark.palette.background.default).toBe(ESCURO.fundo);
     expect(materialTheme.shape.borderRadius).toBe(6);
     expect(materialTheme.typography.fontFamily).toBe(CLARO.fonte);

@@ -56,17 +56,17 @@ describe("Modo Rua · Agora", () => {
 
   it("apagão + anoitecer + aparelho sem rede (pacote antigo): perigo, dois cartões e nota", () => {
     const d = diag({ situacao: "apagao_regional", frase: "Provável apagão regional.", guias: ["apagao"],
-      itens: [{ tipo: "energia", nivel: 2, texto: "Queda de energia", fonte: "ONS" }] });
+      itens: [{ tipo: "energia", nivel: 3, texto: "Queda de energia", fonte: "ONS" }] });
     const e = estado({ online: false });
     e.r.rua.diagnostico = d;
     const raiz = document.createElement("div");
     renderAgora(e, raiz);
-    expect(raiz.querySelector(".faixa").className).toContain("n2");
+    expect(raiz.querySelector(".faixa").className).toContain("n3");
     expect(raiz.querySelector(".faixa-palavra").textContent).toBe("PERIGO");
     expect(raiz.querySelector(".faixa-frase").textContent).toBe("Provável apagão regional.");
     expect(raiz.querySelector(".porque li").textContent).toBe("Queda de energia · ONS");
     expect([...raiz.querySelectorAll(".cond-tit")].map((t) => t.textContent)).toEqual(["Apagão regional", "Anoitecer longe de casa"]);
-    expect(raiz.querySelector(".cond.n2 .cond-det li").textContent).toMatch(/^Costuma ter gerador: Hospital <b>Geral<\/b>.*… \(Hospital, 24 h\) a 157 m$/);
+    expect(raiz.querySelector(".cond.n3 .cond-det li").textContent).toMatch(/^Costuma ter gerador: Hospital <b>Geral<\/b>.*… \(Hospital, 24 h\) a 157 m$/);
     expect(raiz.querySelector(".cond-notas").textContent).toContain("Aparelho sem internet");
     const net = [...raiz.querySelectorAll(".tile")].at(-1);
     expect(net.querySelector(".tile-rot").textContent).toBe("Sem internet");
@@ -241,7 +241,7 @@ describe("Modo Rua · Perto", () => {
       { tipo: "posto", lat: -3.7505, lon: -38.54, nome: "Posto dia", h24: false, tel: null }];
     const e = estado({ agora: Date.parse("2026-11-13T15:00:00Z") });
     e.r.rua.pontos.lista = pts;
-    e.r.rua.diagnostico = diag({ situacao: "apagao_regional", condicoes: [{ tipo: "apagao_regional", nivel: 2 }] });
+    e.r.rua.diagnostico = diag({ situacao: "apagao_regional", condicoes: [{ tipo: "apagao_regional", nivel: 3 }] });
     const raiz = document.createElement("div");
     renderPerto(e, raiz);
     const chips = [...raiz.querySelectorAll(".chip")];
@@ -336,7 +336,7 @@ describe("Modo Rua · SOS", () => {
 describe("Modo Rua · Guias e Ajustes", () => {
   it("guias com destaque da situação e passo a passo", () => {
     const e = estado();
-    e.r.rua.diagnostico = diag({ situacao: "apagao_regional", guias: ["apagao"], condicoes: [{ tipo: "apagao_regional", nivel: 2 }] });
+    e.r.rua.diagnostico = diag({ situacao: "apagao_regional", guias: ["apagao"], condicoes: [{ tipo: "apagao_regional", nivel: 3 }] });
     const raiz = document.createElement("div");
     renderGuias(e, raiz);
     const bts = [...raiz.querySelectorAll(".guia-bt")];

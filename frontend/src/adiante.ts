@@ -5,6 +5,7 @@
 // As duas copias tem de concordar: frontend/src/adiante.test.ts roda as duas com a mesma entrada (paridade).
 import { distKm } from "./geo";
 import type { Cards } from "./visao";
+import { nivelAviso } from "./tipos";
 
 export const H = 3_600_000;
 const MIN = 60_000;
@@ -166,7 +167,7 @@ function sinaisAvisos(e: Entrada, agora: number): Sinal[] {
     if (!(ini > agora)) return;
     const instr = (a.instrucoes || [])[0];
     saida.push({ id: `aviso-${i}`, tipo: "aviso", cobre: null, horizonte: ini - agora <= HORAS_PREVISAO * H ? "horas" : "dias",
-      nivel: (a.grau ?? 1) >= 2 ? 2 : 1, t: ini, titulo: `Aviso de ${String(a.evento || "evento").toLowerCase()} começa ${quando(ini, agora)}`,
+      nivel: nivelAviso(a.grau ?? 1) || 1, t: ini, titulo: `Aviso de ${String(a.evento || "evento").toLowerCase()} começa ${quando(ini, agora)}`,
       acao: instr || "Prepare-se antes do início: abasteça, carregue o celular e evite sair no período.", prazo: ini,
       porque: [`${fonte}: ${a.severidade || "aviso"} para a sua casa, ${quando(ini, agora)}${Number.isFinite(fim) ? ` até ${quando(fim, agora)}` : ""}.`,
         ...(a.riscos || []).slice(0, 2)],

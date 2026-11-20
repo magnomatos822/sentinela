@@ -143,6 +143,6 @@ describe("contas no painel", () => {
     expect(screen.getByRole("button", { name: "Só perigo" }).getAttribute("aria-pressed")).toBe("true");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Enviar um teste" })); });
     expect(screen.getByRole("status").textContent).toBe("Teste enviado: confira o celular.");
-    expect(corpos).toEqual([{ acao: "ativar" }, { acao: "minimo", nivel_min: 2 }, { acao: "teste" }]);
+    expect(corpos).toEqual([{ acao: "ativar" }, { acao: "minimo", nivel_min: 3 }, { acao: "teste" }]);   // Perigo = 3 na escala de 4
   });
 });

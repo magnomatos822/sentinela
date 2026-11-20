@@ -87,9 +87,10 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
           : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} senhaConta={senhaSessao} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
           cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }} />}
         <footer>
-          Os níveis vêm de limiares fixos. São heurísticas de triagem, não
-          previsões. Atenção significa "olhe com cuidado e confirme em fonte oficial"; Perigo significa "condição
-          medida já fora do normal". Notícias sozinhas nunca passam de Atenção.
+          Os níveis vêm de limiares fixos e seguem as quatro cores das fontes oficiais (INMET, MeteoAlarm, GDACS). São
+          heurísticas de triagem. Atenção: "olhe com cuidado e confirme em fonte oficial". Alerta: previsão no limiar alto
+          ou aviso oficial de perigo; prepare-se. Perigo: condição medida já fora do normal ou aviso oficial máximo.
+          Previsão sozinha vai no máximo a Alerta; notícias sozinhas nunca passam de Atenção.
         </footer>
       </main>
       <BarraAbas estado={estado} aba={aba} modoRua={eu ? "#modo-rua" : "/crise/rua/"} />

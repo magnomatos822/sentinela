@@ -30,6 +30,8 @@ const CHUVA_ACUMULADA_MM = 100;     // ...e o total que pesa (o mesmo do vermelh
 
 const ORDEM_HORIZONTE = { agora: 0, horas: 1, dias: 2, tendencia: 3 };
 
+/** Grau CAP/INMET na escala do painel (avisos.nivel_aviso no backend): 1 Atencao, 2 Alerta, 3 Perigo. */
+export const nivelAviso = (grau) => (grau >= 3 ? 3 : grau >= 2 ? 2 : 1);
 export const hora = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const num = (v, c = 0) => (v == null ? "—" : Number(v).toFixed(c).replace(".", ","));
 /** "2026-11-21" no fuso do aparelho. */
@@ -149,7 +151,7 @@ function sinaisAvisos(r, agora) {
     if (!(ini > agora)) return null;
     const instr = (a.instrucoes || [])[0];
     return { id: `aviso-${i}`, tipo: "aviso", cobre: null, horizonte: ini - agora <= HORAS_PREVISAO * H ? "horas" : "dias",
-      nivel: (a.grau ?? 1) >= 2 ? 2 : 1, t: ini, titulo: `Aviso de ${String(a.evento || "evento").toLowerCase()} começa ${quando(ini, agora)}`,
+      nivel: nivelAviso(a.grau ?? 1), t: ini, titulo: `Aviso de ${String(a.evento || "evento").toLowerCase()} começa ${quando(ini, agora)}`,
       acao: instr || "Prepare-se antes do início: abasteça, carregue o celular e evite sair no período.", prazo: ini,
       porque: [`${fonte}: ${a.severidade || "aviso"} para a sua casa, ${quando(ini, agora)}${Number.isFinite(fim) ? ` até ${quando(fim, agora)}` : ""}.`,
         ...(a.riscos || []).slice(0, 2)],

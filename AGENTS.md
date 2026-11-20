@@ -68,6 +68,15 @@ Regras:
 - Falhas em cadeia: card novo que seja origem de falha (raiz) ou efeito entra em `frontend/src/cascata.ts`, com faixa de
   criticidade, `evidencia` e `base` (referências em `docs/cards.md`, "Base empírica"). Efeito deduzido nunca muda nível.
 - Gráficos de tempo: `componentes/SerieTempo.tsx`. Janela: `useJanela()` no frontend, `janela=24h|7d` no backend.
+- **Escala de 4 níveis** (11/2026, como INMET, MeteoAlarm, GDACS, CAP e Defesa Civil): 0 Normal (verde), 1 Atenção
+  (amarelo), 2 Alerta (laranja), 3 Perigo (vermelho); constantes `VERDE, AMARELO, LARANJA, VERMELHO` em `config.py` e
+  `NORMAL, ATENCAO, ALERTA, PERIGO` em `frontend/src/tipos.ts`. Use a régua da própria fonte quando ela existir (aviso
+  CAP/INMET → `avisos.nivel_aviso`; GDACS laranja/vermelho; InfoDengue 2/3/4; AQI da EPA; NOAA R/S/G); limiar novo é
+  trio `(atenção, alerta, perigo)` em `util.nivel_por`, com `None` onde a régua não tem o degrau — nunca invente limiar.
+  **Previsão sozinha vai no máximo a Alerta** (`util.previsao` / `previsao()` em `tipos.ts`); Perigo exige medição ou
+  aviso oficial máximo. Notícias continuam no máximo em Atenção. Bancos e cache migraram uma vez (`banco.migrar_escala`,
+  `cache._migrar_escala`, marca `meta.escala`); o pacote do celular leva `"escala": 4` e pacote antigo é convertido na
+  leitura (`crise/public/escala.js`, chamado em `cofre.abrir`).
 - Visual: cores, fontes e níveis em `crise/public/tokens.css` (cópia idêntica em `frontend/src/tokens.css`, conferida
   em teste); claro/grafite seguindo o sistema; cor só para estado, sempre com palavra ou ícone.
 - Toda rota da API nasce protegida por login (varredura em `tests/test_contas.py`); `ADMIN` e `INTERNOS` em `api.py`.

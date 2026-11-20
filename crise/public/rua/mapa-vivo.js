@@ -7,7 +7,8 @@ import { pontoNaLinha } from "./viagem.js";
 
 const BASE = new URL("./vendor/maplibre/", import.meta.url);
 const ESTILO = "https://tiles.openfreemap.org/styles/liberty";   // dia e noite (a noite recolore, ver NOITE)
-const COR = { claro: { 0: "#1a56db", 1: "#d97706", 2: "#dc2626" }, escuro: { 0: "#5b9bff", 1: "#fbbf24", 2: "#f87171" } };
+// risco na linha da rota, mesma escala do painel: 1 Atencao (amarelo), 2 Alerta (laranja), 3 Perigo (vermelho)
+const COR = { claro: { 0: "#1a56db", 1: "#ca8a04", 2: "#ea580c", 3: "#dc2626" }, escuro: { 0: "#5b9bff", 1: "#facc15", 2: "#fb923c", 3: "#f87171" } };
 const COR_PONTO = { posto: "#b26a00", hospital: "#d63a3a", upa: "#d63a3a", policia: "#2559c9", farmacia: "#148a55", estacao: "#6d48c7", terminal: "#6d48c7" };
 
 // Noite: o estilo "dark" da OpenFreeMap e minimo demais para dirigir (agua rgb(27,27,29) num fundo rgb(12,12,12), ruas
@@ -134,7 +135,7 @@ export class MapaVivo {
     if (!this.usavel) return;   // ainda carregando: camadas() aplica o tema no style.load
     this.aplicarTema();
     const cor = COR[tema] || COR.claro;
-    if (this.map.getLayer("rota")) this.map.setPaintProperty("rota", "line-color", ["match", ["get", "nivel"], 1, cor[1], 2, cor[2], cor[0]]);
+    if (this.map.getLayer("rota")) this.map.setPaintProperty("rota", "line-color", ["match", ["get", "nivel"], 1, cor[1], 2, cor[2], 3, cor[3], cor[0]]);
   }
 
   aplicarTema() {
@@ -170,7 +171,7 @@ export class MapaVivo {
     m.addLayer({ id: "rota-borda", type: "line", source: "rota", layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7, 16, 18] } }, antes);
     m.addLayer({ id: "rota", type: "line", source: "rota", layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": ["match", ["get", "nivel"], 1, cor[1], 2, cor[2], cor[0]], "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 16, 13] } }, antes);
+      paint: { "line-color": ["match", ["get", "nivel"], 1, cor[1], 2, cor[2], 3, cor[3], cor[0]], "line-width": ["interpolate", ["linear"], ["zoom"], 8, 5, 16, 13] } }, antes);
     m.addLayer({ id: "manobras", type: "circle", source: "manobras",
       paint: { "circle-radius": 7, "circle-color": "#ffffff", "circle-stroke-color": "#0b3d2e", "circle-stroke-width": 3 } });
     m.addLayer({ id: "pontos", type: "circle", source: "pontos",

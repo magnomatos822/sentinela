@@ -1,5 +1,10 @@
-// espelho de backend/app/modelos.py
-export type Nivel = 0 | 1 | 2 | null;
+// espelho de backend/app/modelos.py. Escala de 4 niveis (config.py): 0 Normal, 1 Atencao, 2 Alerta, 3 Perigo, null sem dados.
+export type Nivel = 0 | 1 | 2 | 3 | null;
+export const NORMAL = 0, ATENCAO = 1, ALERTA = 2, PERIGO = 3;
+/** Previsao sozinha vai no maximo a Alerta (util.previsao no backend). */
+export const previsao = (n: number) => Math.min(n, ALERTA);
+/** Grau CAP/INMET (0 menor, 1 moderado/Perigo Potencial, 2 severo/Perigo, 3 extremo/Grande Perigo) -> nivel (avisos.nivel_aviso). */
+export const nivelAviso = (grau: number) => (grau >= 3 ? PERIGO : grau >= 2 ? ALERTA : grau >= 1 ? ATENCAO : NORMAL);
 
 export interface Detalhe {
   t: string;
@@ -79,9 +84,9 @@ export interface Estado {
   setores: Setor[];
 }
 
-export const ROTULO: Record<string, string> = { "0": "Normal", "1": "Atenção", "2": "Perigo", null: "Sem dados" };
+export const ROTULO: Record<string, string> = { "0": "Normal", "1": "Atenção", "2": "Alerta", "3": "Perigo", null: "Sem dados" };
 
-// classe CSS do nivel: n0 / n1 / n2 / nx
+// classe CSS do nivel: n0 / n1 / n2 / n3 / nx
 export const cls = (n: Nivel) => (n === null ? "nx" : `n${n}`);
 
 // GET /api/conectividade (espelho de backend/app/modelos.py)

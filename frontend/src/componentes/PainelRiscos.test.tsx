@@ -22,7 +22,7 @@ const fogoAtivo = (incendios: Incendio[]) => ({
 describe("PainelRiscos", () => {
   it("desastres perto e no mundo, mapa, sismos e rios; incêndio inativo vai para a linha de sem ocorrência", () => {
     const { container } = render(<PainelRiscos dados={riscosCard()} erro={null} detalhes={[]} />);
-    expect(container.querySelector(".diagnostico")?.className).toContain("n2");
+    expect(container.querySelector(".diagnostico")?.className).toContain("n3");
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
       ["Desastres perto de você (GDACS)", "Sismos", "Rios e cheias", "Sem ocorrência", "Fontes e método"]); // GDACS vermelho, sismo M4.8 a 40 km, rio 3,2x
     expect(container.querySelector(".mapa-riscos")?.getAttribute("aria-label")).toBe("Mapa de riscos naturais: 2 ocorrência(s) perto de você");

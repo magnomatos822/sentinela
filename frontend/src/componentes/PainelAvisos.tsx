@@ -13,7 +13,7 @@ const hora = (iso: string) =>
 
 /** Onde o aviso esta em relacao a voce. "Atinge voce" usa a cor do nivel do Sentinela (texto sempre legivel). */
 function Situacao({ a }: { a: Aviso }) {
-  if (a.atinge) return <Chip className="av-tag atinge" label="Atinge você" color={a.grau >= 2 ? "error" : "warning"} />;
+  if (a.atinge) return <Chip className="av-tag atinge" label="Atinge você" color={a.grau >= 3 ? "error" : a.grau >= 2 ? "alerta" : "warning"} />;
   if (a.atinge === null) return <Chip className="av-tag" label="Área não informada" />;
   return <Chip className="av-tag" label={`A ${a.distancia_km?.toFixed(0)} km de você`} />;
 }

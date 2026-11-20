@@ -3,6 +3,7 @@
 import type { Periodico } from "./api";
 import { servicosEmCrise } from "./servicos";
 import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard, Tendencias } from "./tipos";
+import { ALERTA, ATENCAO, NORMAL, PERIGO, nivelAviso } from "./tipos";
 
 export interface Cards {
   avisos?: Periodico<Avisos>;
@@ -48,7 +49,7 @@ export function motivos(estado: Estado, c: Cards): Motivo[] {
   };
   const av = c.avisos?.dados;
   for (const a of av?.ativos?.filter((x) => x.atinge) ?? []) {
-    lista.push({ nivel: a.grau >= 2 ? 2 : 1, texto: `${a.evento} (${a.severidade}) na sua localização`, card: "avisos", fonte: a.fonte });
+    lista.push({ nivel: Math.max(ATENCAO, nivelAviso(a.grau)), texto: `${a.evento} (${a.severidade}) na sua localização`, card: "avisos", fonte: a.fonte });
   }
   add(c.tempo?.dados?.nivel, c.tempo?.dados?.motivos, "clima", "Open-Meteo");
   add(c.saude?.dados?.nivel, c.saude?.dados?.motivos, "saude", "várias (card Saúde)");
@@ -73,8 +74,8 @@ export function acoes(c: Cards): Acao[] {
   const recs = (c.saude?.dados?.recomendacoes ?? []).filter((r) => r.nivel >= 1)
     .map((r) => ({ texto: r.texto, card: r.card === "saude" ? "saude" : r.card, nivel: r.nivel }));
   const serv = servicosEmCrise(c.infra?.dados ?? null, c.conectividade?.dados ?? null, c.saude?.dados ?? null)
-    .filter((l) => l.estado === "n1" || l.estado === "n2")
-    .map((l) => ({ texto: `${l.servico}: ${l.texto}`, card: l.card ?? "conectividade", nivel: l.estado === "n2" ? 2 : 1 }));
+    .filter((l) => l.estado === "n1" || l.estado === "n2" || l.estado === "n3")
+    .map((l) => ({ texto: `${l.servico}: ${l.texto}`, card: l.card ?? "conectividade", nivel: Number(l.estado.slice(1)) }));
   return [...serv, ...recs].sort((a, b) => b.nivel - a.nivel).slice(0, 3);
 }
 
@@ -112,7 +113,7 @@ export function eventos48h(c: Cards, agora: number): Evento[] {
   for (const a of [...(c.avisos?.dados?.ativos ?? []), ...(c.avisos?.dados?.proximos ?? [])].filter((x) => x?.atinge)) {
     const ini = Math.max(agora, a.inicio ? Date.parse(a.inicio) : agora);
     if (ini > ate) continue;
-    ev.push({ ini, fim: a.fim ? Math.min(ate, Date.parse(a.fim)) : null, nivel: a.grau >= 2 ? 2 : 1, rotulo: `Aviso de ${a.evento}`,
+    ev.push({ ini, fim: a.fim ? Math.min(ate, Date.parse(a.fim)) : null, nivel: Math.max(ATENCAO, nivelAviso(a.grau)), rotulo: `Aviso de ${a.evento}`,
       detalhe: `${a.fonte}, ${a.severidade}${a.fim ? `, até ${hora(Date.parse(a.fim))}` : ""}`, card: "avisos" });
   }
   const serie = Array.isArray(c.tempo?.dados?.serie) ? c.tempo!.dados!.serie : [];
@@ -123,13 +124,13 @@ export function eventos48h(c: Cards, agora: number): Evento[] {
     ev.push({ ini: x.ini, fim: x.fim > x.ini ? x.fim : null, nivel: x.pico >= 90 ? 2 : 1, rotulo: "Rajadas", detalhe: `até ${x.pico.toFixed(0)} km/h`, card: "clima" });
   }
   const ar = c.saude?.dados?.ar?.pico;
-  if (ar && ar.aqi >= AQI_SENSIVEIS && Date.parse(ar.t) <= ate) {
-    ev.push({ ini: Date.parse(ar.t), fim: null, nivel: ar.aqi >= 151 ? 2 : 1, rotulo: "Pico de poluição", detalhe: `AQI ${ar.aqi.toFixed(0)} (${ar.categoria})`, card: "saude" });
+  if (ar && ar.aqi >= AQI_SENSIVEIS && Date.parse(ar.t) <= ate) {   // previsao: no maximo Alerta
+    ev.push({ ini: Date.parse(ar.t), fim: null, nivel: ar.aqi >= 151 ? ALERTA : ATENCAO, rotulo: "Pico de poluição", detalhe: `AQI ${ar.aqi.toFixed(0)} (${ar.categoria})`, card: "saude" });
   }
   const calor = c.saude?.dados?.calor;
   if (calor && calor.risco >= 2 && calor.dia_sensacao) {
     const t = Math.max(agora, Date.parse(`${calor.dia_sensacao}T15:00:00`));
-    if (t <= ate) ev.push({ ini: t, fim: null, nivel: calor.risco >= 3 ? 2 : 1, rotulo: `Calor ${calor.categoria}`,
+    if (t <= ate) ev.push({ ini: t, fim: null, nivel: calor.risco >= 3 ? ALERTA : ATENCAO, rotulo: `Calor ${calor.categoria}`,
       detalhe: calor.sensacao_max !== null ? `sensação até ${calor.sensacao_max.toFixed(0)} °C` : "", card: "saude" });
   }
   const mar = c.mar?.dados;
@@ -173,7 +174,7 @@ export function dominios(estado: Estado, c: Cards): Dominio[] {
     detalhe: t?.agora ? `sensação · ${t.agora.condicao?.toLowerCase() ?? ""}` : "carregando", atualizado: t?.atualizado ?? null,
     fora: c.tempo?.erro, historico: "clima" });
   const s = c.saude?.dados;
-  if (s?.ar?.aqi != null) lista.push({ chave: "saude", nome: "Qualidade do ar", nivel: s.ar.aqi >= 151 ? 2 : s.ar.aqi >= 101 ? 1 : 0,
+  if (s?.ar?.aqi != null) lista.push({ chave: "saude", nome: "Qualidade do ar", nivel: s.ar.aqi >= 201 ? PERIGO : s.ar.aqi >= 151 ? ALERTA : s.ar.aqi >= 101 ? ATENCAO : NORMAL,
     valor: String(s.ar.aqi), detalhe: `AQI · ${s.ar.categoria?.toLowerCase() ?? ""}`, atualizado: s.atualizado, fora: s.erros?.ar });
   const dengue = s?.mosquitos?.doencas?.find((d) => d.chave === "dengue");
   // calor: o protocolo municipal (quando cobre o ponto) manda no lugar da regra generica da previsao

@@ -268,7 +268,8 @@ describe("cascata: modo da tela e nível", () => {
     expect(modoVisao(estado(null), vazia)).toBe("normal");
     expect(modoVisao(estado(1), vazia)).toBe("atencao");
     expect(modoVisao(estado(0), uma)).toBe("atencao");
-    expect(modoVisao(estado(2), vazia)).toBe("crise");
+    expect(modoVisao(estado(2), vazia)).toBe("atencao");   // Alerta (previsao) ainda nao e crise
+    expect(modoVisao(estado(3), vazia)).toBe("crise");
     expect(modoVisao(estado(0), duas)).toBe("crise");
   });
 

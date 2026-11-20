@@ -12,7 +12,7 @@ const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt
 /** Dia (AAAA-MM-DD do local) curto, sem passar pelo fuso do navegador. */
 const diaCurto = (dia: string | null) => (dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : "");
 const semanaT = (t: string) => Date.parse(`${t}T12:00:00`);
-const CLASSE_NIVEL = ["n0", "n1", "n2"];
+const CLASSE_NIVEL = ["n0", "n1", "n2", "n3"];
 const PROGRAMAS_VISIVEIS = 8;
 /** "FORTALEZA" -> "Fortaleza" (o BNAFAR manda em caixa alta). */
 export const nomeProprio = (s: string) => s.toLowerCase().replace(/(^|[\s-])(\S)/g, (m) => m.toUpperCase()).replace(/\b(D[aeo]s?)\b/g, (m) => m.toLowerCase());
@@ -72,7 +72,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
   const pecas: Peca[] = [];
 
   const aqi = dados.ar?.aqi ?? 0;
-  pecas.push({ chave: "ar", nivel: Math.max(f?.provavel ? 1 : 0, aqi >= 151 ? 2 : aqi >= 101 ? 1 : 0), el: (
+  pecas.push({ chave: "ar", nivel: Math.max(f?.provavel ? 1 : 0, aqi >= 201 ? 3 : aqi >= 151 ? 2 : aqi >= 101 ? 1 : 0), el: (   // categorias da EPA
     <Bloco key="ar" titulo="Qualidade do ar" erro={e.ar} classe="largo">
       {f?.provavel && (
         <div className="diagnostico n1"><i className="led" />{`Fumaça provável: incêndio a ${f.incendio_km?.toFixed(0)} km e PM2.5 ${f.pm25?.toFixed(0)} µg/m³.`}</div>
@@ -83,7 +83,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
 
   if (e.calor_oficial || dados.calor_oficial?.cobertura) {
     const n = dados.calor_oficial?.nivel ?? 0;
-    pecas.push({ chave: "protocolo", nivel: n >= 4 ? 2 : n >= 3 ? 1 : 0, el: (
+    pecas.push({ chave: "protocolo", nivel: n >= 5 ? 3 : n >= 4 ? 2 : n >= 3 ? 1 : 0, el: (   // OBS_CALOR_NIVEL
       <Bloco key="protocolo" titulo="Protocolo municipal de calor" erro={e.calor_oficial} classe="largo">
         {dados.calor_oficial?.cobertura && <BlocoCalorOficial c={dados.calor_oficial} janela={janela} />}
       </Bloco>
@@ -115,7 +115,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
     </Bloco>
   ) });
 
-  const nMosq = Math.max(0, ...(m?.doencas ?? []).map((d) => (d.nivel >= 3 ? 2 : d.nivel >= 2 ? 1 : 0)));
+  const nMosq = Math.max(0, ...(m?.doencas ?? []).map((d) => (d.nivel >= 4 ? 3 : d.nivel >= 3 ? 2 : d.nivel >= 2 ? 1 : 0)));   // cores do InfoDengue
   pecas.push({ chave: "mosquitos", nivel: nMosq, el: (
     <Bloco key="mosquitos" titulo="Doenças por mosquito" erro={e.mosquitos} classe={m?.cobertura ? "largo" : ""}>
       {m && (!m.cobertura ? <div className="amb-na">Fonte (InfoDengue) não cobre sua região: só municípios do Brasil.</div>

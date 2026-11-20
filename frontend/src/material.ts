@@ -1,6 +1,15 @@
 import { createTheme } from "@mui/material/styles";
 import tokensCss from "./tokens.css?raw";
 
+// cor "alerta" (laranja, nivel 2) no tema e nos componentes que aceitam `color`
+declare module "@mui/material/styles" {
+  interface Palette { alerta: Palette["primary"] }
+  interface PaletteOptions { alerta?: PaletteOptions["primary"] }
+}
+declare module "@mui/material/Chip" {
+  interface ChipPropsColorOverrides { alerta: true }
+}
+
 // Tema MUI lido de tokens.css (fonte unica, compartilhada com a pagina de crise e o Modo Rua, que nao usam MUI):
 // claro de alto contraste ou grafite, seguindo o sistema pelo media query. Superficies planas, cor so para estado.
 
@@ -21,8 +30,9 @@ const px = (v: string) => parseFloat(v);
 const paleta = (t: Record<string, string>) => ({
   primary: { main: t.acento },
   success: { main: t.n0 },
-  warning: { main: t.n1 },
-  error: { main: t.n2 },
+  warning: { main: t.n1 },   // Atencao (amarelo)
+  alerta: { main: t.n2 },    // Alerta (laranja): cor propria da escala de 4 niveis
+  error: { main: t.n3 },     // Perigo (vermelho)
   background: { default: t.fundo, paper: t.sup },
   text: { primary: t.texto, secondary: t.fraco },
   divider: t.linha,

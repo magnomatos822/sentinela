@@ -3,7 +3,7 @@
 // card Saude). Nao muda nivel: cada sinal ja pesa no card de origem.
 import type { Conectividade, InfraCard, SaudeCard } from "./tipos";
 
-export type EstadoServico = "n0" | "n1" | "n2" | "nx"; // normal, atencao, critico, sem dados
+export type EstadoServico = "n0" | "n1" | "n2" | "n3" | "nx"; // normal, atencao, alerta, perigo, sem dados
 
 export interface LinhaServico {
   servico: string;
@@ -24,7 +24,7 @@ export function servicosEmCrise(infra: InfraCard | null, conect: Conectividade |
   else {
     const parado = e.parado && e.atraso_h != null ? ` · ONS sem atualizar há ${e.atraso_h.toFixed(0)} h` : "";
     const ear = e.ear && e.ear.pct < 25 ? e.ear : null;
-    if (e.queda) linhas.push({ servico: "Energia elétrica", estado: e.queda >= 2 ? "n2" : "n1", fonte: "ONS",
+    if (e.queda) linhas.push({ servico: "Energia elétrica", estado: e.queda >= 3 ? "n3" : e.queda >= 2 ? "n2" : "n1", fonte: "ONS",
       texto: `carga em ${e.razao_pct}% da programada (${e.area_nome}): possível apagão regional${parado}` });
     else if (ear) linhas.push({ servico: "Energia elétrica", estado: "n1", fonte: "ONS",
       texto: `energia armazenada no ${ear.subsistema} em ${ear.pct.toFixed(0)}%: risco de racionamento${parado}` });
@@ -62,7 +62,7 @@ export function servicosEmCrise(infra: InfraCard | null, conect: Conectividade |
   const reg = conect?.regional?.find((r) => r.estado) ?? null;
   if (!reg) linhas.push({ servico: "Internet na sua região", estado: "nx", texto: "visão regional indisponível", fonte: "IODA" });
   else linhas.push({ servico: "Internet na sua região", fonte: "IODA",
-    estado: reg.estado === "queda" ? "n2" : reg.estado === "instavel" ? "n1" : "n0",
+    estado: reg.estado === "queda" ? "n3" : reg.estado === "instavel" ? "n1" : "n0",   // queda medida = Perigo
     texto: `${reg.estado === "queda" ? "queda detectada" : reg.estado === "instavel" ? "instável" : "normal"} (${reg.nome})` });
   const m = saude?.medicamentos;
   const base = { servico: "Farmácia municipal (SUS)", fonte: "BNAFAR", card: "saude" };

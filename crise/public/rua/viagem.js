@@ -231,7 +231,7 @@ export function riscoPorKm(plano) {
   const folga = Math.min(1, (plano.rota?.km || 10) / 10);
   const faixas = [
     ...(plano.tempo?.trechos || []).map((t) => ({ ini: t.kmIni, fim: Math.max(t.kmFim, t.kmIni + folga), nivel: nivelTrecho(t) })),
-    ...(plano.avisos || []).map((v) => ({ ini: v.kmIni, fim: Math.max(v.kmFim, v.kmIni + folga), nivel: /grande|perigo\s*$/i.test(v.severidade || "") ? 2 : 1 })),
+    ...(plano.avisos || []).map((v) => ({ ini: v.kmIni, fim: Math.max(v.kmFim, v.kmIni + folga), nivel: nivelAvisoRota(v.severidade) })),
   ];
   // noite pela hora de passagem em cada km (linha de 1 km com t); planos sem t usam o inicio do escuro calculado
   const linha = (plano.linha || []).filter((q) => q.t != null);
@@ -265,6 +265,8 @@ export function escuroNaRota(amostras) {
 }
 
 /** Nivel de um trecho de tempo (planos antigos nao gravavam o nivel: neblina amarela, o resto vermelho). */
+/** Aviso oficial na rota pela severidade do INMET: Grande Perigo -> Perigo (3), Perigo -> Alerta (2), resto -> Atencao. */
+export const nivelAvisoRota = (sev) => (/grande\s+perigo/i.test(sev || "") ? 3 : /perigo\s*$/i.test(sev || "") && !/potencial/i.test(sev || "") ? 2 : 1);
 export const nivelTrecho = (t) => t.nivel ?? (t.tipo === "neblina" ? 1 : 2);
 
 /** Pontos do OSM projetados na rota: km onde ficam e distancia da estrada; so os ate `limiteKm`. A pe (limite curto)
@@ -353,7 +355,7 @@ export function alertas(plano) {
     com(t.kmIni, nivelTrecho(t), "Open-Meteo", onde(plano, t.kmIni, t.kmFim), `${t.texto} por volta das ${hora(t.tIni)}`);
   }
   for (const v of plano.avisos || []) {
-    com(v.kmIni, /grande/i.test(v.severidade) ? 2 : /perigo$/i.test(v.severidade.trim()) ? 2 : 1, "INMET", onde(plano, v.kmIni, v.kmFim),
+    com(v.kmIni, nivelAvisoRota(v.severidade), "INMET", onde(plano, v.kmIni, v.kmFim),
       `aviso de ${v.evento.toLowerCase()} (${v.severidade}) até ${hora(v.fim)}`);
   }
   const e = plano.escuro;

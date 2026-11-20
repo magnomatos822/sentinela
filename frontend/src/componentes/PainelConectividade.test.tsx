@@ -76,9 +76,9 @@ describe("estado da rede e diagnostico", () => {
   it("separa problema local de regional", () => {
     expect(diagnostico(med([1, 2]), reg("normal"))).toEqual({ texto: "Tudo normal: a rede do servidor e a internet da sua região.", classe: "n0" });
     expect(diagnostico(med([null, null]), reg("normal")).texto).toBe("Problema local: a rede do servidor ou o provedor dele (a sua região está normal).");
-    expect(diagnostico(med([null, null]), reg("normal")).classe).toBe("n2");
+    expect(diagnostico(med([null, null]), reg("normal")).classe).toBe("n3");
     expect(diagnostico(med([1, 2]), reg("queda"))).toEqual({
-      texto: "Queda regional detectada pela IODA (Ceará): afeta a internet da sua região.", classe: "n2" });
+      texto: "Queda regional detectada pela IODA (Ceará): afeta a internet da sua região.", classe: "n3" });
     expect(diagnostico(med([1, null, null]), reg(null, "IODA indisponível (TimeoutError)").slice(0, 1)).texto)
       .toBe("A rede do servidor está com problema; a visão regional está indisponível para comparar.");
     expect(diagnostico(null, null).texto).toBe("Aguardando a primeira medida.");
@@ -126,7 +126,7 @@ describe("PainelConectividade", () => {
     expect(linhas[3].querySelector(".vg-estado")?.textContent).toBe("Queda detectada");
     expect(linhas[4].querySelector(".vg-estado")?.textContent).toBe("Sem dados");
     expect(screen.getByText("IODA indisponível (TimeoutError)")).toBeTruthy();
-    expect(container.querySelector(".diagnostico")?.className).toContain("n2");
+    expect(container.querySelector(".diagnostico")?.className).toContain("n3");
   });
 
   it("API fora: mostra a ultima coleta em texto", async () => {

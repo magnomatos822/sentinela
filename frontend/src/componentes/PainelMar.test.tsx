@@ -28,7 +28,7 @@ describe("PainelMar", () => {
 
   it("motivos, interior e API fora", () => {
     render(<PainelMar dados={marCosta({ nivel: 2, motivos: ["ondas de até 4.2 m nas próximas 24 h"] })} erro={null} detalhes={[]} />);
-    expect(screen.getByText("Atenção: ondas de até 4.2 m nas próximas 24 h.")).toBeTruthy();
+    expect(screen.getByText("Alerta: ondas de até 4.2 m nas próximas 24 h.")).toBeTruthy();
     cleanup();
     render(<PainelMar dados={marCosta({ litoral: false })} erro={null} detalhes={[]} />);
     expect(screen.getByText("Longe do mar: este card não se aplica à sua localização.")).toBeTruthy();

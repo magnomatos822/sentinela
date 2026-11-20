@@ -30,7 +30,7 @@ afterEach(() => {
 describe("visão geral: lógica", () => {
   it("motivos de todos os cards, do mais grave; ações do dia", () => {
     const m = motivos(estadoTeste(), cards());
-    expect(m[0]).toMatchObject({ nivel: 2, card: "riscos" });
+    expect(m[0]).toMatchObject({ nivel: 3, card: "riscos" });
     expect(m.map((x) => x.card)).toEqual(expect.arrayContaining(["avisos", "clima", "saude", "riscos"]));
     expect(m.find((x) => x.card === "avisos")?.texto).toBe("Acumulado de Chuva (Perigo Potencial) na sua localização");
     expect(motivos({ ...estadoTeste(), setores: [] }, {})).toEqual([]);
@@ -196,7 +196,7 @@ describe("cópias de segurança", () => {
     cleanup();
     render(<Copias b={{ hd: { ...hd, estado: "sem_hd", mensagem: "HD externo desconectado ou sem a marca SENTINELA_REPLICA" },
       drive: { estado: "sem_hd", mensagem: "marca ausente", ultimo_ok: "2026-11-12T14:00:00Z", ultima_tentativa: null } }} />);
-    expect(screen.getByText("HD externo: HD externo desconectado ou sem a marca SENTINELA_REPLICA").className).toBe("n2");
+    expect(screen.getByText("HD externo: HD externo desconectado ou sem a marca SENTINELA_REPLICA").className).toBe("n3");
     expect(screen.getByText(/^Google Drive: marca ausente · último envio/)).toBeTruthy();
   });
 });

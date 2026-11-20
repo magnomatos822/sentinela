@@ -403,7 +403,7 @@ export function cadeias(c: Cards, agora: number): Cadeia {
 export function modoVisao(estado: Estado, cadeia: Cadeia): Modo {
   const outras = cadeia.raizes.filter((r) => r.tipo !== "transporte").length;
   const pesam = outras > 0 ? cadeia.raizes.length : 0;
-  if (estado.geral === 2 || pesam >= 2) return "crise";
-  if (estado.geral === 1 || pesam === 1) return "atencao";
+  if (estado.geral === 3 || pesam >= 2) return "crise";   // Perigo (medido ou aviso maximo)
+  if ((estado.geral ?? 0) >= 1 || pesam === 1) return "atencao";   // Atencao ou Alerta
   return "normal";
 }

@@ -20,13 +20,13 @@ describe("serviços essenciais", () => {
 
   it("sinais de crise e falta de dados", () => {
     const base = infraCard();
-    const crise = infraCard({ energia: { ...base.energia!, queda: 2, razao_pct: 64, parado: true, atraso_h: 3 }, agua: { ...base.agua!, agregado_pct: 17 } });
+    const crise = infraCard({ energia: { ...base.energia!, queda: 3, razao_pct: 64, parado: true, atraso_h: 3 }, agua: { ...base.agua!, agregado_pct: 17 } });
     const med = saudeCard().medicamentos!;
     const l = servicosEmCrise(crise, conect("queda"), saudeCard({ medicamentos: { ...med, variacao_pct: -30 } }));
     expect(l.map((x) => [x.estado, x.texto])).toEqual([
-      ["n2", "carga em 64% da programada (Ceará): possível apagão regional · ONS sem atualizar há 3 h"],
+      ["n3", "carga em 64% da programada (Ceará): possível apagão regional · ONS sem atualizar há 3 h"],
       ["n1", "17% do volume a até 100 km: risco de racionamento"],
-      ["n2", "queda detectada (Ceará)"],
+      ["n3", "queda detectada (Ceará)"],
       ["n1", "30% menos produtos que em 18/10"],
     ]);
     const ear = servicosEmCrise(infraCard({ energia: { ...base.energia!, ear: { subsistema: "Norte", pct: 22.4, data: "2026-11-10", variacao_30d: null } } }), null, null);

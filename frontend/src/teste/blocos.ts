@@ -63,7 +63,7 @@ export const saudeCard = (extra: Partial<SaudeCard> = {}): SaudeCard => ({
 });
 
 export const riscosCard = (extra: Partial<RiscosCard> = {}): RiscosCard => ({
-  ...base(), sismos: blocos().sismos, fogo: blocos().fogo, rios: blocos().rios, nivel: 2,
+  ...base(), sismos: blocos().sismos, fogo: blocos().fogo, rios: blocos().rios, nivel: 3,
   motivos: ["alerta vermelho do GDACS: seca (você está na área do evento)", "rio com vazão prevista 3.2× a mediana (2026-11-12)"],
   desastres: {
     perto: [{ titulo: "Red drought", tipo: "Seca", alerta: "VERMELHO", grau: 2, km: 480, na_area: true, seu_pais: true, pais: "Brazil",

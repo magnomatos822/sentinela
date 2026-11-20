@@ -221,7 +221,7 @@ export function PaginaAlertas({ temCasa }: { temCasa: boolean }) {
           </ol>
           <h3 className="amb-tit">Avisar a partir de</h3>
           <div className="loc-recentes">
-            {[[1, "Atenção"], [2, "Só perigo"]].map(([n, rotulo]) => (
+            {[[1, "Atenção"], [2, "Alerta"], [3, "Só perigo"]].map(([n, rotulo]) => (
               <button key={n} type="button" aria-pressed={a.nivel_min === n} className={a.nivel_min === n ? "ativo" : ""} onClick={() => acao("minimo", { nivel_min: n })}>{rotulo}</button>
             ))}
           </div>

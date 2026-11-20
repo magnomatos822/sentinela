@@ -79,7 +79,7 @@ describe("ordem dos avisos", () => {
 describe("painel inteiro", () => {
   it("a faixa de ameaca e o card usam os avisos da posicao do usuario", async () => {
     const respostas: Record<string, unknown> = {
-      "/api/avisos": avisos({ nivel: 2, ativos: [aviso({ grau: 3, severidade: "Grande Perigo" })] }),
+      "/api/avisos": avisos({ nivel: 3, ativos: [aviso({ grau: 3, severidade: "Grande Perigo" })] }),
       "/api/local": { lat: -3.7, lon: -38.5, fonte: "padrao", pais: { codigo: "BR", nome: "Brasil" } },
     };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
@@ -93,6 +93,6 @@ describe("painel inteiro", () => {
     expect(container.querySelector(".geral .vg-estado")?.textContent).toBe("Perigo");
     expect(container.querySelector(".card h2 .vg-estado")?.textContent).toBe("Perigo");
     expect(container.querySelector(".card .res")?.textContent).toBe("1 aviso(s) ativo(s) na sua localização · fonte INMET");
-    expect(container.querySelector('.item[href="#sec-01"]')?.className).toContain("n2");
+    expect(container.querySelector('.item[href="#sec-01"]')?.className).toContain("n3");
   });
 });

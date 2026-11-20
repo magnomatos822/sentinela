@@ -7,7 +7,7 @@ import { Atencao, Bloco, Reserva } from "./blocosAmbiente";
 import { EstadoChip } from "./Estado";
 import { Faisca } from "./Tendencias";
 
-const CLASSE = ["n0", "n1", "n2"];
+const CLASSE = ["n0", "n1", "n2", "n3"];
 const n = (v: number | null | undefined, c = 1) => (v == null ? "—" : v.toFixed(c).replace(".", ","));
 const pct = (v: number | null | undefined, c = 1) => (v == null ? "—" : `${v > 0 ? "+" : ""}${n(v, c)}%`);
 const reais = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
@@ -53,7 +53,7 @@ export function Cadeia({ e }: { e: EconomiaCard }) {
 }
 
 /** Indicador do Statuspage (none/minor/major/critical) no estado do painel; sem leitura = Sem dados. */
-const nivelStatus = (ind: string | null, erro: string | null): Nivel => (erro || !ind ? null : ind === "none" ? 0 : ind === "minor" ? 1 : 2);
+const nivelStatus = (ind: string | null, erro: string | null): Nivel => (erro || !ind ? null : ind === "none" ? 0 : ind === "minor" ? 1 : ind === "major" ? 2 : 3);   // Statuspage: minor / major / critical
 
 function Pagamentos({ p }: { p: NonNullable<EconomiaCard["pagamentos"]> }) {
   const r = p.relatos;
@@ -62,8 +62,8 @@ function Pagamentos({ p }: { p: NonNullable<EconomiaCard["pagamentos"]> }) {
     detalhe: <>{s.erro ? `status indisponível (${s.erro})` : s.descricao || s.indicador}
       {!s.conta && <small className="fraco"> · informativo (vive com manutenções regionais)</small>}</>,
   }));
-  if (p.internet) linhas.push({ nome: "Internet da sua região", nivel: p.internet === "queda" ? 2 : p.internet === "instavel" ? 1 : 0, detalhe: p.internet });
-  if (p.energia) linhas.push({ nome: "Energia (ONS)", nivel: p.energia === "queda" ? 2 : 0, detalhe: p.energia });
+  if (p.internet) linhas.push({ nome: "Internet da sua região", nivel: p.internet === "queda" ? 3 : p.internet === "instavel" ? 1 : 0, detalhe: p.internet });
+  if (p.energia) linhas.push({ nome: "Energia (ONS)", nivel: p.energia === "queda" ? 3 : 0, detalhe: p.energia });
   return (
     <>
       <Tabela rotulo="Meios de pagamento e o que eles precisam" colunas={[["Serviço"], ["Estado"], ["Detalhe"]]}>

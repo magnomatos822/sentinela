@@ -10,8 +10,7 @@ export async function decifrar(pacote, senha, c = globalThis.crypto) {
   return abrir(pacote, await derivar(senha, pacote, c), c);
 }
 
-const NIVEL = ["Normal", "Atenção", "Perigo"];
-const CLASSE = ["n0", "n1", "n2"];
+import { CLASSE, NIVEL } from "./escala.js";
 
 function el(tag, classe, texto) {
   const e = document.createElement(tag);

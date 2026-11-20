@@ -1,6 +1,7 @@
 // Decifragem no aparelho (fase T), compartilhada pela pagina de crise e pelo Modo Rua.
 // v2 (binario, backend/app/crise.py: cifrar_v2): "SNT2" | iteracoes uint32 BE | sal 16 | iv 12 | AES-GCM(gzip(JSON)).
 // v1 (JSON com base64): mantido para o kit do pendrive e para a transicao.
+import { normalizarEscala } from "./escala.js";
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const paraB64 = (u8) => btoa(String.fromCharCode(...u8));
 const MAGICO = [83, 78, 84, 50]; // "SNT2"
@@ -60,7 +61,7 @@ export async function abrir(pacote, chave, c = globalThis.crypto) {
   const aes = h.v === 3 ? await chaveV3(h, chave, c) : chave;
   const claro = new Uint8Array(await c.subtle.decrypt({ name: "AES-GCM", iv: h.iv }, aes, h.dados));
   const texto = new TextDecoder().decode(h.v >= 2 ? await descomprimir(claro) : claro);
-  return JSON.parse(texto);
+  return normalizarEscala(JSON.parse(texto));   // pacote antigo (escala de 3): 2 = vermelho vira 3
 }
 
 /** Baixa um arquivo de dados: v2 (.bin) primeiro; sem ele, o v1 (retrato.json). `cache: "no-cache"` revalida pelo
