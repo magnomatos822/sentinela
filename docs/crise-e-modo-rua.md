@@ -99,6 +99,18 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
     indicadores e 7 dias; normal: plano, indicadores, "Vantagem de hoje" (até 3 tarefas das tendências: abastecer, água
     para 3 dias, lanterna, repelente, remédios de uso contínuo) e 7 dias. Deduzido nunca muda o nível. Tarefa marcada
     como feita fica só no aparelho (`rua-feito`, 7 dias; ação `feito`).
+  - **Tempestade com raios (11/2026).**
+    - O pacote leva `rua.tempestade`: até 6 células a ≤ 150 km, com posição, raio, velocidade, rumo, intensidade, salto
+      e a hora da observação.
+    - No aparelho:
+      - `primeiraChegada` / `chegadaNoPonto` (`logica.js`) recalculam a chegada para a posição atual. A célula anda com
+        o relógio, sem rede.
+      - A ficha `tempestade` (`cenarios.js`, prioridade 0, destino abrigo) entra com chegada em ≤ 60 min: Alerta; forte
+        com salto em ≤ 30 min: Perigo.
+      - A faixa diz quando chega e de que lado. O cartão mostra a hora, a velocidade e a idade da observação.
+    - O motor adiante (`adiante.js`) tem o sinal com prazo para chegar em casa, com paridade com o painel.
+    - O vigia na nuvem não baixa GLM: sem casa no ar, não há tempestade no Modo Rua.
+    - O pacote também leva `rua.pontos.alagou`: os pontos que já alagaram perto da casa, usados no desvio da Viagem.
   - **Escala de 4 níveis e dado velho (11/2026):** faixa, cartões e sinais com Normal/Atenção/Alerta/Perigo, cada um com
     forma e palavra (`NIVEIS` e `seloNivel` em `telas.js`; losango `alerta` em `icones.js`); pacote antigo (sem
     `escala`) convertido em `cofre.abrir` (`crise/public/escala.js`); risco da rota na Viagem com Perigo para Grande Perigo

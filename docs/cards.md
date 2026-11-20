@@ -128,6 +128,54 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   Defesa Civil (sazonalidade por mês e totais, base com atraso explícito) e `recursos` (limpeza de canais e lagoas) como
   contexto. Os quatro blocos são `opcionais` no `consultar` e só contam em "saúde das fontes" onde cobrem. Nos testes, o
   `conftest` corta a rede de `observatorio.http_get`.
+- **Tempestade se aproximando (11/2026, `app/raios.py`, `/api/tempestade`).**
+  - **Fonte: raios do satélite GOES-19 GLM (NOAA).** Bucket público `noaa-goes19`, arquivos de 20 s, sem chave.
+    - Cobertura do GOES-Leste: lat −54..54, lon −140..−10. Fora dela, "fonte não cobre sua região".
+    - O RainViewer não cobre Fortaleza; o Blitzortung proíbe uso para alerta.
+  - **Leitura econômica.** `pyfive` lê o netCDF4 por faixas HTTP (`LeitorFaixas`, blocos de 8 KB): só as variáveis de
+    raio descem, ~150 KB dos ~520 KB do arquivo.
+    - O `pyfive` puxa numpy, numcodecs e fsspec.
+  - **Thread `Vigia` com dois modos.**
+    - Vigilância: 1 arquivo a cada 10 min.
+    - Ativo: lê todos os arquivos. Liga com raio a ≤ 300 km de um ponto vigiado, previsão de trovoada (95/96/99) ou
+      CAPE ≥ 1000; fica ligado por mais 2 h.
+    - Pontos vigiados: `.env`, casas, e os consultados no painel nos últimos 30 min (arredondados, só em memória).
+  - **Células e chegada.**
+    - Células por janela de 10 min (união a ≤ 15 km), rastreadas em 4 janelas (velocidade e rumo por média ponderada).
+    - Chegada por extrapolação em linha reta (raio + 5 km).
+    - Salto de raios = taxa ≥ 2× e ≥ 5/min.
+  - **Nível.**
+    - Raio a ≤ 5/10/20 km: Perigo/Alerta/Atenção.
+    - Chegada em ≤ 60 min: Alerta.
+    - Forte com salto chegando em ≤ 30 min: Perigo.
+  - **Efeitos.** Rajada e chuva previstas para a hora de chegada (Open-Meteo), e "já alagou perto" (≤ 2 km).
+  - **Onde aparece.**
+    - Card Tempo, nível somado em `nivelLocal.deTempo`.
+    - Chip na barra.
+    - Camada "Raios e tempestades" do mapa de situação.
+    - Sinal `tempestade` do motor adiante, com a chegada recalculada no aparelho por `chegadaNoPonto`; a mesma conta
+      existe em Python, TS e JS.
+    - ntfy por casa (`alertas.laco_tempestade`, a cada 2 min só com o modo ativo, uma vez por célula, sem localização
+      no texto).
+  - **Limites.** Tempestade sem raios não aparece (vale a previsão). O vigia do GitHub não recebe tempestades.
+- **Onde já alagou (11/2026, `app/alagamentos.py`, `/api/alagamentos`).**
+  - **Histórico próprio.**
+    - A tabela `alagamentos` é alimentada pelos ciclos do servidor: `rua.montar`, para o ponto do `.env` e as casas,
+      grava os alagamentos do TomTom (categoria 11).
+    - Pontos a ≤ 150 m viram um só; `dias` conta dias distintos.
+    - Guarda o incidente público, nunca a posição do usuário. Rotas sob demanda não gravam.
+  - **Camadas oficiais.**
+    - Ficam em `ALAGAMENTO_FONTES` (`config.py`), por código IBGE: Fortaleza, PIRF ZEIS Pirambu (13 pontos) e Lagamar
+      (2 áreas), levantamento UECE 2019.
+    - O portal CKAN não declara licença nesses conjuntos: dado público, citado com a fonte.
+    - Cache em disco sem prazo.
+    - Fora da cobertura, a nota diz que só há o histórico próprio.
+  - **Onde aparece.**
+    - Camada "Já alagou" no mapa de situação: desligada no padrão; liga sozinha com tempestade chegando, a menos que a
+      pessoa a desligue.
+    - Bloco fechado "Onde já alagou perto" no card Riscos.
+    - Pacote do Modo Rua (`rua.pontos.alagou`, até 60, no `pontos.bin`).
+    - Desvio na rota com chuva forte (`docs/viagem.md`).
 - Gráficos de tempo usam `frontend/src/componentes/SerieTempo.tsx`: passado apagado, linha "agora", previsão
   viva, fuso do navegador. Janelas por tipo de dado: previsão = "agora + o que vem" (com contexto do passado);
   eventos = "o que aconteceu" (recente em destaque). Cards novos seguem o mesmo componente.

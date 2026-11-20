@@ -44,6 +44,8 @@ Regras:
 - Todo trajeto do Modo Rua, a pé e de carro, inclusive no recálculo (`calcularRota` em `rua/viagem-ui.js`; o Ir do
   plano e os pontos da aba Perto usam o mesmo motor): a origem vai ao Valhalla/OSRM com 3 casas (~100 m).
 - Mapa do modo dirigindo: o servidor de peças (OpenFreeMap) vê a área do mapa.
+- Rota com chuva forte: os quadrados em volta dos pontos que já alagaram perto do trajeto (incidentes públicos) vão ao
+  Valhalla como `exclude_polygons`.
 - Contas: a casa cadastrada fica gravada cifrada (`CASAS_CHAVE`); a posição do GPS nunca é gravada.
 
 ### Como um card obtém a localização
@@ -84,6 +86,9 @@ Regras:
   de sala de controle (ISA-101, ISA-18.2, FEMA Lifelines como referência): só o anormal ganha cor; posição fixa (cards por contexto no
   topo da Visão geral, na ordem dos contextos); dado velho marcado no lugar (`frescor.ts` / `frescorPacote` no Modo Rua); alarme novo até dar ciência
   (`ciencia.ts`). Mapa novo desenha com `frontend/src/camadas.ts`, não com código próprio.
+- Tempestade e alagamento (11/2026): raios do GOES-19 GLM em `app/raios.py` (thread `Vigia`, leitura por faixas com
+  `pyfive`; banda baixa em vigilância, todos os arquivos só no modo ativo) e onde já alagou em `app/alagamentos.py`
+  (histórico próprio gravado só pelos ciclos do servidor + camadas oficiais por código IBGE). Detalhes em `docs/cards.md`.
 - Toda rota da API nasce protegida por login (varredura em `tests/test_contas.py`); `ADMIN` e `INTERNOS` em `api.py`.
 - Nos testes não há rede: o `conftest` desliga o login, limpa a memória do cache, usa um banco novo, corta a rede do
   Observatório e bloqueia envio ao ntfy.

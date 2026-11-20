@@ -71,3 +71,20 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   vale até 2030 — trocar pelo WMM2030 então); o rumo do GPS já é verdadeiro. Nota de teste: o Firefox sem tela não captura WebGL; para ver o mapa numa captura, copie o canvas com
   `preserveDrawingBuffer` para uma imagem. Lógica pura em `rua/viagem.js` (testes em `frontend/src/viagem.test.js` com respostas reais salvas em
   `frontend/src/teste/viagem/`). Fora do escopo por exigirem chave numa página pública: TomTom (interdições) e FIRMS.
+- **Chuva forte e pontos que já alagaram (11/2026).**
+  - `chuvaForte(pacote)` em `viagem.js` liga com qualquer um destes:
+    - diagnóstico de chuva/tempestade;
+    - célula com raios no pacote;
+    - previsão ≥ 10 mm/h nas próximas 3 h.
+  - **Desvio.** `areasEvitar` monta quadrados de ~60 m nos pontos que já alagaram no corredor entre origem e destino:
+    - corredor de 2 km ou 15 % do trajeto;
+    - os mais frequentes primeiro, até 40;
+    - sem bloquear a saída e a chegada.
+  - **Rota.** A rota vai primeiro ao Valhalla com `exclude_polygons` (o OSRM não aceita área a evitar).
+    - Sem rota assim, cai na normal e o plano avisa.
+    - O recálculo fora da rota mantém o desvio.
+    - Os quadrados (pontos públicos de alagamento perto do trajeto) vão ao Valhalla junto com a origem de 3 casas.
+  - **Alerta no plano.** Ponto que já alagou a ≤ 50 m da rota (`alagouNaRota`) vira alerta no km: Alerta com chuva forte,
+    senão Atenção. Fonte "histórico de alagamentos".
+  - **Origem dos dados.** Vêm de `rua.pontos.alagou` (pontos.bin), passados por `planejar(..., r)` pela aba Viagem e pelo
+    Ir do plano. Testes em `frontend/src/viagemAlagou.test.js`.
