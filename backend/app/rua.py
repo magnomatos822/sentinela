@@ -13,7 +13,7 @@ import re
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from . import ambiente, avisos, cache, conectividade, infraestrutura, local, noticias, raios, tempo
+from . import alagamentos, ambiente, avisos, cache, conectividade, infraestrutura, local, noticias, raios, tempo
 from .config import VIGIA_SITE, AMARELO, LIMIAR, RUA_CHUVA_FORTE_MMH, RUA_DESORDEM_FONTES, RUA_DESORDEM_H, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO, LARANJA
 from .util import get_json
 
@@ -320,6 +320,8 @@ def montar(lat, lon):
     av = _seguro(lambda: avisos.para_ponto(lat, lon))
     noti = _seguro(lambda: noticias.para_ponto(lat, lon))
     t = _seguro(lambda: tempo.para_ponto(lat, lon))
+    # historico de alagamentos: so os ciclos do servidor (ponto do .env e casas) gravam; rotas sob demanda nao
+    _seguro(lambda: alagamentos.registrar((infra or {}).get("vias")))
     diag = diagnostico(energia=(infra or {}).get("energia") if infra and not (infra.get("erros") or {}).get("energia") else None,
                        regional=_seguro(lambda: conectividade.regional_para(lat, lon)),
                        avisos_ativos=[{**a, "fonte": av.get("fonte")} for a in av.get("ativos") or [] if a.get("atinge")] if av else None,
@@ -328,7 +330,7 @@ def montar(lat, lon):
                        fogo=_seguro(lambda: ambiente.fogo(lat, lon)), vias=(infra or {}).get("vias"))
     return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "previsao": previsao_compacta(t),
             "tempestade": _seguro(lambda: tempestade_compacta(raios.para_ponto(lat, lon))),
-            "pontos": pontos(lat, lon),
+            "pontos": {**pontos(lat, lon), "alagou": _seguro(lambda: alagamentos.compacto(lat, lon))},
             "gerado": datetime.now(timezone.utc).isoformat(),
             # vigia na nuvem: a pagina busca este endereco e usa o diagnostico mais novo (casa sem luz = so o vigia)
             "vigia_url": f"https://{VIGIA_SITE}.web.app/vigia.bin" if VIGIA_SITE else None}

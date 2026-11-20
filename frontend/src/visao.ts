@@ -2,7 +2,7 @@
 // "desde sua ultima visita". Tudo a partir dos cards ja calculados para a posicao do usuario.
 import type { Periodico } from "./api";
 import { servicosEmCrise } from "./servicos";
-import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, Tempestade, TempoCard, Tendencias } from "./tipos";
+import type { Alagamentos, Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, Tempestade, TempoCard, Tendencias } from "./tipos";
 import { ALERTA, ATENCAO, NORMAL, PERIGO, nivelAviso } from "./tipos";
 
 export interface Cards {
@@ -17,6 +17,7 @@ export interface Cards {
   tendencias?: Periodico<Tendencias>;
   economia?: Periodico<EconomiaCard>;
   tempestade?: Periodico<Tempestade>;
+  alagamentos?: Periodico<Alagamentos>;
 }
 
 /** Resposta sem a estrutura esperada (ex.: {} de um servidor com problema) conta como "sem dados", nao quebra a tela. */
@@ -29,6 +30,7 @@ export function validos(c: Cards): Cards {
     tendencias: (d: Tendencias) => !!d.erros,
     economia: (d: EconomiaCard) => !!d.erros && !!d.cadeia,
     tempestade: (d: Tempestade) => Array.isArray(d.celulas) && Array.isArray(d.motivos),
+    alagamentos: (d: Alagamentos) => Array.isArray(d.pontos) && Array.isArray(d.areas),
   };
   const saida: Cards = {};
   for (const k of Object.keys(c) as (keyof Cards)[]) {

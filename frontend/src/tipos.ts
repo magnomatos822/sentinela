@@ -869,6 +869,15 @@ export interface CelulaTempestade {
   trilha: { lat: number; lon: number }[];
   dist_km: number; de: string; chega: boolean; eta_min: number | null; menor_km: number;      // de = de que lado ela esta
 }
+/** Onde ja alagou (/api/alagamentos): historico proprio (vezes = dias distintos) e camadas oficiais da cidade. */
+export interface PontoAlagou {
+  lat: number; lon: number; rua: string | null; km: number; fonte: string; oficial: boolean;
+  vezes?: number; primeiro?: string; ultimo?: string; ano?: number;
+}
+export interface Alagamentos {
+  pontos: PontoAlagou[]; areas: { poligono: [number, number][]; nome: string; fonte: string; ano: number; km: number }[];
+  fontes: string[]; cobertura_oficial: boolean; raio_km: number; erros: string[]; nota: string | null;
+}
 export interface Tempestade {
   cobertura: boolean; ativo: boolean; atraso_s?: number | null;
   celulas: CelulaTempestade[]; raios: { lat: number; lon: number; idade_min: number }[];

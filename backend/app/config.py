@@ -275,3 +275,23 @@ VIAS_NOVAS_MIN = 3                    # ...e tantas novas -> amarelo (as antigas
 VIAS_CACHE_S = 300
 RISCOS_MUNDO_LENTOS = ("DR",)        # eventos lentos (seca): no "mundo" so se forem no pais do usuario
 RISCOS_GDACS_KM = 500                 # desastre GDACS conta como "perto" se voce esta na area dele ou a ate isso do ponto
+
+# Onde ja alagou (app/alagamentos.py): historico proprio (alagamentos do TomTom gravados nos ciclos do servidor, nunca
+# a posicao do usuario) + camadas oficiais por municipio (so dentro da cobertura, regra 3).
+ALAG_FUNDIR_M = 150                   # ocorrencias a ate isso viram o mesmo ponto (dias distintos somam)
+ALAG_RAIO_KM = 15                     # /api/alagamentos: pontos e areas ate isso do ponto
+ALAG_EFEITO_KM = 2                    # tempestade: "ja alagou perto" se ha ponto ate isso
+ALAG_RUA_MAX = 60                     # Modo Rua (pontos.bin): os mais frequentes perto da casa
+ALAG_OFICIAL_CACHE_S = 30 * 86400     # camadas oficiais mudam devagar (levantamentos)
+ALAGAMENTO_FONTES = (
+    # Prefeitura de Fortaleza, Plano Integrado de Regularizacao Fundiaria (PIRF) das ZEIS, levantamento UECE 2019.
+    # Portal de dados abertos (CKAN) sem licenca declarada no conjunto: dado publico, usado com a fonte citada.
+    {"id": "fortaleza-pirambu", "ibge": ("2304400",), "nome": "ZEIS Pirambu: ponto de alagamento",
+     "fonte": "Prefeitura de Fortaleza (PIRF ZEIS, UECE 2019)", "ano": 2019,
+     "url": "https://dados.fortaleza.ce.gov.br/dataset/e8e4261d-ac63-44d9-aaa1-ea35d132a063/resource/"
+            "2a7b69a2-d519-47ab-af01-c5b1fa125e9b/download/pirf-zeis-pirambu-pontos-de-alagamento-zeis-pirambu.geojson"},
+    {"id": "fortaleza-lagamar", "ibge": ("2304400",), "nome": "ZEIS Lagamar: área de alagamento",
+     "fonte": "Prefeitura de Fortaleza (PIRF ZEIS, UECE 2019)", "ano": 2019,
+     "url": "https://dados.fortaleza.ce.gov.br/dataset/c45ebe54-e0ca-4f42-9224-f10c0950af57/resource/"
+            "85ecc622-3958-4f22-b732-e0032be357e8/download/pirf-zeis-lagamar-area-de-alagamento-zeis-lagamar.geojson"},
+)

@@ -1,7 +1,7 @@
 import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import type { ReactNode } from "react";
 import { useJanela } from "../janela";
-import type { Chuva, Desastre, Detalhe, RiscosCard } from "../tipos";
+import type { Alagamentos, Chuva, Desastre, Detalhe, RiscosCard } from "../tipos";
 import { Atencao, Bloco, BlocoFogo, BlocoRios, BlocoSismos, Reserva } from "./blocosAmbiente";
 import { MapaRiscos } from "./MapaRiscos";
 import { BlocoChuvaMunicipal, BlocoOcorrencias, BlocoRecursos } from "./Observatorio";
@@ -84,7 +84,35 @@ export function semOcorrencia(r: RiscosCard): string[] {
   return vazios;
 }
 
-export function PainelRiscos({ dados, erro, detalhes }: { dados: RiscosCard | null; erro: string | null; detalhes: Detalhe[] }) {
+const km = (v: number) => (v < 1 ? `${Math.round(v * 1000)} m` : `${num(v)} km`);
+const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+/** Onde ja alagou perto: historico proprio (vezes = dias em que alagou) primeiro, depois a camada oficial da cidade. */
+export function BlocoAlagou({ a }: { a: Alagamentos }) {
+  const proprios = a.pontos.filter((p) => !p.oficial).slice(0, 8);
+  const oficiais = [...a.pontos.filter((p) => p.oficial), ...a.areas.map((x) => ({ rua: x.nome, km: x.km, ano: x.ano }))]
+    .sort((x, y) => x.km - y.km).slice(0, 5);
+  return (
+    <>
+      {proprios.length ? (
+        <ul className="alagou-lista">
+          {proprios.map((p, i) => (
+            <li key={i}>{`${p.rua || "Ponto sem nome"}: alagou em ${p.vezes} dia${p.vezes === 1 ? "" : "s"}${p.ultimo ? `, último ${data(p.ultimo)}` : ""} (a ${km(p.km)})`}</li>
+          ))}
+        </ul>
+      ) : <div className="amb-na">{`Nenhum alagamento gravado a até ${a.raio_km} km ainda: o histórico cresce a cada chuva.`}</div>}
+      {oficiais.length > 0 && (
+        <>
+          <div className="fraco">Levantamento oficial da cidade:</div>
+          <ul className="alagou-lista">{oficiais.map((p, i) => <li key={i}>{`${p.rua} (a ${km(p.km)}${p.ano ? `, ${p.ano}` : ""})`}</li>)}</ul>
+        </>
+      )}
+      <div className="sub">{`Fontes: ${a.fontes.length ? a.fontes.join("; ") : "histórico do Sentinela (alagamentos do TomTom)"}.`}{a.nota ? ` ${a.nota}` : ""}</div>
+    </>
+  );
+}
+
+export function PainelRiscos({ dados, erro, detalhes, alagamentos = null }: { dados: RiscosCard | null; erro: string | null; detalhes: Detalhe[]; alagamentos?: Alagamentos | null }) {
   const { janela } = useJanela();
   if (!dados) return <Reserva erro={erro} detalhes={detalhes} oque="riscos naturais" />;
   const e = dados.erros;
@@ -135,6 +163,11 @@ export function PainelRiscos({ dados, erro, detalhes }: { dados: RiscosCard | nu
         {(e.ocorrencias || dados.ocorrencias?.cobertura) && (
           <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias} fechado>
             {dados.ocorrencias?.cobertura && <BlocoOcorrencias o={dados.ocorrencias} />}
+          </Bloco>
+        )}
+        {alagamentos && (
+          <Bloco titulo="Onde já alagou perto" fechado>
+            <BlocoAlagou a={alagamentos} />
           </Bloco>
         )}
         {(e.recursos || dados.recursos?.cobertura) && (

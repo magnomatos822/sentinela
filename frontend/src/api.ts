@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EVENTO_SESSAO } from "./conta";
 import type { Lugar } from "./useLocalizacao";
-import type { Aeronaves, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, RadarChuva, Tempestade, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Alagamentos, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, RadarChuva, Tempestade, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -203,6 +203,12 @@ export const urlEmbarcacoes = (p: Ponto | null) =>
 export function useEmbarcacoes(p: Ponto | null, intervalo = INTERVALO_EMBARCACOES_MS, ativo = true) {
   const url = urlEmbarcacoes(p);
   return usePeriodico(ativo ? url : null, (s) => getJson<Embarcacoes>(url, s), intervalo);
+}
+
+export const INTERVALO_ALAGAMENTOS_MS = 1_800_000;
+export function useAlagamentos(p: Ponto | null) {
+  const url = p ? `/api/alagamentos?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}` : "/api/alagamentos";
+  return usePeriodico(url, (s) => getJson<Alagamentos>(url, s), INTERVALO_ALAGAMENTOS_MS);
 }
 
 export const INTERVALO_TEMPESTADE_MS = { ativo: 120_000, vigia: 600_000 };

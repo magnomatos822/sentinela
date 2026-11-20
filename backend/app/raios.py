@@ -22,7 +22,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 from . import cache, config
-from .config import (AMARELO, LARANJA, RAIOS_ATIVO_DEPOIS_S, RAIOS_BLOCO, RAIOS_BUCKET, RAIOS_CAPE_GATILHO, RAIOS_CELULA_KM,
+from .config import (ALAG_EFEITO_KM, AMARELO, LARANJA, RAIOS_ATIVO_DEPOIS_S, RAIOS_BLOCO, RAIOS_BUCKET, RAIOS_CAPE_GATILHO, RAIOS_CELULA_KM,
                      RAIOS_COBERTURA, RAIOS_ETA_MIN, RAIOS_HORIZONTE_MIN, RAIOS_JANELA_S, RAIOS_JANELAS, RAIOS_LIGACAO_KM,
                      RAIOS_MARGEM_KM, RAIOS_MEMORIA_S, RAIOS_NIVEL_KM, RAIOS_PERTO_KM, RAIOS_PONTO_TTL_S, RAIOS_SALTO_X,
                      RAIOS_TAXA, RAIOS_VIGILANCIA_S, RAIOS_VINDO_KM, TIMEOUT, UA, VERDE, VERMELHO)
@@ -459,6 +459,14 @@ def para_ponto(lat, lon, v=None, agora=None, previsao_hora=None):
                 efeitos.append(f"Rajadas de até {h['rajada']:.0f} km/h previstas para a chegada (Open-Meteo): galhos, placas e fios.")
             if h and (h.get("chuva") or 0) >= 5:
                 efeitos.append(f"Chuva de até {h['chuva']:.0f} mm/h prevista: ruas podem alagar em pontos baixos e perto de canais.")
+        if chegando:
+            try:
+                from . import alagamentos
+                frase = alagamentos.efeito(ponto[0], ponto[1], ALAG_EFEITO_KM)
+            except Exception:
+                frase = None
+            if frase:
+                efeitos.append(frase)
     ultimo = v.ultimo_arquivo
     t_ultimo = inicio_do_nome(ultimo) if ultimo else None
     return {"cobertura": True, "ativo": v.ativo(), "atraso_s": round(agora - t_ultimo.timestamp()) if t_ultimo else None,

@@ -1,5 +1,5 @@
 import type { Periodico } from "../api";
-import { cls, type Tempestade, type Avisos, type Conectividade, type InfraCard, type Municipal, type MarCosta, type NoticiasCard, type Tendencias, type EconomiaCard, type RiscosCard, type SaudeCard, type Setor as SetorT, type TempoCard } from "../tipos";
+import { cls, type Alagamentos, type Tempestade, type Avisos, type Conectividade, type InfraCard, type Municipal, type MarCosta, type NoticiasCard, type Tendencias, type EconomiaCard, type RiscosCard, type SaudeCard, type Setor as SetorT, type TempoCard } from "../tipos";
 import { MapaAereo } from "./MapaAereo";
 import { PainelAvisos } from "./PainelAvisos";
 import { PainelConectividade } from "./PainelConectividade";
@@ -28,9 +28,9 @@ export function MemoriaCrise({ velho }: { velho?: string | null }) {
   );
 }
 
-export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade, infra, noticias, tendencias, economia, municipal, tempestade, padrao = false, ancora }: {
+export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade, infra, noticias, tendencias, economia, municipal, tempestade, alagamentos, padrao = false, ancora }: {
   setor: SetorT; avisos?: Periodico<Avisos>; tempo?: Periodico<TempoCard>; saude?: Periodico<SaudeCard>; riscos?: Periodico<RiscosCard>;
-  mar?: Periodico<MarCosta>; conectividade?: Periodico<Conectividade>; infra?: Periodico<InfraCard>; noticias?: Periodico<NoticiasCard>; tendencias?: Periodico<Tendencias>; economia?: Periodico<EconomiaCard>; municipal?: Periodico<Municipal>; tempestade?: Periodico<Tempestade>; padrao?: boolean;
+  mar?: Periodico<MarCosta>; conectividade?: Periodico<Conectividade>; infra?: Periodico<InfraCard>; noticias?: Periodico<NoticiasCard>; tendencias?: Periodico<Tendencias>; economia?: Periodico<EconomiaCard>; municipal?: Periodico<Municipal>; tempestade?: Periodico<Tempestade>; alagamentos?: Periodico<Alagamentos>; padrao?: boolean;
   ancora?: (chave: string) => string | null; // link para outro card (ex.: recomendacao de saude que vem de Tempo) // padrao = sem posicao do navegador (reserva do .env)
 }) {
   return (
@@ -56,7 +56,8 @@ export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade,
         tempestade={tempestade?.dados && Array.isArray(tempestade.dados.celulas) ? tempestade.dados : null}
         tendencias={tendencias?.dados ?? null} municipal={municipal?.dados ?? null} />}
       {setor.chave === "saude" && <PainelSaude dados={saude?.dados ?? null} erro={saude?.erro ?? null} detalhes={setor.detalhes} ancora={ancora} />}
-      {setor.chave === "riscos" && <PainelRiscos dados={riscos?.dados ?? null} erro={riscos?.erro ?? null} detalhes={setor.detalhes} />}
+      {setor.chave === "riscos" && <PainelRiscos dados={riscos?.dados ?? null} erro={riscos?.erro ?? null} detalhes={setor.detalhes}
+        alagamentos={alagamentos?.dados && Array.isArray(alagamentos.dados.pontos) ? alagamentos.dados : null} />}
       {setor.chave === "economia" && <PainelEconomia dados={economia?.dados ?? null} erro={economia?.erro ?? null} detalhes={setor.detalhes} />}
       {setor.chave === "noticias" && <PainelNoticias dados={noticias?.dados ?? null} erro={noticias?.erro ?? null} detalhes={setor.detalhes} />}
       {setor.chave === "mar" && <PainelMar dados={mar?.dados ?? null} erro={mar?.erro ?? null} detalhes={setor.detalhes} />}

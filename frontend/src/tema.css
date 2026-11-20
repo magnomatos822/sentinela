@@ -709,3 +709,10 @@ font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--c);border:1px so
 .celula-cone{fill:var(--n2);fill-opacity:.08;stroke:var(--n2);stroke-width:1;stroke-dasharray:5 5}.celula-cone.chega{fill-opacity:.16}
 .leg-simbolo.l-tempestade{background:color-mix(in srgb,var(--n2) 25%,transparent);border:1.5px solid var(--n2)}
 @media (max-width:620px){.bs-tempestade{min-width:0;overflow:hidden;text-overflow:ellipsis}}
+/* onde ja alagou: historico, nao estado (azul do acento, nunca cor de nivel); maior/mais opaco = mais vezes */
+.alagou{fill:var(--acento);fill-opacity:.35;stroke:var(--acento);stroke-width:1.5}
+.alagou.frequente{fill-opacity:.65;stroke-width:2}
+.alagou.oficial{fill-opacity:.1;stroke-dasharray:3 2}
+.alagou-area{fill:var(--acento);fill-opacity:.15;stroke:var(--acento);stroke-width:1;stroke-dasharray:4 3}
+.leg-simbolo.l-alagou{width:12px;height:12px;border-radius:50%;background:color-mix(in srgb,var(--acento) 40%,transparent);border:1.5px solid var(--acento)}
+.alagou-lista{margin:4px 0 0;padding-left:18px}.alagou-lista li{margin:2px 0}

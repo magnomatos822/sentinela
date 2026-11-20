@@ -6,7 +6,7 @@ import { corSegura } from "./avisos";
 import { D, FORMA_NIVEL } from "./icones";
 import { el, ll } from "./mapaBase";
 import { nivelAviso } from "./tipos";
-import type { Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco, Tempestade } from "./tipos";
+import type { Alagamentos, Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco, Tempestade } from "./tipos";
 
 type Sismo = SismosBloco[number];
 
@@ -137,6 +137,23 @@ const andar = (p: { lat: number; lon: number }, graus: number, km: number): [num
 ];
 
 /** Tempestades com raios (GOES-19): raios dos ultimos 30 min pela idade, area da celula, trilha e cone da proxima 1 h. */
+const diaMes = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+
+/** Onde ja alagou: pontos (historico proprio: maior e mais forte quanto mais vezes; oficial: contorno) e areas oficiais. */
+export function desenharAlagamentos(g: L.LayerGroup, a: Alagamentos): boolean {
+  for (const x of a.areas) {
+    L.polygon(x.poligono, { className: "alagou-area" }).bindPopup(balao(x.nome, `${x.fonte}`), OPCOES_BALAO).addTo(g);
+  }
+  for (const p of a.pontos) {
+    const vezes = p.vezes ?? 0;
+    L.circleMarker([p.lat, p.lon], { radius: p.oficial ? 5 : Math.min(9, 4 + vezes), className: `alagou${p.oficial ? " oficial" : vezes >= 3 ? " frequente" : ""}` })
+      .bindPopup(balao(p.rua || "Ponto de alagamento",
+        p.oficial ? `Levantamento oficial${p.ano ? ` de ${p.ano}` : ""}` : `Alagou em ${vezes} dia${vezes === 1 ? "" : "s"}${p.ultimo ? `; último ${diaMes(p.ultimo)}` : ""}`,
+        p.fonte), OPCOES_BALAO).addTo(g);
+  }
+  return a.pontos.length + a.areas.length > 0;
+}
+
 export function desenharTempestade(g: L.LayerGroup, t: Tempestade, limites: L.LatLngBounds | null = null): boolean {
   for (const r of t.raios) {
     L.circleMarker([r.lat, r.lon], { radius: 2, className: `raio-glm idade-${r.idade_min <= 10 ? 0 : r.idade_min <= 20 ? 1 : 2}`, interactive: false }).addTo(g);
