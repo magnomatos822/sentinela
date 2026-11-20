@@ -1,4 +1,4 @@
-import { useAvisos, useConectividade, useEstado, useOffline, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
+import { useTempestade, useAvisos, useConectividade, useEstado, useOffline, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
 import { ajustarEstado, deAvisos, deConectividade, deEconomia, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
 import { BarraAbas } from "./componentes/BarraAbas";
 import { BarraStatus } from "./componentes/BarraStatus";
@@ -40,13 +40,14 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
   const tendencias = useTendencias(loc.ponto);
   const municipal = useMunicipal(loc.ponto);
   const economia = useEconomia(loc.ponto);
+  const tempestade = useTempestade(loc.ponto);
   const estado = leitura.estado && ajustarEstado(leitura.estado, {
-    avisos: deAvisos(avisos.dados), clima: deTempo(tempo.dados), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados), conectividade: deConectividade(conect.dados, infra.dados), noticias: deNoticias(noticias.dados), economia: deEconomia(economia.dados),
+    avisos: deAvisos(avisos.dados), clima: deTempo(tempo.dados, tempestade.dados && Array.isArray(tempestade.dados.celulas) ? tempestade.dados : null), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados), conectividade: deConectividade(conect.dados, infra.dados), noticias: deNoticias(noticias.dados), economia: deEconomia(economia.dados),
   });
   const ids = estado ? ["sec-00", ...estado.setores.map((s) => idAba(s.codigo))] : undefined;
   const aba = useHashAba(ids);
   useVersaoCiencia();   // a barra conta de novo quando alguem da ciencia na Visao geral
-  const cards = { avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia };
+  const cards = { avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia, tempestade };
   const lugarChave = loc.lugar ? loc.lugar.nome : "minha";
 
   if (!estado) {
@@ -92,7 +93,7 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
           pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} offline={!!offline} />
         {eu?.admin && window.location.hash === "#pessoas" ? <Pessoas eu={eu} />
           : eu && window.location.hash === "#alertas" ? <PaginaAlertas temCasa={!!loc.casa} />
-          : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} senhaConta={senhaSessao} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
+          : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} senhaConta={senhaSessao} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} tempestade={tempestade} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
           cards={cards} />}
         <footer>
           Os níveis vêm de limiares fixos e seguem as quatro cores das fontes oficiais (INMET, MeteoAlarm, GDACS). São

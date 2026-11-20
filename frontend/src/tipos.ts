@@ -860,3 +860,18 @@ export interface RadarChuva {
   link: string;
   velho: boolean;
 }
+
+// GET /api/tempestade (backend/app/raios.py): tempestades com raios (GOES-19 GLM) perto do ponto
+export interface CelulaTempestade {
+  id: string; lat: number; lon: number; raio_km: number; raios_10min: number; taxa: number;   // taxa = raios/min
+  intensidade: "fraca" | "moderada" | "forte"; salto: boolean;                                // salto de raios: sinal de severa
+  vel_kmh: number | null; rumo: number | null;                                                // rumo = para onde vai (graus)
+  trilha: { lat: number; lon: number }[];
+  dist_km: number; de: string; chega: boolean; eta_min: number | null; menor_km: number;      // de = de que lado ela esta
+}
+export interface Tempestade {
+  cobertura: boolean; ativo: boolean; atraso_s?: number | null;
+  celulas: CelulaTempestade[]; raios: { lat: number; lon: number; idade_min: number }[];
+  raio_mais_perto_km?: number | null; nivel: Nivel; motivos: string[]; efeitos: string[];
+  fonte: string; erro?: string | null; observado?: string; nota: string;
+}

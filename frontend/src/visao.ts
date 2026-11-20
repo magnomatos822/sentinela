@@ -2,7 +2,7 @@
 // "desde sua ultima visita". Tudo a partir dos cards ja calculados para a posicao do usuario.
 import type { Periodico } from "./api";
 import { servicosEmCrise } from "./servicos";
-import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard, Tendencias } from "./tipos";
+import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, Tempestade, TempoCard, Tendencias } from "./tipos";
 import { ALERTA, ATENCAO, NORMAL, PERIGO, nivelAviso } from "./tipos";
 
 export interface Cards {
@@ -16,6 +16,7 @@ export interface Cards {
   noticias?: Periodico<NoticiasCard>;
   tendencias?: Periodico<Tendencias>;
   economia?: Periodico<EconomiaCard>;
+  tempestade?: Periodico<Tempestade>;
 }
 
 /** Resposta sem a estrutura esperada (ex.: {} de um servidor com problema) conta como "sem dados", nao quebra a tela. */
@@ -27,6 +28,7 @@ export function validos(c: Cards): Cards {
     infra: (d: InfraCard) => !!d.erros, noticias: (d: NoticiasCard) => !!d.erros && Array.isArray(d.linha),
     tendencias: (d: Tendencias) => !!d.erros,
     economia: (d: EconomiaCard) => !!d.erros && !!d.cadeia,
+    tempestade: (d: Tempestade) => Array.isArray(d.celulas) && Array.isArray(d.motivos),
   };
   const saida: Cards = {};
   for (const k of Object.keys(c) as (keyof Cards)[]) {
@@ -52,6 +54,7 @@ export function motivos(estado: Estado, c: Cards): Motivo[] {
     lista.push({ nivel: Math.max(ATENCAO, nivelAviso(a.grau)), texto: `${a.evento} (${a.severidade}) na sua localização`, card: "avisos", fonte: a.fonte });
   }
   add(c.tempo?.dados?.nivel, c.tempo?.dados?.motivos, "clima", "Open-Meteo");
+  if (c.tempestade?.dados?.cobertura) add(c.tempestade.dados.nivel, c.tempestade.dados.motivos, "clima", c.tempestade.dados.fonte);
   add(c.saude?.dados?.nivel, c.saude?.dados?.motivos, "saude", "várias (card Saúde)");
   add(c.riscos?.dados?.nivel, c.riscos?.dados?.motivos, "riscos", "várias (card Riscos)");
   if (c.mar?.dados?.litoral) add(c.mar.dados.nivel, c.mar.dados.motivos, "mar", "Open-Meteo Marine");
@@ -107,6 +110,11 @@ export const diaHora = (t: number) =>
   `${new Date(t).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")} ${new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
 
 export function eventos48h(c: Cards, agora: number): Evento[] {
+  // tempestade com raios a caminho (observada): a chegada prevista vira evento
+  const tp = c.tempestade?.dados;
+  const chegando = tp?.cobertura ? tp.celulas.find((x) => x.chega && x.eta_min != null) : null;
+  const evTempestade: Evento[] = chegando ? [{ ini: agora + (chegando.eta_min as number) * 60_000, fim: null, nivel: Math.max(1, tp!.nivel ?? 1),
+    rotulo: "Tempestade com raios", detalhe: `${chegando.intensidade}, vindo de ${chegando.de}${chegando.vel_kmh ? ` a ${chegando.vel_kmh} km/h` : ""}`, card: "clima" }] : [];
   const ate = agora + 48 * 3_600_000;
   const ev: Evento[] = [];
   const hora = (t: number) => diaHora(t);
@@ -143,6 +151,7 @@ export function eventos48h(c: Cards, agora: number): Evento[] {
     if (maior) ev.push({ ini: Date.parse(maior.t), fim: null, nivel: 0, rotulo: mar.sizigia?.ativa ? "Maior preamar (sizígia)" : "Maior preamar",
       detalhe: `${maior.altura >= 0 ? "+" : ""}${maior.altura.toFixed(1)} m`, card: "mar" });
   }
+  ev.push(...evTempestade);
   return ev.sort((a, b) => b.nivel - a.nivel || a.ini - b.ini).slice(0, MAX_EVENTOS).sort((a, b) => a.ini - b.ini);
 }
 

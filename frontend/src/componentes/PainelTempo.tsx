@@ -2,12 +2,13 @@
 import { Tab, Tabs } from "@mui/material";
 import { useState, type ReactNode } from "react";
 import { useJanela } from "../janela";
-import type { Detalhe, IconeTempo, Municipal, TempoCard, Tendencias } from "../tipos";
+import type { Detalhe, IconeTempo, Municipal, TempoCard, Tempestade, Tendencias } from "../tipos";
 import { BlocoClima } from "./Tendencias";
 import { Atencao, Bloco, BlocoUv, Reserva } from "./blocosAmbiente";
 import { BlocoEstacaoMunicipal } from "./Observatorio";
 import { Medida } from "./PainelMar";
 import { SerieTempo } from "./SerieTempo";
+import { BlocoTempestade } from "./Tempestade";
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** Dia da semana da data do local (AAAA-MM-DD), sem passar pelo fuso do navegador. */
@@ -76,8 +77,9 @@ function ProximasHoras({ titulo, agora, choveu, pts }: { dados: TempoCard; titul
   );
 }
 
-export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias = null, municipal = null }: {
+export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias = null, municipal = null, tempestade = null }: {
   dados: TempoCard | null; erro: string | null; detalhes: Detalhe[]; padrao?: boolean; tendencias?: Tendencias | null;
+  tempestade?: Tempestade | null; // raios do GOES-19: celula perto ou a caminho (so aparece quando ha)
   municipal?: Municipal | null; // estacao da prefeitura mais proxima (so na cobertura)
 }) {
   const { janela } = useJanela();
@@ -90,6 +92,7 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias 
   const choveu = dados.serie.some((p) => (p.chuva ?? 0) > 0);
   return (
     <div className="tempo">
+      <BlocoTempestade t={tempestade} />
       <Atencao motivos={dados.motivos} nivel={dados.nivel} />
       <div className="tempo-agora">
         <Icone tipo={a.icone} noite={!a.dia} tamanho={64} />

@@ -32,7 +32,7 @@ describe("mapa de situação", () => {
     expect(n.avisos).toBe(avisos().ativos.length + avisos().proximos.length);
     expect(n.desastres).toBe(riscosCard().desastres!.perto.length);
     expect([...lerCamadas()]).toEqual(PADRAO);
-    expect(contagem({})).toEqual({ avisos: 0, fogo: 0, sismos: 0, desastres: 0, vias: 0 });
+    expect(contagem({})).toEqual({ tempestade: 0, avisos: 0, fogo: 0, sismos: 0, desastres: 0, vias: 0 });
   });
 
   it("fechado não monta o mapa nem consulta nada ao vivo", async () => {

@@ -5,7 +5,7 @@ import { Chip } from "@mui/material";
 import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import { useAeronaves, useEmbarcacoes, useRadarChuva } from "../api";
-import { OPCOES_BALAO, balao, desenharAvisos, desenharDesastres, desenharFogo, desenharSismos, desenharVias, desenharVoce } from "../camadas";
+import { OPCOES_BALAO, balao, desenharTempestade, desenharAvisos, desenharDesastres, desenharFogo, desenharSismos, desenharVias, desenharVoce } from "../camadas";
 import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { AeronaveVivo, Embarcacao, Ponto, RadarChuva } from "../tipos";
 import type { Cards } from "../visao";
@@ -13,14 +13,14 @@ import { icone as iconeNavio, nomeNavio, nos } from "./Embarcacoes";
 import { LEGENDA, LegendaMapa } from "./LegendaMapa";
 import { balao as balaoAeronave, iconeAeronave } from "./MapaAereo";
 
-export type Camada = "radar" | "avisos" | "fogo" | "sismos" | "desastres" | "vias" | "aeronaves" | "navios";
+export type Camada = "tempestade" | "radar" | "avisos" | "fogo" | "sismos" | "desastres" | "vias" | "aeronaves" | "navios";
 export const CAMADAS: { chave: Camada; nome: string; aoVivo?: boolean }[] = [
-  { chave: "radar", nome: "Radar de chuva", aoVivo: true }, { chave: "avisos", nome: "Avisos oficiais" }, { chave: "fogo", nome: "Incêndios" },
+  { chave: "tempestade", nome: "Raios e tempestades", aoVivo: true }, { chave: "radar", nome: "Radar de chuva", aoVivo: true }, { chave: "avisos", nome: "Avisos oficiais" }, { chave: "fogo", nome: "Incêndios" },
   { chave: "sismos", nome: "Sismos (7 dias)" }, { chave: "desastres", nome: "Desastres (GDACS)" }, { chave: "vias", nome: "Vias e alagamentos" },
   { chave: "aeronaves", nome: "Aeronaves", aoVivo: true }, { chave: "navios", nome: "Navios (AIS)", aoVivo: true },
 ];
 /** Ligadas na primeira vez: tudo menos aeronaves e navios (consultam a cada 10-60 s). */
-export const PADRAO: Camada[] = ["radar", "avisos", "fogo", "sismos", "desastres", "vias"];
+export const PADRAO: Camada[] = ["tempestade", "radar", "avisos", "fogo", "sismos", "desastres", "vias"];
 const CHAVE = "sentinela:camadas";
 const ANEL_KM = 25;
 const SISMOS_H = 7 * 24;
@@ -37,8 +37,9 @@ export function lerCamadas(): Set<Camada> {
 
 /** Quantas ocorrencias cada camada de card tem (o chip mostra; camada vazia continua ligavel). */
 export function contagem(c: Cards): Record<Exclude<Camada, "radar" | "aeronaves" | "navios">, number> {
-  const a = c.avisos?.dados, r = c.riscos?.dados, v = c.infra?.dados?.vias;
+  const a = c.avisos?.dados, r = c.riscos?.dados, v = c.infra?.dados?.vias, tp = c.tempestade?.dados;
   return {
+    tempestade: tp?.cobertura && Array.isArray(tp.celulas) ? tp.celulas.length : 0,
     avisos: (a?.ativos.length ?? 0) + (a?.proximos.length ?? 0),
     fogo: r?.fogo?.incendios?.length ?? 0,
     sismos: (r?.sismos ?? []).filter((s) => s.horas <= SISMOS_H && s.lat != null).length,
@@ -80,6 +81,8 @@ function Mapa({ cards, centro, casa, ligadas, radar, quadro, aeronaves, navios }
     if (ligadas.has("sismos") && r?.sismos) desenharSismos(g, r.sismos, limites, SISMOS_H);
     if (ligadas.has("fogo") && r?.fogo?.incendios) desenharFogo(g, r.fogo.incendios, limites);
     if (ligadas.has("vias") && v?.ativo && v.lista) desenharVias(g, v.lista);
+    const tp = cards.tempestade?.dados;
+    if (ligadas.has("tempestade") && tp?.cobertura && Array.isArray(tp.celulas)) desenharTempestade(g, tp, limites);
     if (casa) limites.extend(ll(casa));
     desenharVoce(g, centro, casa);
     enquadrar(m, limites, centro, 10);
@@ -180,6 +183,7 @@ export function MapaSituacao({ cards, centro, casa = null, abertoInicial }: { ca
             <LegendaMapa itens={[
               ...(ligadas.has("avisos") || ligadas.has("desastres") ? LEGENDA.niveis : []),
               ...(ligadas.has("avisos") && n.avisos ? [LEGENDA.avisoPrevisto] : []),
+              ...(ligadas.has("tempestade") && n.tempestade ? [LEGENDA.tempestade] : []),
               ...(ligadas.has("radar") ? [LEGENDA.radar] : []),
               ...(ligadas.has("fogo") ? [LEGENDA.incendio] : []), ...(ligadas.has("sismos") ? [LEGENDA.sismo] : []),
               ...(ligadas.has("vias") ? [LEGENDA.via] : []), LEGENDA.voce, ...(casa ? [LEGENDA.casa] : []),

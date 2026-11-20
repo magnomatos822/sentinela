@@ -52,7 +52,11 @@ export interface Entrada {
   combustivel: { lugar?: string | null; semana?: string | null; produtos: { nome: string; variacao_pct: number | null }[] } | null;
   dengue: { nivel: string; nivel_n: number; casos_est: number | null; semana: string | null } | null;
   farmacia: { variacao_pct: number | null } | null;
+  /** Tempestades com raios observadas (GOES-19): celulas com posicao, velocidade e rumo no instante `observado` (ms). */
+  tempestade?: { observado: number; fonte: string; celulas: CelulaObs[] } | null;
 }
+export interface CelulaObs { lat: number; lon: number; raio_km: number; vel_kmh: number | null; rumo: number | null;
+  intensidade: string; salto: boolean }
 export interface Luz { dia: boolean; porMs: number; nascerMs: number }
 export interface Ida { km: number; min: number; modo: string }
 
@@ -186,6 +190,60 @@ function sinalMar(e: Entrada): Sinal | null {
     card: "mar", tarefas: [] };
 }
 
+// --- tempestade com raios (observada) ---------------------------------------------------------------------------------
+const RAD_T = Math.PI / 180;
+const PONTOS_T = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
+/** Mesma conta de app/raios.py (chegada), com a celula levada ate `agora` pela velocidade: funciona sem rede no aparelho. */
+export function chegadaNoPonto(cel: CelulaObs, observado: number, ponto: { lat: number; lon: number }, agora: number,
+  horizonteMin = 120, margemKm = 5) {
+  const kx = 111.32 * Math.cos(ponto.lat * RAD_T), ky = 110.57;
+  const vx = cel.vel_kmh && cel.rumo != null ? (cel.vel_kmh * Math.sin(cel.rumo * RAD_T)) / 60 : 0;   // km/min
+  const vy = cel.vel_kmh && cel.rumo != null ? (cel.vel_kmh * Math.cos(cel.rumo * RAD_T)) / 60 : 0;
+  const passados = Math.max(0, (agora - observado) / 60_000);
+  const x = (cel.lon - ponto.lon) * kx + vx * passados, y = (cel.lat - ponto.lat) * ky + vy * passados;
+  const dist = Math.hypot(x, y), alcance = cel.raio_km + margemKm;
+  const de = PONTOS_T[Math.floor((((Math.atan2(x, y) / RAD_T + 360) % 360) + 22.5) / 45) % 8];
+  if (dist <= alcance) return { dist_km: dist, de, chega: true, eta_min: 0, menor_km: dist };
+  const v2 = vx * vx + vy * vy;
+  if (!v2) return { dist_km: dist, de, chega: false, eta_min: null as number | null, menor_km: dist };
+  const tMenor = Math.max(0, -(x * vx + y * vy) / v2);
+  const menor = Math.hypot(x + vx * tMenor, y + vy * tMenor);
+  if (menor > alcance || tMenor > horizonteMin) return { dist_km: dist, de, chega: false, eta_min: null as number | null, menor_km: menor };
+  const b = 2 * (x * vx + y * vy), cc = x * x + y * y - alcance * alcance;
+  const t = (-b - Math.sqrt(Math.max(0, b * b - 4 * v2 * cc))) / (2 * v2);
+  return { dist_km: dist, de, chega: true, eta_min: Math.max(0, Math.round(t)), menor_km: menor };
+}
+
+function sinalTempestade(e: Entrada, c: Ctx, pos: { lat: number; lon: number } | null, prev: P[]): Sinal | null {
+  const tp = e.tempestade;
+  if (!tp || !pos || !tp.celulas.length) return null;
+  const { agora, luz, ida } = c;
+  const lista = tp.celulas.map((cel) => ({ cel, ch: chegadaNoPonto(cel, tp.observado, pos, agora) }))
+    .filter((x) => x.ch.chega).sort((a, b) => (a.ch.eta_min as number) - (b.ch.eta_min as number));
+  if (!lista.length) return null;
+  const { cel, ch } = lista[0];
+  const eta = ch.eta_min as number, t = agora + eta * 60_000;
+  const forte = cel.intensidade === "forte" && cel.salto;
+  const nivel = eta === 0 ? 2 : forte && eta <= 30 ? 3 : eta <= 60 ? 2 : 1;
+  const idade = Math.round((agora - tp.observado) / 60_000);
+  const porque = [`Tempestade ${cel.intensidade}${cel.salto ? " com raios aumentando" : ""} a ${num(ch.dist_km)} km, vindo de ${ch.de}${cel.vel_kmh ? ` a ${num(cel.vel_kmh)} km/h` : ""} (${tp.fonte}, observada há ${idade} min).`];
+  const correl: string[] = [];
+  const h = prev.find((p) => Math.abs(p.ms - t) <= 30 * MIN);
+  if (h && (h.rajada ?? 0) >= LIM.rajada[0]) correl.push(`Rajadas de até ${num(h.rajada)} km/h previstas para a chegada (Open-Meteo): galhos, placas e fios.`);
+  if (h && (h.chuva ?? 0) >= LIM.chuvaMmH) correl.push(`Chuva de até ${num(h.chuva)} mm/h prevista para a chegada: ruas alagam em pontos baixos e perto de canais.`);
+  if (luz && (!luz.dia || t > luz.porMs)) correl.push("Vai chegar no escuro: abrigo e caminho ficam mais difíceis.");
+  let acao: string, prazo = t, destinoCasa = false;
+  const sair = sairAte(t, ida);
+  if (eta === 0) acao = "Abrigue-se agora num prédio ou carro fechado; longe de árvores, postes e água.";
+  else if (ida && ida.km < 0.1) acao = "Fique em casa, longe de janelas; recolha o que pode voar e tire aparelhos sensíveis da tomada.";
+  else if (sair != null && sair > agora) { acao = `Para chegar em casa antes (${duracao(ida!.min)} ${ida!.modo}), saia até ${hora(sair)}; senão, abrigue-se num prédio.`; prazo = sair; destinoCasa = true; }
+  else acao = `Abrigue-se num prédio ou carro fechado antes das ${hora(t)}; nunca embaixo de árvore.`;
+  return { id: "tempestade", tipo: "tempestade", cobre: "tempestade", horizonte: eta <= 15 ? "agora" : "horas", nivel, t, prazo, destinoCasa,
+    titulo: eta === 0 ? "Tempestade com raios sobre você" : `Tempestade com raios chega às ${hora(t)}`, acao,
+    porque: [...porque, ...correl], correlacoes: correl.length, fonte: tp.fonte, card: "clima", guia: "chuva",
+    tarefas: eta > 0 ? [{ id: `tempestade-recolher-${diaLocal(t)}`, texto: "Recolha o que pode voar e tire da tomada aparelhos sensíveis" }] : [] };
+}
+
 export function riscosDoDia(d: DiaPrev) {
   const itens: { tipo: string; nivel: number; texto: string }[] = [];
   if ((d.chuva ?? 0) >= LIM.chuvaDia[0]) itens.push({ tipo: "chuva", nivel: (d.chuva as number) >= LIM.chuvaDia[1] ? 2 : 1, texto: `chuva de até ${num(d.chuva)} mm` });
@@ -288,13 +346,14 @@ function sinaisTendencia(e: Entrada): Sinal[] {
 
 /** O motor. `crise`: ha crise real agora (o painel usa o modo da Visao geral; o Modo Rua, o cenario). `ativas`: condicoes
  *  ativas (apagao_regional, queda_energia, chuva, calor...) para os cruzamentos e para nao repetir cartoes. */
-export function adiante({ entrada, agora, luz = null, ida = null, ativas = new Set<string>(), crise = false }: {
+export function adiante({ entrada, agora, luz = null, ida = null, ativas = new Set<string>(), crise = false, pos = null }: {
   entrada: Entrada; agora: number; luz?: Luz | null; ida?: Ida | null; ativas?: Set<string>; crise?: boolean;
+  pos?: { lat: number; lon: number } | null;   // onde a pessoa esta (chegada da tempestade); sem posicao, sem esse sinal
 }): Adiante {
   const c: Ctx = { e: entrada, agora, luz, ida, ativas };
   const prev = previsaoHoraria(entrada, agora);
   const chuva = sinalChuva(prev, c);
-  const sinais = [chuva, sinalVento(prev, c, chuva), sinalCalor(prev, c), sinalMar(entrada), ...sinaisAvisos(entrada, agora), ...sinaisDias(c), ...sinaisTendencia(entrada)]
+  const sinais = [sinalTempestade(entrada, c, pos, prev), chuva, sinalVento(prev, c, chuva), sinalCalor(prev, c), sinalMar(entrada), ...sinaisAvisos(entrada, agora), ...sinaisDias(c), ...sinaisTendencia(entrada)]
     .filter((s): s is Sinal => !!s)
     .sort((a, b) => ORDEM_HORIZONTE[a.horizonte] - ORDEM_HORIZONTE[b.horizonte] || b.nivel - a.nivel || (a.t ?? Infinity) - (b.t ?? Infinity));
   const proximos = sinais.filter((s) => s.nivel >= 1 && s.horizonte !== "tendencia" && (s.t == null || s.t - agora <= JANELA_PREPARO_H * H));
@@ -347,7 +406,7 @@ export function entradaDoPacote(r: any): Entrada {
 
 /** Cards do painel (ja calculados para a posicao) -> entrada. So avisos futuros que atingem o ponto. */
 export function entradaDosCards(c: Cards): Entrada {
-  const t = c.tempo?.dados, m = c.mar?.dados, a = c.avisos?.dados, i = c.infra?.dados, s = c.saude?.dados;
+  const t = c.tempo?.dados, m = c.mar?.dados, a = c.avisos?.dados, i = c.infra?.dados, s = c.saude?.dados, tp = c.tempestade?.dados;
   const dengue = s?.mosquitos?.doencas?.find((d) => d.chave === "dengue");
   const med = s?.medicamentos;
   return {
@@ -359,6 +418,8 @@ export function entradaDosCards(c: Cards): Entrada {
     combustivel: i?.combustivel?.cobertura ? { lugar: i.combustivel.lugar, semana: i.combustivel.semana, produtos: i.combustivel.produtos ?? [] } : null,
     dengue: dengue ? { nivel: dengue.nivel_nome, nivel_n: dengue.nivel, casos_est: dengue.casos_est, semana: dengue.semana ?? null } : null,
     farmacia: med?.reporta ? { variacao_pct: med.variacao_pct } : null,
+    tempestade: tp?.cobertura && Array.isArray(tp.celulas)
+      ? { observado: tp.observado ? Date.parse(tp.observado) : Date.now(), fonte: tp.fonte, celulas: tp.celulas } : null,
   };
 }
 

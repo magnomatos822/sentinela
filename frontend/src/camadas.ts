@@ -6,7 +6,7 @@ import { corSegura } from "./avisos";
 import { D, FORMA_NIVEL } from "./icones";
 import { el, ll } from "./mapaBase";
 import { nivelAviso } from "./tipos";
-import type { Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco } from "./tipos";
+import type { Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco, Tempestade } from "./tipos";
 
 type Sismo = SismosBloco[number];
 
@@ -128,4 +128,34 @@ export function desenharVias(g: L.LayerGroup, lista: OcorrenciaVia[], limites: L
 export function desenharVoce(g: L.LayerGroup, voce: Ponto, casa: Ponto | null = null) {
   if (casa) L.marker(ll(casa), { icon: L.divIcon({ className: "casa-marca", iconSize: [12, 12] }), title: "Sua casa", keyboard: false }).addTo(g);
   L.marker(ll(voce), { icon: L.divIcon({ className: "voce", iconSize: [14, 14] }), interactive: false, keyboard: false }).addTo(g);
+}
+
+/** Ponto a `km` de `p` no rumo `graus` (aproximacao plana: distancias de algumas dezenas de km). */
+const andar = (p: { lat: number; lon: number }, graus: number, km: number): [number, number] => [
+  p.lat + (km * Math.cos((graus * Math.PI) / 180)) / 110.57,
+  p.lon + (km * Math.sin((graus * Math.PI) / 180)) / (111.32 * Math.cos((p.lat * Math.PI) / 180)),
+];
+
+/** Tempestades com raios (GOES-19): raios dos ultimos 30 min pela idade, area da celula, trilha e cone da proxima 1 h. */
+export function desenharTempestade(g: L.LayerGroup, t: Tempestade, limites: L.LatLngBounds | null = null): boolean {
+  for (const r of t.raios) {
+    L.circleMarker([r.lat, r.lon], { radius: 2, className: `raio-glm idade-${r.idade_min <= 10 ? 0 : r.idade_min <= 20 ? 1 : 2}`, interactive: false }).addTo(g);
+  }
+  for (const c of t.celulas) {
+    const trilha = c.trilha.map((p) => [p.lat, p.lon] as L.LatLngTuple);
+    if (trilha.length > 1) L.polyline(trilha, { className: "celula-trilha", interactive: false }).addTo(g);
+    if (c.vel_kmh && c.rumo != null) {
+      const frente = andar(c, c.rumo, c.vel_kmh);   // onde o centro estara em 1 h
+      const esq = andar({ lat: frente[0], lon: frente[1] }, c.rumo - 90, c.raio_km + c.vel_kmh * 0.35);
+      const dir = andar({ lat: frente[0], lon: frente[1] }, c.rumo + 90, c.raio_km + c.vel_kmh * 0.35);
+      const tras1 = andar(c, c.rumo - 90, c.raio_km), tras2 = andar(c, c.rumo + 90, c.raio_km);
+      L.polygon([tras1, esq, dir, tras2], { className: `celula-cone${c.chega ? " chega" : ""}`, interactive: false }).addTo(g);
+    }
+    L.circle([c.lat, c.lon], { radius: c.raio_km * 1000, className: `celula-area ${c.intensidade}${c.chega ? " chega" : ""}` })
+      .bindPopup(balao(`Tempestade ${c.intensidade}${c.salto ? " (raios aumentando)" : ""}`, `${c.raios_10min} raios em 10 min`,
+        c.vel_kmh != null && c.rumo != null ? `andando a ${c.vel_kmh} km/h` : "parada ou sem direção definida",
+        c.chega ? (c.eta_min ? `chega em ~${c.eta_min} min` : "sobre você") : `a ${Math.round(c.dist_km)} km`), OPCOES_BALAO).addTo(g);
+    if (limites && c.dist_km <= 120) limites.extend([c.lat, c.lon]);
+  }
+  return t.celulas.length > 0 || t.raios.length > 0;
 }

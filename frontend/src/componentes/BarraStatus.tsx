@@ -29,6 +29,9 @@ export function BarraStatus({ estado, cards = {}, lugar, pos = null, casa = null
   const ad = (estado.geral ?? 0) < 3
     ? adiante({ entrada: entradaDosCards(c), agora, luz: luzDosCards(c, agora), ida: idaParaCasa(pos, casa) }) : null;
   const j = ad?.janela;
+  // tempestade com raios a caminho (observada) vem antes do Prepare-se (previsao)
+  const tp = c.tempestade?.dados;
+  const cel = tp?.cobertura ? tp.celulas.find((x) => x.chega) : null;
   return (
     <div className={`geral barra-status ${cls(estado.geral)}`} role="status">
       <EstadoChip nivel={estado.geral} grande />
@@ -36,7 +39,14 @@ export function BarraStatus({ estado, cards = {}, lugar, pos = null, casa = null
         {fora.length ? `${fora.length} fora do normal: ${fora.map((s) => s.titulo).join(", ")}` : "Todos os domínios dentro do normal"}
       </span>
       {novos > 0 && <a className="bs-novos" href="#sec-00">{`${novos} novo(s)`}</a>}
-      {j && (
+      {cel && (
+        <a className={`bs-tempestade ${cls(tp!.nivel)}`} title={tp!.motivos[0]}
+          href={`#${(estado.setores.find((s) => s.chave === "clima")?.codigo ?? "sec-00").toLowerCase()}`}>
+          <Icone nome="raio" />
+          {cel.eta_min ? `Tempestade: chega em ~${cel.eta_min} min` : "Tempestade sobre você"}
+        </a>
+      )}
+      {j && !cel && (
         <span className="bs-prep" title={j.acao}>
           <Icone nome="relogio" />
           {j.prazo != null && j.prazo > agora ? `${j.titulo} · ${duracao((j.prazo - agora) / 60_000)} para agir` : j.titulo}

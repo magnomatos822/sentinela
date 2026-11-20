@@ -1,7 +1,7 @@
 // Cards calculados para a posicao do usuario substituem o que o backend coletou no ponto fixo (AGENTS.md,
 // regras 5 e 8): o nivel e o resumo do card mudam, e o nivel geral do painel e recalculado.
 import { resumoAvisos } from "./avisos";
-import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, Tempestade, TempoCard } from "./tipos";
 import { ROTULO } from "./tipos";
 
 export interface Substituto {
@@ -63,7 +63,13 @@ export function resumoTempo(t: TempoCard): string {
 }
 
 /** Resposta sem `agora` (malformada) nao substitui nada: fica o card do backend. */
-export const deTempo = (t: TempoCard | null): Substituto | null => (t?.agora ? { nivel: t.nivel, resumo: resumoTempo(t) } : null);
+export function deTempo(t: TempoCard | null, tp: Tempestade | null = null): Substituto | null {
+  if (!t?.agora) return null;
+  // tempestade com raios (observada, GOES-19) soma ao nivel do Tempo; a frase vai na frente do resumo
+  const tem = tp?.cobertura && (tp.nivel ?? 0) > 0;
+  const nivel = tem ? (Math.max(t.nivel ?? 0, tp!.nivel as number) as Nivel) : t.nivel;
+  return { nivel, resumo: tem && tp!.motivos[0] ? `${tp!.motivos[0].charAt(0).toUpperCase()}${tp!.motivos[0].slice(1)} · ${resumoTempo(t)}` : resumoTempo(t) };
+}
 
 /** Espelho de infraestrutura.resumo no backend. */
 export function resumoInfra(i: InfraCard): string {

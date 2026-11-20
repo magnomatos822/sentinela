@@ -332,7 +332,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   // o que vem pela frente; crise real > atencao > prepare-se (risco previsto em 48 h) > normal
   const ativas = ativasDaCadeia(cadeia);
   const ad = adiante({ entrada: entradaDosCards(cards), agora, luz: luzDosCards(cards, agora), ida: idaParaCasa(pos, casa),
-    ativas, crise: modoBase === "crise" });
+    ativas, crise: modoBase === "crise", pos: pos ?? ponto });
   const modo: ModoTela = modoBase === "normal" && ad.modo === "preparar" ? "preparar" : modoBase;
   const lista = dominios(estado, cards);
   const brief = <Briefing key="brief" estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} lugar={lugar} />;

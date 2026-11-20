@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EVENTO_SESSAO } from "./conta";
 import type { Lugar } from "./useLocalizacao";
-import type { Aeronaves, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, RadarChuva, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, RadarChuva, Tempestade, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -203,6 +203,16 @@ export const urlEmbarcacoes = (p: Ponto | null) =>
 export function useEmbarcacoes(p: Ponto | null, intervalo = INTERVALO_EMBARCACOES_MS, ativo = true) {
   const url = urlEmbarcacoes(p);
   return usePeriodico(ativo ? url : null, (s) => getJson<Embarcacoes>(url, s), intervalo);
+}
+
+export const INTERVALO_TEMPESTADE_MS = { ativo: 120_000, vigia: 600_000 };
+/** Tempestades com raios perto (GOES-19 GLM): a cada 2 min quando o servidor esta em modo ativo, senao a cada 10. */
+export function useTempestade(p: Ponto | null) {
+  const url = p ? `/api/tempestade?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}` : "/api/tempestade";
+  const [ativo, setAtivo] = useState(false);
+  const r = usePeriodico(url, (s) => getJson<Tempestade>(url, s), ativo ? INTERVALO_TEMPESTADE_MS.ativo : INTERVALO_TEMPESTADE_MS.vigia);
+  useEffect(() => setAtivo(!!r.dados?.ativo), [r.dados]);
+  return r;
 }
 
 export const INTERVALO_RADAR_CHUVA_MS = 300_000;
