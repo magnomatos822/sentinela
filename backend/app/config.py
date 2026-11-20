@@ -245,6 +245,29 @@ RUA_CHUVA_FORTE_MMH = 10              # chuva prevista >= isso por hora nas prox
 RUA_DESORDEM_H = 6                    # desordem/protesto violento: noticias da cidade das ultimas 6 h...
 RUA_DESORDEM_FONTES = 3               # ...em pelo menos 3 veiculos distintos = atencao (noticia nunca passa disso)
 RUA_NOTICIAS_H = 12                   # noticias de crise da cidade mais novas que isso entram no diagnostico
+
+# Tempestade se aproximando (app/raios.py): raios do GOES-19 GLM (NOAA, bucket publico noaa-goes19, sem chave).
+# O radar publico (RainViewer) nao cobre Fortaleza; o GLM cobre as Americas. Todo limiar e heuristica de triagem.
+RAIOS_BUCKET = "https://noaa-goes19.s3.amazonaws.com"
+RAIOS_COBERTURA = (-54, 54, -140, -10)  # lat min, lat max, lon min, lon max: campo de visao aproximado do GLM do GOES-Leste
+RAIOS_BLOCO = 8 * 1024                  # leitura por faixa: ~140 KB de cada arquivo de ~520 KB (so as variaveis de raio)
+RAIOS_MEMORIA_S = 3600                  # raios guardados em memoria (a ultima hora)
+RAIOS_VIGILANCIA_S = 600                # sem motivo: 1 arquivo a cada 10 min (sabe se ha atividade perto)
+RAIOS_PERTO_KM = 300                    # raio a ate isso de um ponto vigiado liga o modo ativo...
+RAIOS_ATIVO_DEPOIS_S = 2 * 3600         # ...que dura ate 2 h depois do ultimo raio perto
+RAIOS_PONTO_TTL_S = 1800                # ponto consultado no painel continua vigiado por 30 min
+RAIOS_CAPE_GATILHO = 1000               # J/kg: instabilidade prevista nas proximas 6 h que liga o modo ativo
+RAIOS_JANELA_S = 600                    # celulas por janela de 10 min...
+RAIOS_JANELAS = 4                       # ...nas ultimas 4 janelas (trilha de 40 min)
+RAIOS_CELULA_KM = 15                    # raios a ate isso entre si sao a mesma celula
+RAIOS_LIGACAO_KM = 30                   # centro andou ate isso entre janelas = a mesma celula
+RAIOS_MARGEM_KM = 5                     # "chega" se a menor distancia prevista for <= raio da celula + isso
+RAIOS_HORIZONTE_MIN = 120               # chegada prevista so ate 2 h (extrapolar mais que isso nao vale)
+RAIOS_TAXA = (2, 10)                    # raios/min da celula: moderada / forte
+RAIOS_SALTO_X = 2                       # taxa atual >= 2x a media das janelas anteriores (e >= 5/min) = salto de raios
+RAIOS_NIVEL_KM = (20, 10, 5)            # raio a ate isso: atencao / alerta / perigo
+RAIOS_VINDO_KM = 50                     # celula a ate isso vindo para voce: atencao
+RAIOS_ETA_MIN = (60, 30)                # chegada em ate isso: alerta / (forte com salto) perigo
 TOMTOM_KEY = os.environ.get("TOMTOM_KEY") or ""   # vias (TomTom Traffic Incidents, chave gratuita); vazio = bloco inativo
 VIAS_RAIO_KM = 10                     # ocorrencias de transito a ate isso do usuario
 VIAS_NOVAS_H = 6                      # interdicao que comecou ha ate isso conta como nova...
