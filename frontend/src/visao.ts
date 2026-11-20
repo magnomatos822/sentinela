@@ -112,11 +112,11 @@ export const diaHora = (t: number) =>
   `${new Date(t).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")} ${new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
 
 export function eventos48h(c: Cards, agora: number): Evento[] {
-  // tempestade com raios a caminho (observada): a chegada prevista vira evento
+  // tempestade a caminho, com ou sem raios (observada pelo satelite): a chegada prevista vira evento
   const tp = c.tempestade?.dados;
   const chegando = tp?.cobertura ? tp.celulas.find((x) => x.chega && x.eta_min != null) : null;
   const evTempestade: Evento[] = chegando ? [{ ini: agora + (chegando.eta_min as number) * 60_000, fim: null, nivel: Math.max(1, tp!.nivel ?? 1),
-    rotulo: "Tempestade com raios", detalhe: `${chegando.intensidade}, vindo de ${chegando.de}${chegando.vel_kmh ? ` a ${chegando.vel_kmh} km/h` : ""}`, card: "clima" }] : [];
+    rotulo: chegando.com_raios === false ? "Tempestade (chuva forte, sem raios)" : "Tempestade com raios", detalhe: `${chegando.intensidade}, vindo de ${chegando.de}${chegando.vel_kmh ? ` a ${chegando.vel_kmh} km/h` : ""}`, card: "clima" }] : [];
   const ate = agora + 48 * 3_600_000;
   const ev: Evento[] = [];
   const hora = (t: number) => diaHora(t);

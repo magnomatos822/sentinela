@@ -100,6 +100,23 @@ UF_IBGE = {"11": "RO", "12": "AC", "13": "AM", "14": "RR", "15": "PA", "16": "AP
            "33": "RJ", "35": "SP", "41": "PR", "42": "SC", "43": "RS", "50": "MS", "51": "MT", "52": "GO", "53": "DF"}
 
 
+_centros = {}
+
+
+def centro_municipio(codigo):
+    """(lat, lon) aproximado do municipio (media do contorno do maior poligono), pela malha local; None se nao achar."""
+    codigo = str(codigo)
+    if codigo not in _centros:
+        _centros[codigo] = None
+        for cod, _, polys in _carregar_municipios():
+            if str(cod) == codigo:
+                (x0, y0, x1, y1), aneis = max(polys, key=lambda p: (p[0][2] - p[0][0]) * (p[0][3] - p[0][1]))
+                anel = aneis[0]
+                _centros[codigo] = (sum(y for _, y in anel) / len(anel), sum(x for x, _ in anel) / len(anel))
+                break
+    return _centros[codigo]
+
+
 def uf(lat, lon):
     """Sigla da UF pelo codigo IBGE do municipio (os 2 primeiros digitos); None fora do Brasil."""
     m = municipio(lat, lon)

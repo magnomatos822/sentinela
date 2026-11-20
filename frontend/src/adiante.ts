@@ -56,7 +56,11 @@ export interface Entrada {
   tempestade?: { observado: number; fonte: string; celulas: CelulaObs[] } | null;
 }
 export interface CelulaObs { lat: number; lon: number; raio_km: number; vel_kmh: number | null; rumo: number | null;
-  intensidade: string; salto: boolean }
+  intensidade: string; salto: boolean; com_raios?: boolean; chuva_mmh?: number | null; observado?: string | number | null }
+/** Instante (ms) em que a celula foi vista: a de nuvem tem o seu (o quadro do infravermelho), a de raios usa o do retrato. */
+export const observadoDe = (cel: CelulaObs, tp: { observado: number }) =>
+  typeof cel.observado === "number" ? cel.observado : typeof cel.observado === "string" && Number.isFinite(Date.parse(cel.observado))
+    ? Date.parse(cel.observado) : tp.observado;
 export interface Luz { dia: boolean; porMs: number; nascerMs: number }
 export interface Ida { km: number; min: number; modo: string }
 
@@ -218,15 +222,17 @@ function sinalTempestade(e: Entrada, c: Ctx, pos: { lat: number; lon: number } |
   const tp = e.tempestade;
   if (!tp || !pos || !tp.celulas.length) return null;
   const { agora, luz, ida } = c;
-  const lista = tp.celulas.map((cel) => ({ cel, ch: chegadaNoPonto(cel, tp.observado, pos, agora) }))
+  const lista = tp.celulas.map((cel) => ({ cel, ch: chegadaNoPonto(cel, observadoDe(cel, tp), pos, agora) }))
     .filter((x) => x.ch.chega).sort((a, b) => (a.ch.eta_min as number) - (b.ch.eta_min as number));
   if (!lista.length) return null;
   const { cel, ch } = lista[0];
   const eta = ch.eta_min as number, t = agora + eta * 60_000;
+  const raios = cel.com_raios !== false;   // sem raios = nuvem de tempestade vista pelo infravermelho (chuva estimada)
   const forte = cel.intensidade === "forte" && cel.salto;
-  const nivel = eta === 0 ? 2 : forte && eta <= 30 ? 3 : eta <= 60 ? 2 : 1;
-  const idade = Math.round((agora - tp.observado) / 60_000);
-  const porque = [`Tempestade ${cel.intensidade}${cel.salto ? " com raios aumentando" : ""} a ${num(ch.dist_km)} km, vindo de ${ch.de}${cel.vel_kmh ? ` a ${num(cel.vel_kmh)} km/h` : ""} (${tp.fonte}, observada há ${idade} min).`];
+  const nivel = eta === 0 ? 2 : forte && raios && eta <= 30 ? 3 : eta <= 60 ? 2 : 1;   // so a nuvem: no maximo Alerta
+  const idade = Math.round((agora - observadoDe(cel, tp)) / 60_000);
+  const chuva = !raios && cel.chuva_mmh ? `, chuva estimada de ~${num(cel.chuva_mmh)} mm/h` : "";
+  const porque = [`Tempestade ${cel.intensidade}${raios ? "" : " sem raios"}${cel.salto ? (raios ? " com raios aumentando" : " se fortalecendo") : ""} a ${num(ch.dist_km)} km, vindo de ${ch.de}${cel.vel_kmh ? ` a ${num(cel.vel_kmh)} km/h` : ""}${chuva} (${raios ? "raios do satélite" : "nuvem vista pelo satélite"}, observada há ${idade} min).`];
   const correl: string[] = [];
   const h = prev.find((p) => Math.abs(p.ms - t) <= 30 * MIN);
   if (h && (h.rajada ?? 0) >= LIM.rajada[0]) correl.push(`Rajadas de até ${num(h.rajada)} km/h previstas para a chegada (Open-Meteo): galhos, placas e fios.`);
@@ -234,12 +240,15 @@ function sinalTempestade(e: Entrada, c: Ctx, pos: { lat: number; lon: number } |
   if (luz && (!luz.dia || t > luz.porMs)) correl.push("Vai chegar no escuro: abrigo e caminho ficam mais difíceis.");
   let acao: string, prazo = t, destinoCasa = false;
   const sair = sairAte(t, ida);
-  if (eta === 0) acao = "Abrigue-se agora num prédio ou carro fechado; longe de árvores, postes e água.";
+  if (eta === 0) acao = raios ? "Abrigue-se agora num prédio ou carro fechado; longe de árvores, postes e água."
+    : "Fique num lugar fechado; evite ruas baixas, passagens sob viadutos e água corrente.";
   else if (ida && ida.km < 0.1) acao = "Fique em casa, longe de janelas; recolha o que pode voar e tire aparelhos sensíveis da tomada.";
   else if (sair != null && sair > agora) { acao = `Para chegar em casa antes (${duracao(ida!.min)} ${ida!.modo}), saia até ${hora(sair)}; senão, abrigue-se num prédio.`; prazo = sair; destinoCasa = true; }
-  else acao = `Abrigue-se num prédio ou carro fechado antes das ${hora(t)}; nunca embaixo de árvore.`;
+  else acao = raios ? `Abrigue-se num prédio ou carro fechado antes das ${hora(t)}; nunca embaixo de árvore.`
+    : `Chegue a um lugar fechado antes das ${hora(t)}; evite ruas que alagam e não atravesse água corrente.`;
   return { id: "tempestade", tipo: "tempestade", cobre: "tempestade", horizonte: eta <= 15 ? "agora" : "horas", nivel, t, prazo, destinoCasa,
-    titulo: eta === 0 ? "Tempestade com raios sobre você" : `Tempestade com raios chega às ${hora(t)}`, acao,
+    titulo: eta === 0 ? (raios ? "Tempestade com raios sobre você" : "Tempestade sobre você (chuva forte)")
+      : raios ? `Tempestade com raios chega às ${hora(t)}` : `Tempestade chega às ${hora(t)} (chuva forte, sem raios)`, acao,
     porque: [...porque, ...correl], correlacoes: correl.length, fonte: tp.fonte, card: "clima", guia: "chuva",
     tarefas: eta > 0 ? [{ id: `tempestade-recolher-${diaLocal(t)}`, texto: "Recolha o que pode voar e tire da tomada aparelhos sensíveis" }] : [] };
 }
@@ -410,7 +419,9 @@ function tempestadeDoPacote(r: any): Entrada["tempestade"] {
   const tp = r && r.rua && r.rua.tempestade;
   if (!tp || !Array.isArray(tp.celulas) || !tp.celulas.length) return null;
   const obs = Date.parse(tp.observado);
-  return Number.isFinite(obs) ? { observado: obs, fonte: tp.fonte || "GOES-19 GLM (NOAA)", celulas: tp.celulas } : null;
+  if (!Number.isFinite(obs)) return null;
+  const celulas = tp.celulas.map((c: any) => ({ ...c, observado: c.observado ? Date.parse(c.observado) : obs }));
+  return { observado: obs, fonte: tp.fonte || "GOES-19 (NOAA)", celulas };
 }
 
 /** Cards do painel (ja calculados para a posicao) -> entrada. So avisos futuros que atingem o ponto. */

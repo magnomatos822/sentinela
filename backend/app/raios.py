@@ -96,15 +96,16 @@ def inicio_do_nome(chave):
     return datetime(ano, 1, 1, h, mi, s, tzinfo=timezone.utc) + timedelta(days=dia - 1)
 
 
-def listar(hora):
-    """Arquivos de uma hora (UTC), em ordem. Lista do S3 em cache curto (sai um arquivo novo a cada 20 s)."""
-    prefixo = f"{PREFIXO}/{hora:%Y/%j/%H}/"
+def listar(hora, base=PREFIXO, inicio=""):
+    """Arquivos de uma hora (UTC), em ordem. Lista do S3 em cache curto (sai um arquivo novo a cada 20 s). `base` e
+    `inicio` servem a outros produtos do mesmo satelite (ex.: infravermelho do ABI em app/nuvens.py)."""
+    prefixo = f"{base}/{hora:%Y/%j/%H}/{inicio}"
 
     def buscar():
         req = urllib.request.Request(f"{RAIOS_BUCKET}/?list-type=2&prefix={prefixo}", headers={"User-Agent": UA})
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             texto = r.read().decode("utf-8", "replace")
-        return sorted(re.findall(r"<Key>(" + re.escape(prefixo) + r"[^<]+\.nc)</Key>", texto))
+        return sorted(re.findall(r"<Key>(" + re.escape(prefixo) + r"[^<]*\.nc)</Key>", texto))
     return cache.obter(("glm_lista", prefixo), 15, buscar, ttl_falha=30)
 
 
@@ -222,6 +223,7 @@ def rastrear(celulas_por_janela, passo=RAIOS_JANELA_S, ligacao_km=RAIOS_LIGACAO_
         taxas = [x["n"] / (passo / 60) for x in caminho]
         trilhas.append({**c, "trilha": [{"lat": x["lat"], "lon": x["lon"]} for x in caminho], "vel_kmh": vel, "rumo": rumo,
                         "vx": vx if peso else None, "vy": vy if peso else None, "taxa": taxas[-1], "taxas": taxas,
+                        "hist": [{"n": x["n"], "tb_min": x.get("tb_min")} for x in caminho],
                         "id": f"{round(caminho[0]['lat'], 2)},{round(caminho[0]['lon'], 2)},{int(caminho[0]['t_ini'] // 60)}"})
     return trilhas
 

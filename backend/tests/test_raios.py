@@ -162,4 +162,4 @@ def test_para_ponto_e_rota(monkeypatch):
     monkeypatch.setattr(raios, "vigia", v)
     c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
     j = c.get("/api/tempestade?lat=-3.72&lon=-38.54").json()
-    assert j["cobertura"] and j["fonte"] == "GOES-19 GLM (NOAA)"
+    assert j["cobertura"] and j["fonte"].startswith("GOES-19 (raios GLM e infravermelho ABI") and "estacoes" in j

@@ -861,13 +861,20 @@ export interface RadarChuva {
   velho: boolean;
 }
 
-// GET /api/tempestade (backend/app/raios.py): tempestades com raios (GOES-19 GLM) perto do ponto
+// GET /api/tempestade (backend/app/tempestade.py): tempestades perto do ponto, com raios (GOES-19 GLM) ou so pela nuvem
+// (infravermelho do GOES-19, chuva estimada), confirmadas pelas estacoes em terra (METAR, Cemaden)
 export interface CelulaTempestade {
   id: string; lat: number; lon: number; raio_km: number; raios_10min: number; taxa: number;   // taxa = raios/min
   intensidade: "fraca" | "moderada" | "forte"; salto: boolean;                                // salto de raios: sinal de severa
   vel_kmh: number | null; rumo: number | null;                                                // rumo = para onde vai (graus)
   trilha: { lat: number; lon: number }[];
   dist_km: number; de: string; chega: boolean; eta_min: number | null; menor_km: number;      // de = de que lado ela esta
+  com_raios?: boolean; tb_min?: number | null; chuva_mmh?: number | null; observado?: string | null;   // sem raios: salto = se fortalecendo
+  confirmada?: { nome: string; texto: string; nivel: number }[];                               // estacoes dentro dela que medem algo
+}
+export interface EstacaoTempo {
+  fonte: string; nome: string; lat: number; lon: number; km: number; t: string | null; rajada_kmh: number | null;
+  chuva_1h: number | null; texto: string; nivel: number; aprox: boolean;                     // aprox = posicao pelo centro do municipio
 }
 /** Onde ja alagou (/api/alagamentos): historico proprio (vezes = dias distintos) e camadas oficiais da cidade. */
 export interface PontoAlagou {
@@ -883,4 +890,5 @@ export interface Tempestade {
   celulas: CelulaTempestade[]; raios: { lat: number; lon: number; idade_min: number }[];
   raio_mais_perto_km?: number | null; nivel: Nivel; motivos: string[]; efeitos: string[];
   fonte: string; erro?: string | null; observado?: string; nota: string;
+  estacoes?: EstacaoTempo[]; nuvem_observado?: string | null; nuvem_atraso_s?: number | null;
 }

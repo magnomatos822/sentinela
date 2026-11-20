@@ -7,10 +7,10 @@ import { ajustesContexto, distanciaKm, duracao, maisPerto, minutosAPe, minutosVe
  *  "casa". preferidos: tipos de ponto do pacote (null = qualquer). h24: preferir aberto 24 h. conferir: o que olhar no
  *  trajeto (fase 3). modificador: nao decide o plano, so ajusta (sem rede, rural). */
 export const FICHAS = {
-  // tempestade com raios chegando (GOES-19, calculada no aparelho a partir das celulas do pacote)
-  tempestade: { prioridade: 0, titulo: "Tempestade com raios chegando", destino: "abrigo", preferidos: null, h24: false,
+  // tempestade chegando, com ou sem raios (GOES-19: raios ou nuvem no infravermelho; calculada no aparelho)
+  tempestade: { prioridade: 0, titulo: "Tempestade chegando", destino: "abrigo", preferidos: null, h24: false,
     conferir: ["escuro"], guia: "chuva", icone: "raio",
-    acao: "Abrigue-se num prédio ou carro fechado; nunca embaixo de árvore, em campo aberto ou perto da água." },
+    acao: "Abrigue-se num prédio ou carro fechado; nunca embaixo de árvore, em campo aberto, em rua alagada ou perto da água." },
   aviso: { prioridade: 1, titulo: "Aviso oficial", destino: "abrigo", preferidos: ["hospital", "upa", "bombeiros", "policia"],
     h24: false, conferir: ["avisos"], guia: "chuva", icone: "atencao",
     acao: "Siga o aviso oficial e fique num lugar abrigado até ele passar." },
@@ -74,9 +74,12 @@ export function cenario({ diag = null, luz = null, agora = Date.now(), pos = nul
   // tempestade: chegada recalculada para onde a pessoa esta (sem rede, pela velocidade e o instante da observacao)
   const prim = primeiraChegada(tempestade, pos || casa, agora);
   if (prim && prim.ch.eta_min <= 60) {
+    const raios = prim.cel.com_raios !== false;
     const forte = prim.cel.intensidade === "forte" && prim.cel.salto;
-    lista.push({ tipo: "tempestade", nivel: forte && prim.ch.eta_min <= 30 ? 3 : 2, eta: prim.ch.eta_min, de: prim.ch.de, km: prim.ch.dist_km,
-      vel: prim.cel.vel_kmh, intensidade: prim.cel.intensidade, observado: tempestade.observado });
+    // so a nuvem (sem raios, chuva estimada) vai no maximo a Alerta
+    lista.push({ tipo: "tempestade", nivel: forte && raios && prim.ch.eta_min <= 30 ? 3 : 2, eta: prim.ch.eta_min, de: prim.ch.de, km: prim.ch.dist_km,
+      vel: prim.cel.vel_kmh, intensidade: prim.cel.intensidade, raios, chuva: prim.cel.chuva_mmh ?? null,
+      observado: typeof prim.cel.observado === "number" ? prim.cel.observado : tempestade.observado });
   }
   const longe = pos && casa ? distanciaKm(pos, casa) : null;
   if (luz && longe != null && longe > 1) {

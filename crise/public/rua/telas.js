@@ -82,7 +82,9 @@ export function situacao(e) {
   let frase = d ? d.frase : "Ainda sem diagnóstico: o Sentinela da casa não publicou o Modo Rua.";
   if (p && p.tipo === "tempestade") {
     // so o aparelho sabe quando chega aqui (recalculada para a posicao atual): vale mais que a frase do backend
-    frase = p.eta ? `Tempestade ${p.intensidade} com raios chega em ~${p.eta} min, vindo de ${p.de}.` : "Tempestade com raios sobre você agora.";
+    frase = p.raios === false
+      ? (p.eta ? `Tempestade ${p.intensidade} sem raios chega em ~${p.eta} min, vindo de ${p.de}: chuva forte e vento.` : "Tempestade sobre você agora: chuva forte e vento.")
+      : (p.eta ? `Tempestade ${p.intensidade} com raios chega em ~${p.eta} min, vindo de ${p.de}.` : "Tempestade com raios sobre você agora.");
   } else if (p && (!d || d.situacao === "normal")) {
     // condicao que a `situacao` do backend nao cobre (calor) ou que so o aparelho ve (anoitecer)
     if (p.tipo === "anoitecer") {
@@ -139,7 +141,8 @@ function detalhesCondicao(c, e, s) {
   };
   if (c.tipo === "tempestade") {
     linhas.push(c.eta ? `Chega em ~${c.eta} min (${hora(e.agora + c.eta * 60000)}), vindo de ${c.de}${c.vel ? ` a ${Math.round(c.vel)} km/h` : ""}` : "Sobre você agora");
-    linhas.push(`Tempestade ${c.intensidade}, observada há ${Math.round((e.agora - c.observado) / 60000)} min (raios do satélite GOES-19)`);
+    linhas.push(`Tempestade ${c.intensidade}, observada há ${Math.round((e.agora - c.observado) / 60000)} min (${c.raios === false
+      ? `nuvem vista pelo satélite GOES-19, sem raios${c.chuva ? `; chuva estimada de ~${Math.round(c.chuva)} mm/h` : ""}` : "raios do satélite GOES-19"})`);
   }
   if (c.tipo === "aviso") for (const t of c.eventos || itens.filter((i) => i.tipo === "aviso").map((i) => i.texto)) linhas.push(t);
   if (c.tipo === "chuva" && item("chuva")) linhas.push(`${item("chuva").texto}${item("chuva").t ? ` por volta de ${hora(Date.parse(item("chuva").t))}` : ""}`);

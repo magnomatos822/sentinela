@@ -227,13 +227,16 @@ export function tempestadeDoPacote(r) {
   const tp = r && r.rua && r.rua.tempestade;
   if (!tp || !Array.isArray(tp.celulas) || !tp.celulas.length) return null;
   const obs = Date.parse(tp.observado);
-  return Number.isFinite(obs) ? { observado: obs, fonte: tp.fonte || "GOES-19 GLM (NOAA)", celulas: tp.celulas } : null;
+  if (!Number.isFinite(obs)) return null;
+  // cada celula com o seu instante (a de nuvem vem do quadro do infravermelho, mais atrasado que os raios)
+  const celulas = tp.celulas.map((c) => ({ ...c, observado: c.observado ? Date.parse(c.observado) : obs }));
+  return { observado: obs, fonte: tp.fonte || "GOES-19 (NOAA)", celulas };
 }
 
 /** A celula que chega primeiro ao ponto (ou null). */
 export function primeiraChegada(tp, pos, agora) {
   if (!tp || !pos) return null;
-  const lista = tp.celulas.map((cel) => ({ cel, ch: chegadaNoPonto(cel, tp.observado, pos, agora) }))
+  const lista = tp.celulas.map((cel) => ({ cel, ch: chegadaNoPonto(cel, typeof cel.observado === "number" ? cel.observado : tp.observado, pos, agora) }))
     .filter((x) => x.ch.chega).sort((a, b) => a.ch.eta_min - b.ch.eta_min);
   return lista[0] || null;
 }

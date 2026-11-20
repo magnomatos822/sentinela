@@ -168,11 +168,19 @@ export function desenharTempestade(g: L.LayerGroup, t: Tempestade, limites: L.La
       const tras1 = andar(c, c.rumo - 90, c.raio_km), tras2 = andar(c, c.rumo + 90, c.raio_km);
       L.polygon([tras1, esq, dir, tras2], { className: `celula-cone${c.chega ? " chega" : ""}`, interactive: false }).addTo(g);
     }
-    L.circle([c.lat, c.lon], { radius: c.raio_km * 1000, className: `celula-area ${c.intensidade}${c.chega ? " chega" : ""}` })
-      .bindPopup(balao(`Tempestade ${c.intensidade}${c.salto ? " (raios aumentando)" : ""}`, `${c.raios_10min} raios em 10 min`,
+    const raios = c.com_raios !== false;
+    L.circle([c.lat, c.lon], { radius: c.raio_km * 1000, className: `celula-area ${c.intensidade}${c.chega ? " chega" : ""}${raios ? "" : " sem-raios"}` })
+      .bindPopup(balao(`Tempestade ${c.intensidade} ${raios ? "com raios" : "sem raios"}${c.salto ? (raios ? " (raios aumentando)" : " (se fortalecendo)") : ""}`,
+        raios ? `${c.raios_10min} raios em 10 min` : `nuvem a ${Math.round((c.tb_min ?? 0) - 273)} °C no topo${c.chuva_mmh ? `; chuva estimada de ~${Math.round(c.chuva_mmh)} mm/h` : ""}`,
         c.vel_kmh != null && c.rumo != null ? `andando a ${c.vel_kmh} km/h` : "parada ou sem direção definida",
         c.chega ? (c.eta_min ? `chega em ~${c.eta_min} min` : "sobre você") : `a ${Math.round(c.dist_km)} km`), OPCOES_BALAO).addTo(g);
     if (limites && c.dist_km <= 120) limites.extend([c.lat, c.lon]);
+  }
+  // estacoes em terra que medem algo agora (rajada, chuva da hora, trovoada): confirmam o que o satelite ve
+  for (const e of t.estacoes ?? []) {
+    if (!e.texto) continue;
+    L.circleMarker([e.lat, e.lon], { radius: 6, className: `estacao-tempo n${e.nivel}${e.aprox ? " aprox" : ""}` })
+      .bindPopup(balao(e.nome, e.texto, `${e.fonte}${e.aprox ? " (posição pelo centro do município)" : ""}`), OPCOES_BALAO).addTo(g);
   }
   return t.celulas.length > 0 || t.raios.length > 0;
 }

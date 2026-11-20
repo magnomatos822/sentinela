@@ -716,3 +716,10 @@ font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--c);border:1px so
 .alagou-area{fill:var(--acento);fill-opacity:.15;stroke:var(--acento);stroke-width:1;stroke-dasharray:4 3}
 .leg-simbolo.l-alagou{width:12px;height:12px;border-radius:50%;background:color-mix(in srgb,var(--acento) 40%,transparent);border:1.5px solid var(--acento)}
 .alagou-lista{margin:4px 0 0;padding-left:18px}.alagou-lista li{margin:2px 0}
+/* tempestade sem raios (nuvem no infravermelho): contorno tracejado; estacao em terra que mede algo: quadrado pequeno */
+.celula-area.sem-raios{stroke-dasharray:6 4}
+.estacao-tempo{fill:var(--sup);stroke:var(--texto);stroke-width:2}
+.estacao-tempo.n1{stroke:var(--n1)}.estacao-tempo.n2{stroke:var(--n2)}.estacao-tempo.n3{stroke:var(--n3);fill:var(--n3-bg)}
+.estacao-tempo.aprox{stroke-dasharray:2 2}
+.tempestade-confirma{margin:4px 0;font-weight:var(--peso-forte)}
+.tempestade-estacoes ul{margin:4px 0;padding-left:18px}

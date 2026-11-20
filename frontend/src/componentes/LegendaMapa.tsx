@@ -11,7 +11,7 @@ export const LEGENDA = {
   niveis: [
     { tipo: "nivel", nivel: 1, texto: "Atenção" }, { tipo: "nivel", nivel: 2, texto: "Alerta" }, { tipo: "nivel", nivel: 3, texto: "Perigo" },
   ] as ItemLegenda[],
-  tempestade: { tipo: "simbolo", classe: "l-tempestade", texto: "tempestade com raios (área, trilha e próxima 1 h)" } as ItemLegenda,
+  tempestade: { tipo: "simbolo", classe: "l-tempestade", texto: "tempestade (área, trilha e próxima 1 h; tracejada = sem raios, pela nuvem)" } as ItemLegenda,
   alagou: { tipo: "simbolo", classe: "l-alagou", texto: "já alagou (maior = mais vezes; área oficial hachurada)" } as ItemLegenda,
   radar: { tipo: "simbolo", classe: "l-radar", texto: "chuva no radar (fraca → forte)" } as ItemLegenda,
   incendio: { tipo: "simbolo", classe: "l-incendio", texto: "incêndio (24 h; cor pela potência)" } as ItemLegenda,

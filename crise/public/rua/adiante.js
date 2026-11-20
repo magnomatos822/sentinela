@@ -4,6 +4,7 @@
 // Funcoes puras, sem rede: o aparelho decide offline. Deduzido nunca vira Perigo sozinho; a fonte vai junto.
 import { distanciaKm, duracao, ajustesContexto, chegadaNoPonto, primeiraChegada, tempestadeDoPacote } from "./logica.js";
 export { chegadaNoPonto, primeiraChegada, tempestadeDoPacote };
+const observadoDe = (cel, tp) => (typeof cel.observado === "number" ? cel.observado : tp.observado);
 import { FICHAS, minutosPara } from "./cenarios.js";
 
 export const H = 3_600_000;
@@ -179,10 +180,12 @@ function sinalTempestade(tp, c, pos, prev) {
   const { agora, luz, ida } = c;
   const { cel, ch } = prim;
   const eta = ch.eta_min, t = agora + eta * MIN;
+  const raios = cel.com_raios !== false;   // sem raios = nuvem de tempestade vista pelo infravermelho (chuva estimada)
   const forte = cel.intensidade === "forte" && cel.salto;
-  const nivel = eta === 0 ? 2 : forte && eta <= 30 ? 3 : eta <= 60 ? 2 : 1;
-  const idade = Math.round((agora - tp.observado) / MIN);
-  const porque = [`Tempestade ${cel.intensidade}${cel.salto ? " com raios aumentando" : ""} a ${num(ch.dist_km)} km, vindo de ${ch.de}${cel.vel_kmh ? ` a ${num(cel.vel_kmh)} km/h` : ""} (${tp.fonte}, observada há ${idade} min).`];
+  const nivel = eta === 0 ? 2 : forte && raios && eta <= 30 ? 3 : eta <= 60 ? 2 : 1;   // so a nuvem: no maximo Alerta
+  const idade = Math.round((agora - observadoDe(cel, tp)) / MIN);
+  const chuva = !raios && cel.chuva_mmh ? `, chuva estimada de ~${num(cel.chuva_mmh)} mm/h` : "";
+  const porque = [`Tempestade ${cel.intensidade}${raios ? "" : " sem raios"}${cel.salto ? (raios ? " com raios aumentando" : " se fortalecendo") : ""} a ${num(ch.dist_km)} km, vindo de ${ch.de}${cel.vel_kmh ? ` a ${num(cel.vel_kmh)} km/h` : ""}${chuva} (${raios ? "raios do satélite" : "nuvem vista pelo satélite"}, observada há ${idade} min).`];
   const correl = [];
   const h = prev.find((p) => Math.abs(p.ms - t) <= 30 * MIN);
   if (h && (h.rajada ?? 0) >= LIM.rajada[0]) correl.push(`Rajadas de até ${num(h.rajada)} km/h previstas para a chegada (Open-Meteo): galhos, placas e fios.`);
@@ -190,13 +193,16 @@ function sinalTempestade(tp, c, pos, prev) {
   if (luz && (!luz.dia || t > luz.porMs)) correl.push("Vai chegar no escuro: abrigo e caminho ficam mais difíceis.");
   let acao, prazo = t, destinoCasa = false;
   const sair = sairAte(t, ida);
-  if (eta === 0) acao = "Abrigue-se agora num prédio ou carro fechado; longe de árvores, postes e água.";
+  if (eta === 0) acao = raios ? "Abrigue-se agora num prédio ou carro fechado; longe de árvores, postes e água."
+    : "Fique num lugar fechado; evite ruas baixas, passagens sob viadutos e água corrente.";
   else if (ida && ida.km < 0.1) acao = "Fique em casa, longe de janelas; recolha o que pode voar e tire aparelhos sensíveis da tomada.";
   else if (sair != null && sair > agora) { acao = `Para chegar em casa antes (${duracao(ida.min)} ${ida.modo}), saia até ${hora(sair)}; senão, abrigue-se num prédio.`; prazo = sair; destinoCasa = true; }
-  else acao = `Abrigue-se num prédio ou carro fechado antes das ${hora(t)}; nunca embaixo de árvore.`;
+  else acao = raios ? `Abrigue-se num prédio ou carro fechado antes das ${hora(t)}; nunca embaixo de árvore.`
+    : `Chegue a um lugar fechado antes das ${hora(t)}; evite ruas que alagam e não atravesse água corrente.`;
   return { id: "tempestade", tipo: "tempestade", cobre: "tempestade", horizonte: eta <= 15 ? "agora" : "horas", nivel, t, prazo, destinoCasa,
-    titulo: eta === 0 ? "Tempestade com raios sobre você" : `Tempestade com raios chega às ${hora(t)}`, acao,
-    porque: [...porque, ...correl], correlacoes: correl.length, fonte: tp.fonte, icone: "raio", guia: "chuva",
+    titulo: eta === 0 ? (raios ? "Tempestade com raios sobre você" : "Tempestade sobre você (chuva forte)")
+      : raios ? `Tempestade com raios chega às ${hora(t)}` : `Tempestade chega às ${hora(t)} (chuva forte, sem raios)`, acao,
+    porque: [...porque, ...correl], correlacoes: correl.length, fonte: tp.fonte, icone: raios ? "raio" : "chuva", guia: "chuva",
     tarefas: eta > 0 ? [{ id: `tempestade-recolher-${diaLocal(t)}`, texto: "Recolha o que pode voar e tire da tomada aparelhos sensíveis" }] : [] };
 }
 

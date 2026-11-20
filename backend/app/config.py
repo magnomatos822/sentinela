@@ -295,3 +295,28 @@ ALAGAMENTO_FONTES = (
      "url": "https://dados.fortaleza.ce.gov.br/dataset/c45ebe54-e0ca-4f42-9224-f10c0950af57/resource/"
             "85ecc622-3958-4f22-b732-e0032be357e8/download/pirf-zeis-lagamar-area-de-alagamento-zeis-lagamar.geojson"},
 )
+
+# Tempestade sem raios: nuvens de tempestade pelo infravermelho do GOES-19 (ABI banda 13, 10,3 um, disco cheio a cada
+# 10 min; app/nuvens.py). Topo frio = nuvem alta e profunda (conveccao). So a janela em volta dos pontos vigiados desce
+# (pedacos de 226x226 pixels do netCDF4 lidos por faixa: ~350 KB por leitura em vez de 24 MB).
+NUVENS_PREFIXO = "ABI-L2-CMIPF"
+NUVENS_BANDA = "M6C13"
+NUVENS_JANELA_KM = 250                # janela de leitura: isso para cada lado de cada ponto vigiado
+NUVENS_INTERVALO_S = 600              # um quadro novo a cada 10 min (o disco cheio do ABI)
+NUVENS_QUADROS = 5                    # quadros guardados (trilha de 40 min, como os raios)
+NUVENS_TB_K = (235, 221, 210)         # topo da nuvem: convectiva / forte / muito forte (limiares classicos de IR)
+NUVENS_MIN_PX = 25                    # celula com menos pixels frios que isso (~100 km2) e nuvem pequena: ignora
+NUVENS_LIGACAO_KM = 40                # centro andou ate isso entre quadros = a mesma celula (nuvem cresce e o centro pula)
+NUVENS_CRESCE = (1.5, 8)              # area x1,5 ou topo 8 K mais frio em 20 min = tempestade se fortalecendo
+NUVENS_SOBRE_K = (235, 221)           # voce embaixo de topo assim: atencao / alerta (chuva estimada, sem confirmacao)
+NUVENS_PERTO_KM = 300                 # celulas ate isso do ponto entram na resposta
+
+# Medido em terra na regiao (app/estacoes.py): confirma o que o satelite ve. METAR (aviationweather.gov, global) e
+# pluviometros do Cemaden (por UF; posicao pelo centro do municipio).
+ESTACOES_RAIO_KM = 150
+ESTACOES_METAR_URL = "https://aviationweather.gov/api/data/metar?bbox={bbox}&format=json&hours=2"
+ESTACOES_CACHE_S = 600
+ESTACOES_RAJADA_KMH = (40, 60, 100)   # rajada medida: a regua dos avisos do INMET (potencial perigo 40-60, perigo 60-100, grande perigo > 100)
+ESTACOES_CHUVA_1H_MM = (20, 30, 60)    # chuva medida em 1 h: a mesma regua (20-30, 30-60, > 60 mm/h)
+ESTACOES_MAX_IDADE_S = 5400            # leitura mais velha que 1 h 30 nao conta como "agora"
+ESTACOES_CONFIRMA_KM = 30             # estacao ate isso da borda da celula confirma a tempestade

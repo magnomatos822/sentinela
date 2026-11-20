@@ -128,7 +128,7 @@ def processar(c, resultados, enviar_fn=None):
     return avisados
 
 
-# --- tempestade com raios a caminho da casa (app/raios.py) --------------------------------------------------------------
+# --- tempestade a caminho da casa, com ou sem raios (app/tempestade.py) -----------------------------------------------
 TEMPESTADE_REPETIR_S = 2 * 3600   # a mesma celula nao avisa de novo a mesma casa por 2 h
 TEMPESTADE_INTERVALO_S = 120      # conferencia enquanto os raios estao em modo ativo
 
@@ -136,9 +136,17 @@ TEMPESTADE_INTERVALO_S = 120      # conferencia enquanto os raios estao em modo 
 def mensagem_tempestade(nome_casa, t):
     """(titulo, corpo, prioridade, etiquetas) sem localizacao: so o nome da casa, a chegada e a intensidade."""
     cel = next((x for x in t["celulas"] if x.get("chega")), None)
-    if cel and cel.get("eta_min"):
+    if cel and cel.get("eta_min") and cel.get("com_raios", True):
         corpo = (f"Tempestade {cel['intensidade']} com raios chega na sua casa em ~{cel['eta_min']} min"
                  f"{' (raios aumentando)' if cel.get('salto') else ''}. Recolha o que pode voar e abrigue-se.")
+    elif cel and cel.get("eta_min"):
+        chuva = f", chuva estimada de ~{cel['chuva_mmh']:.0f} mm/h" if (cel.get("chuva_mmh") or 0) >= 5 else ""
+        corpo = (f"Nuvem de tempestade {cel['intensidade']} chega na sua casa em ~{cel['eta_min']} min{chuva}"
+                 f"{' (se fortalecendo)' if cel.get('salto') else ''}. Chuva forte e vento: evite ruas baixas e alagadas.")
+    elif cel and not cel.get("com_raios", True):
+        corpo = "Nuvem de tempestade sobre a sua casa agora: chuva forte e vento. Evite sair e ruas alagadas."
+    elif t.get("motivos") and not t.get("celulas"):
+        corpo = f"Medido perto da sua casa: {t['motivos'][0]}."
     else:
         corpo = "Raios perto da sua casa agora. Fique em lugar fechado, longe de janelas e da água."
     prioridade = 5 if t["nivel"] >= VERMELHO else 4
@@ -148,9 +156,9 @@ def mensagem_tempestade(nome_casa, t):
 def processar_tempestade(c, avaliar=None, enviar_fn=None, agora=None):
     """Confere cada casa com alertas ativos: tempestade com nivel >= Alerta (e >= o minimo da pessoa) avisa uma vez por
     celula. Devolve a lista de usuarios avisados."""
-    from . import casas, raios   # import tardio: alertas e importado por casas
+    from . import casas, tempestade   # import tardio: alertas e importado por casas
     con(c)
-    avaliar = avaliar or (lambda la, lo: raios.para_ponto(la, lo))
+    avaliar = avaliar or (lambda la, lo: tempestade.para_ponto(la, lo))
     enviar_fn = enviar_fn or enviar
     agora = agora or datetime.now(timezone.utc)
     c.execute("CREATE TABLE IF NOT EXISTS alertas_tempestade(usuario_id INTEGER, celula TEXT, enviado TEXT, PRIMARY KEY(usuario_id, celula))")
@@ -176,11 +184,11 @@ def processar_tempestade(c, avaliar=None, enviar_fn=None, agora=None):
 
 
 def laco_tempestade(parar, intervalo_s=TEMPESTADE_INTERVALO_S):
-    """A cada 2 min, so enquanto os raios estao em modo ativo (sem tempestade perto, nada roda)."""
-    from . import raios
+    """A cada 2 min, so enquanto ha tempestade a vigiar (raios em modo ativo ou nuvem de tempestade na regiao)."""
+    from . import tempestade
     while not parar.is_set():
         try:
-            if raios.vigia.ativo():
+            if tempestade.ativo():
                 c = sqlite3.connect(config.DB_PATH)
                 try:
                     processar_tempestade(c)

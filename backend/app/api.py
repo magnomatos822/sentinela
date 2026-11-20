@@ -15,7 +15,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from . import config
-from . import aeronaves, alagamentos, avisos, backup, banco, cache, chuva_radar, ciclo, raios, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, alertas, casas, contas, noticias, pacotes, lugares, observatorio, riscos, saude, tempo, tendencias
+from . import aeronaves, alagamentos, nuvens, tempestade as tempestade_, avisos, backup, banco, cache, chuva_radar, ciclo, raios, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, alertas, casas, contas, noticias, pacotes, lugares, observatorio, riscos, saude, tempo, tendencias
 from .coletores import VETORES
 from .config import (CASA_LAT, CASA_LON, INTERVALO_MIN, RADAR_KM, RAIO_MAX_KM, RAIO_NM, ROTULO)
 from .modelos import (Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, LocalUsuario, MarCosta, RiscosCard, Saude,
@@ -135,6 +135,7 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
             threading.Thread(target=sonda.laco, args=(parar,), name="conectividade", daemon=True).start()
             threading.Thread(target=casas.laco, args=(parar,), name="casas", daemon=True).start()
             threading.Thread(target=raios.vigia.laco, args=(parar, raios.fixos_do_servidor), name="raios", daemon=True).start()
+            threading.Thread(target=nuvens.nuvens.laco, args=(parar,), name="nuvens", daemon=True).start()
             threading.Thread(target=alertas.laco_tempestade, args=(parar,), name="alertas-tempestade", daemon=True).start()
         yield
         parar.set()
@@ -383,7 +384,8 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
 
     @app.get("/api/tempestade")
     def tempestade(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
-        """Tempestades com raios perto (GOES-19 GLM): celulas, chegada prevista, intensidade e o que podem trazer."""
+        """Tempestades perto, com ou sem raios (GOES-19 GLM e infravermelho, METAR, Cemaden): celulas, chegada,
+        intensidade, o que medem as estacoes da regiao e o que podem trazer."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
 
         def previsao_hora(t_epoch):
@@ -393,7 +395,7 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
                 return min((h for h in serie if isinstance(h.get("t"), datetime)), key=lambda h: abs((h["t"] - alvo).total_seconds()), default=None)
             except Exception:
                 return None
-        return raios.para_ponto(la, lo, previsao_hora=previsao_hora)
+        return tempestade_.para_ponto(la, lo, previsao_hora=previsao_hora)
 
     @app.get("/api/radar-chuva")
     def radar_chuva():
