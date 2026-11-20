@@ -68,9 +68,14 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   linha só). Visão geral começa sempre pelas **linhas vitais** (`vitais.ts`, FEMA Community Lifelines): Segurança, Alimento
   e abrigo, Saúde, Energia, Comunicações, Transporte, Água e Produtos perigosos (sem fonte pública, dito), em grade fixa,
   cada uma com o pior sinal das suas fontes (níveis dos setores, `servicosEmCrise`, raízes da cadeia) e o selo de dado
-  velho. **Mapa de situação** (`MapaSituacao.tsx`) junta avisos, incêndios, sismos (7 dias), GDACS e vias, ligáveis por
-  chips com contagem (escolha em `sentinela:camadas`), aberto fora do modo normal; aeronaves e navios ficam nos cards
-  (ao vivo). **Ciência** (`ciencia.ts`, ISA-18.2): motivo novo até "Ciente", subir de nível reabre, normalizado some em
+  velho. **Mapa de situação** (`MapaSituacao.tsx`) junta avisos, incêndios, sismos (7 dias), GDACS, vias, radar de chuva e,
+  se ligados, aeronaves e navios ao vivo, por chips com contagem (escolha em `sentinela:camadas`; aeronaves e navios
+  desligados no começo), aberto fora do modo normal; camada ao vivo só consulta ligada e com o mapa aberto. Radar:
+  `/api/radar-chuva` (`app/chuva_radar.py`, RainViewer, gratuito para uso pessoal com crédito) com a lista de quadros em
+  cache; as peças o navegador baixa de `tilecache.rainviewer.com` (CSP do nginx). Limites da fonte (11/2026): últimas 2 h em
+  passos de 10 min (animação e régua), zoom nativo 7 (visão de região), sem previsão, só onde há radar. Marcadores com a
+  forma do nível (`iconeNivel` em `camadas.ts`) e legenda padrão (`LegendaMapa.tsx`); o fundo cinza da Esri (apagado de
+  propósito, ISA-101) troca claro/escuro com o sistema. **Ciência** (`ciencia.ts`, ISA-18.2): motivo novo até "Ciente", subir de nível reabre, normalizado some em
   24 h, 3+ do mesmo card viram grupo, por lugar; a barra conta os novos. **Diário** de mudanças de nível (7 dias) na
   Visão geral e em `#alertas`. Selo de dado velho (`frescor.ts`): atrasado com > 3 intervalos do card sem novidade ou
   erro na última tentativa, velho com > 8 ou memória de crise.

@@ -595,6 +595,9 @@ const minutosNoRitmo = (plano, km) => (plano.rota.km ? (plano.rota.segundos / 60
 const fmtMin = (m) => (m < 1 ? "menos de 1 min" : m < 60 ? `${Math.round(m)} min` : duracao(m));
 
 /** Painel "a caminho": celular na mao — tempo que falta, proxima manobra, mapa de quarteirao pela bussola, apoios. */
+/** A pe, o mapa mostra ~350 m a frente: a quadra e a proxima esquina (zoom ~15,7). */
+const ALCANCE_A_PE_KM = 0.35;
+
 function painelCaminhada(plano, raiz, pos, agora, lista, extra) {
   const p = pos && progresso(pos, plano.linha || [], FORA_A_PE_KM);
   if (!p) return;
@@ -638,7 +641,21 @@ function painelCaminhada(plano, raiz, pos, agora, lista, extra) {
   }
 
   const apoios = apoiosAPe(plano, extra.pontos);
-  s.appendChild(mapaEstrada(plano, pos, p, { aPe: true, direcao: extra.direcao, pontos: apoios }));
+  // mapa de ruas real (MapLibre; sem internet so com o mapa offline guardado) ou, sem ele, o desenho vetorial
+  const vivo = extra.mapaVivo;
+  if (vivo && vivo.ligar(extra.tema || "claro")) {
+    const caixaMapa = el("div", "caminhada-mapa");
+    s.appendChild(caixaMapa);
+    vivo.encaixar(caixaMapa);
+    const r = riscoPorKm(plano);
+    const aqui = pontoNaLinha(plano.linha, p.km);
+    const falta = [...(aqui ? [aqui] : []), ...(plano.linha || []).filter((q) => q.km > p.km && q.km <= p.km + 2)];
+    vivo.atualizar({ plano, pos, p, aPe: true, rumo: extra.direcao ?? rumoNaRota(plano, pos, p, 0.3), alcance: ALCANCE_A_PE_KM, pontos: apoios,
+      trechos: trechosPorRisco(falta, (km) => ({ nivel: r(km).nivel, escuro: false })) });
+  } else {
+    if (vivo) vivo.desligar();
+    s.appendChild(mapaEstrada(plano, pos, p, { aPe: true, direcao: extra.direcao, pontos: apoios }));
+  }
   const leg = el("div", "estrada-legenda");
   leg.appendChild(el("span", "", extra.direcao != null ? "Topo do mapa = para onde o celular aponta" : "Topo do mapa = sentido do trajeto"));
   s.appendChild(leg);
@@ -738,6 +755,7 @@ function painelDirigindo(plano, raiz, pos, agora, lista, extra) {
   const aqui = pontoNaLinha(plano.linha, p.km);
   const falta = [...(aqui ? [aqui] : []), ...(plano.linha || []).filter((q) => q.km > p.km && q.km <= p.km + Math.max(20, alcance * 3))];
   if (vivo && vivo.ligar(extra.tema || "claro")) {
+    vivo.soltar();
     meio.classList.add("vivo");
     const r = riscoPorKm(plano);
     vivo.atualizar({ plano, pos, p, rumo: rumoNaRota(plano, pos, p, alcance), alcance, trechos: trechosPorRisco(falta, (km) => ({ nivel: r(km).nivel, escuro: false })) });
@@ -1107,11 +1125,12 @@ export function montarViagem(raiz, estado) {
         }
       }
       vigiarRota(agora);
-      if (dirigindo && !mapaVivo && typeof document !== "undefined") mapaVivo = new MapaVivo(document);
-      if (!dirigindo && mapaVivo) mapaVivo.desligar();
+      const aPe = plano.atual.modo === "a_pe";
+      if ((dirigindo || aPe) && !mapaVivo && typeof document !== "undefined") mapaVivo = new MapaVivo(document);
+      if (!dirigindo && !aPe && mapaVivo) mapaVivo.desligar();
       const locais = (estado.perto && estado.perto.length ? estado.perto : estado.r?.rua?.pontos?.lista) || [];
       renderPlano(plano.atual, vista, estado.pos, agora, { direcao: estado.direcao, pontos: locais, velocidade: vel, dirigindo,
-        recalculando: recalc.em, mapaVivo: dirigindo ? mapaVivo : null, tema: temaEfetivo(), voz: estado.voz !== false, pedagios });
+        recalculando: recalc.em, mapaVivo: dirigindo || aPe ? mapaVivo : null, tema: temaEfetivo(), voz: estado.voz !== false, pedagios });
     }
     if (typeof document !== "undefined" && document.body) document.body.classList.toggle("dirigindo-ativo", dirigindo && location.hash === "#viagem");
     manterTelaAcesa(!!(plano.atual && estado.pos && location.hash === "#viagem"));

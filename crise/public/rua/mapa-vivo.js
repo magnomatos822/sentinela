@@ -130,6 +130,22 @@ export class MapaVivo {
   desistir() { this.falhou = true; this.usavel = false; this.el.hidden = true; }
   desligar() { this.el.hidden = true; }
 
+  /** A pe: o mesmo mapa (sem recriar) dentro do painel "A caminho", que e redesenhado a cada leitura do GPS. */
+  encaixar(caixa) {
+    if (this.el.parentNode !== caixa) caixa.appendChild(this.el);
+    this.el.classList.add("embutido");
+    this.el.hidden = false;
+    if (this.map) requestAnimationFrame(() => this.map && this.map.resize());
+  }
+
+  /** Dirigindo: volta para a tela cheia (fixo, fora do que e redesenhado). */
+  soltar() {
+    if (!this.el.classList.contains("embutido")) return;
+    this.el.classList.remove("embutido");
+    this.doc.body.appendChild(this.el);
+    if (this.map) requestAnimationFrame(() => this.map && this.map.resize());
+  }
+
   /** Dia/noite sem baixar o estilo de novo: aplica a paleta da noite guardando as cores originais, ou as devolve. */
   trocarTema(tema) {
     this.tema = tema;
@@ -202,7 +218,9 @@ export class MapaVivo {
     }
     const altura = this.el.clientHeight || 600;
     this.seta.setLngLat([pos.lon, pos.lat]);
-    m.easeTo({ center: [pos.lon, pos.lat], bearing: rumo, pitch: 45, zoom: zoomPara(alcance, pos.lat, altura),
-      padding: { top: Math.round(altura * 0.45), bottom: 0, left: 0, right: 0 }, duration: 900, easing: (t) => t });
+    // a pe: plano (sem inclinacao), voce perto do centro e a quadra a frente; dirigindo: inclinado, voce embaixo
+    const aPe = !!o.aPe, inclinacao = aPe ? 0 : 45;
+    m.easeTo({ center: [pos.lon, pos.lat], bearing: rumo, pitch: inclinacao, zoom: zoomPara(alcance, pos.lat, altura, inclinacao),
+      padding: { top: Math.round(altura * (aPe ? 0.2 : 0.45)), bottom: 0, left: 0, right: 0 }, duration: aPe ? 600 : 900, easing: (t) => t });
   }
 }

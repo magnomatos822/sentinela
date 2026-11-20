@@ -124,7 +124,14 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   Decifragem no aparelho em `crise/public/cofre.js` (v2 e v1; `DecompressionStream`). Tamanhos publicados
   aparecem no rodapé da Visão geral (`tamanhos` em `/api/backup`). O vigia publica pela API REST do Hosting em Python
   (`app/firebase_hosting.py`: JWT da conta de serviço, populateFiles, envio só do hash novo, finalize, release), sem Node.
-  Regra para o mapa offline (R4b): nunca baixar sozinho; perguntar e avisar em dados móveis/economia de dados
-  (`navigator.connection`); conferir `mapa/info.json` (~200 B) antes de oferecer atualização (mais de 3 meses ou a pedido).
+  Mapa offline (R4b, feito em 11/2026): `rua/mapa-offline.js` baixa, só a pedido (Ajustes → "Mapa offline"), as peças
+  vetoriais da OpenFreeMap da área da casa (~15 km, zoom 0–14, ~250 peças, poucos MB; a OpenFreeMap gera até 14 e o
+  MapLibre amplia), o estilo Liberty, os sprites (1x/2x) e a faixa latina das fontes usadas, direto do celular — os termos
+  da OpenFreeMap (10/2026) permitem offline até 3.000 peças ou 50 MB, no máximo 4 pedidos por vez (`planoDaArea` reduz zoom
+  e raio até caber). Regras: nunca baixar sozinho; sempre perguntar com o tamanho e avisar em dados móveis/economia de dados
+  (`avisoRede`, `navigator.connection`); progresso, cancelar, apagar; sugerir atualizar depois de 3 meses (`mapaVelho`).
+  Guardado em `sentinela-mapa` (Cache Storage) e meta em `rua-mapa`. O `sw.js` atende `tiles.openfreemap.org`: peça, fonte
+  e sprite guardados vêm do aparelho (a chave da peça tira a versão semanal do caminho, `chavePeca`, igual nos dois lados e
+  testado), estilo e TileJSON tentam a rede primeiro. O `MapaVivo` liga sem internet quando o mapa offline existe.
   `/api/relatorio-crise` (v1) continua para o kit do pendrive.
 - Kit do pendrive: `./kit-crise.sh <pasta>` grava cópias consistentes dos dois bancos (backup do SQLite + integrity_check), a página de crise com o retrato embutido em `retrato.js` (abre por `file://`, sem internet), RESTAURAR.md, LEIA-ME.txt e SHA256SUMS.

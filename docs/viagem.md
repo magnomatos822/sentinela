@@ -61,8 +61,10 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   nomes claros com halo, padrões de imagem quase transparentes — guardando as cores originais para voltar ao dia (sem chave; o servidor de peças vê a área do mapa, aceito pelo usuário para dirigir e andar);
   elemento fixo fora do que é redesenhado, câmera girada no sentido da rota, inclinada 45°, zoom de `alcanceDirigindo`
   (`zoomPara`), prédios 3D escondidos, rota pintada por risco acima das ruas e abaixo dos nomes; sem internet, sem WebGL
-  ou com erro, usa `mapaEstrada`. CSP do Firebase e do nginx liberam `tiles.openfreemap.org`. A pé ainda usa o desenho
-  vetorial. Bússola (11/2026, seta torta no iPhone): `direcaoDoSensor` soma o ângulo da tela também ao
+  ou com erro, usa `mapaEstrada`. CSP do Firebase e do nginx liberam `tiles.openfreemap.org`. A pé (11/2026) usa o mesmo
+  mapa de ruas embutido no painel "A caminho" (`MapaVivo.encaixar`; o painel é redesenhado a cada leitura e o mapa só muda
+  de caixa; `soltar` volta à tela cheia ao dirigir), plano (sem inclinação), ~350 m à frente (`ALCANCE_A_PE_KM`), girado pela
+  bússola ou pelo trajeto, com rota por risco e apoios a pé; sem WebGL ou sem rede e sem mapa offline, o desenho vetorial. Bússola (11/2026, seta torta no iPhone): `direcaoDoSensor` soma o ângulo da tela também ao
   `webkitCompassHeading` (iPhone deitado vira a página para paisagem = 90° de erro); `AbsoluteOrientationSensor` com
   `referenceFrame: "screen"`; toda leitura de bússola é magnética e recebe a declinação local do World Magnetic Model 2025
   (`rua/wmm.js`, coeficientes oficiais embutidos, conferido contra pygeomag em `frontend/src/wmm.test.js`; Fortaleza ≈ −20°,
