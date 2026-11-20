@@ -15,7 +15,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from . import config
-from . import aeronaves, avisos, backup, banco, cache, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, alertas, casas, contas, noticias, pacotes, lugares, observatorio, riscos, saude, tempo, tendencias
+from . import aeronaves, avisos, backup, banco, cache, chuva_radar, ciclo, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, alertas, casas, contas, noticias, pacotes, lugares, observatorio, riscos, saude, tempo, tendencias
 from .coletores import VETORES
 from .config import (CASA_LAT, CASA_LON, INTERVALO_MIN, RADAR_KM, RAIO_MAX_KM, RAIO_NM, ROTULO)
 from .modelos import (Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, LocalUsuario, MarCosta, RiscosCard, Saude,
@@ -372,6 +372,11 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         """Energia (ONS) e agua (reservatorios da ANA) no ponto do usuario, so Brasil; sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
         return infraestrutura.para_ponto(la, lo, janela)
+
+    @app.get("/api/radar-chuva")
+    def radar_chuva():
+        """Quadros do radar de chuva (RainViewer, ultimas 2 h) para o mapa de situacao; as pecas o navegador baixa direto."""
+        return chuva_radar.quadros()
 
     @app.get("/api/economia")
     def economia_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):

@@ -689,3 +689,9 @@ filter:drop-shadow(0 0 1.5px color-mix(in srgb,var(--fundo) 80%,transparent))}
 .leg-simbolo.l-voce{background:var(--acento);border:2px solid var(--sup);box-shadow:0 0 0 1px var(--acento)}
 .leg-simbolo.l-casa{border-radius:2px;background:var(--sup);border:2.5px solid var(--texto)}
 .leg-nota{flex-basis:100%;font-size:var(--fs-1)}
+
+/* Mapa de situacao (M2): radar de chuva animado e camadas ao vivo */
+.vg-radar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px;font-size:var(--fs-1);color:var(--fraco)}
+.vg-radar input[type=range]{flex:1;min-width:140px;accent-color:var(--acento)}
+.vg-radar-hora{font-variant-numeric:tabular-nums;color:var(--texto);font-weight:var(--peso-forte)}
+.leg-simbolo.l-radar{width:28px;height:8px;border-radius:2px;background:linear-gradient(90deg,#88ddee,#0099cc,#ffee00,#ff8800,#ff0000)}

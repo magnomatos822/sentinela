@@ -13,11 +13,11 @@ export const CATEGORIAS: Record<string, string> = {
   servico: "serviço (rebocador, prático…)", outro: "outro", desconhecido: "tipo ainda desconhecido",
 };
 const MAX_LISTA = 12;
-const nos = (v: number | null) => (v === null ? "—" : `${v.toFixed(1).replace(".", ",")} nós`);
+export const nos = (v: number | null) => (v === null ? "—" : `${v.toFixed(1).replace(".", ",")} nós`);
 export const nomeNavio = (n: Embarcacao) => n.nome ?? `MMSI ${n.mmsi}`;
 const classeNavio = (n: Embarcacao) => (n.socorro ? "socorro" : `cat-${n.categoria ?? "desconhecido"}`);
 
-function icone(n: Embarcacao): L.DivIcon {
+export function icone(n: Embarcacao): L.DivIcon {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "-10 -10 20 20");
   svg.setAttribute("width", "18");

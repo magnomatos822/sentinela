@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EVENTO_SESSAO } from "./conta";
 import type { Lugar } from "./useLocalizacao";
-import type { Aeronaves, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
+import type { Aeronaves, Avisos, Backup, EconomiaCard, Tendencias, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, Municipal, NoticiasCard, ServicosPerto, MarCosta, RadarChuva, Ponto, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
@@ -100,9 +100,9 @@ export function useEstado(buscar = buscarEstado, intervalo = INTERVALO_MS): Leit
 }
 
 /** Aeronaves ao vivo em volta de `centro` (null = CASA_LAT/LON do backend), a cada 10 s. */
-export function useAeronaves(centro: Ponto | null, raioKm: number, intervalo = INTERVALO_AERONAVES_MS) {
+export function useAeronaves(centro: Ponto | null, raioKm: number, intervalo = INTERVALO_AERONAVES_MS, ativo = true) {
   const url = urlAeronaves(centro, raioKm);
-  return usePeriodico(url, (s) => getJson<Aeronaves>(url, s), intervalo);
+  return usePeriodico(ativo ? url : null, (s) => getJson<Aeronaves>(url, s), intervalo);   // desligado: nao consulta
 }
 
 export const INTERVALO_CONECTIVIDADE_MS = 60_000;
@@ -200,9 +200,15 @@ export const urlEmbarcacoes = (p: Ponto | null) =>
   p ? `/api/embarcacoes?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}` : "/api/embarcacoes";
 
 /** Embarcacoes (AIS) perto da posicao do usuario, a cada 60 s; so e chamado quando o card do mar aparece. */
-export function useEmbarcacoes(p: Ponto | null, intervalo = INTERVALO_EMBARCACOES_MS) {
+export function useEmbarcacoes(p: Ponto | null, intervalo = INTERVALO_EMBARCACOES_MS, ativo = true) {
   const url = urlEmbarcacoes(p);
-  return usePeriodico(url, (s) => getJson<Embarcacoes>(url, s), intervalo);
+  return usePeriodico(ativo ? url : null, (s) => getJson<Embarcacoes>(url, s), intervalo);
+}
+
+export const INTERVALO_RADAR_CHUVA_MS = 300_000;
+/** Quadros do radar de chuva (RainViewer, ultimas 2 h); so consulta com a camada ligada. */
+export function useRadarChuva(ativo: boolean) {
+  return usePeriodico(ativo ? "/api/radar-chuva" : null, (s) => getJson<RadarChuva>("/api/radar-chuva", s), INTERVALO_RADAR_CHUVA_MS);
 }
 
 export const INTERVALO_NOTICIAS_MS = 900_000;

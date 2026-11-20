@@ -850,3 +850,13 @@ export interface EconomiaCard extends CardBlocos {
   cadeia: { elos: ElosCadeia[]; risco_alta: string[] };
   recomendacoes: { texto: string; fonte: string; nivel: number }[];
 }
+
+// GET /api/radar-chuva (backend/app/chuva_radar.py)
+export interface RadarChuva {
+  host: string | null;
+  quadros: { t: number; caminho: string }[];   // t = epoch (s), ultimas 2 h em passos de 10 min
+  zoom_max: number;
+  fonte: string;
+  link: string;
+  velho: boolean;
+}

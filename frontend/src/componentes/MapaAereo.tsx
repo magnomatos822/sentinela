@@ -24,7 +24,7 @@ function classeAv(a: AeronaveVivo) {
   return a.emerg ? "emerg" : a.alt === "ground" ? "solo" : "voo";
 }
 
-function iconeAeronave(a: AeronaveVivo): L.DivIcon {
+export function iconeAeronave(a: AeronaveVivo): L.DivIcon {
   const raiz = el("div", "av-marca");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "-10 -10 20 20");
@@ -47,7 +47,7 @@ function iconeAeronave(a: AeronaveVivo): L.DivIcon {
   return L.divIcon({ className: `av-icone ${classeAv(a)}`, html: raiz, iconSize: [22, 22], iconAnchor: [11, 11] });
 }
 
-function balao(a: AeronaveVivo): HTMLElement {
+export function balao(a: AeronaveVivo): HTMLElement {
   const b = el("div", "balao");
   b.appendChild(el("strong", "", a.id));
   const linhas: [string, string][] = [

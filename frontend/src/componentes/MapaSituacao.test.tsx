@@ -1,45 +1,81 @@
-// Mapa de situacao (MapaSituacao.tsx): camadas dos cards num mapa so, ligaveis, escolha guardada no navegador.
+// Mapa de situacao (MapaSituacao.tsx): camadas dos cards, radar de chuva animado e camadas ao vivo sob demanda.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Periodico } from "../api";
 import { avisos } from "../teste/avisos";
 import { infraCard, riscosCard } from "../teste/blocos";
 import type { Cards } from "../visao";
-import { CAMADAS, MapaSituacao, contagem, lerCamadas } from "./MapaSituacao";
+import { MapaSituacao, PADRAO, contagem, lerCamadas } from "./MapaSituacao";
 
 const p = <T,>(dados: T | null): Periodico<T> => ({ dados, erro: null, ultimaResposta: null });
 const cards = (): Cards => ({ avisos: p(avisos()), riscos: p(riscosCard()), infra: p(infraCard()) });
 const CENTRO = { lat: -3.72, lon: -38.54 };
+const RADAR = { host: "https://tilecache.rainviewer.com", zoom_max: 7, fonte: "Radar: RainViewer", link: "https://www.rainviewer.com/", velho: false,
+  quadros: [{ t: 1763649000, caminho: "/v2/radar/1763649000" }, { t: 1763649600, caminho: "/v2/radar/1763649600" }] };
+let pedidos: string[] = [];
 
-afterEach(() => { cleanup(); localStorage.clear(); });
+beforeEach(() => {
+  pedidos = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    pedidos.push(url);
+    if (url.startsWith("/api/radar-chuva")) return new Response(JSON.stringify(RADAR), { status: 200 });
+    if (url.startsWith("/api/aeronaves")) return new Response(JSON.stringify({ hora: "2026-11-20T15:00:00Z", centro: CENTRO, raio_km: 50, aeroporto: null,
+      ac: [{ id: "TAM1", tipo: "A320", matricula: "", lat: -3.8, lon: -38.6, km: 10, alt: 5000, rumo: 90, gs: 250, vs: null, squawk: "", emerg: false, rota: null }] }), { status: 200 });
+    return new Response("{}", { status: 200 });
+  }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe("mapa de situação", () => {
-  it("contagem por camada e todas ligadas por padrão", () => {
+  it("contagem das camadas dos cards; padrão sem aeronaves e navios", () => {
     const n = contagem(cards());
-    expect(Object.keys(n)).toEqual(CAMADAS.map((c) => c.chave));
     expect(n.avisos).toBe(avisos().ativos.length + avisos().proximos.length);
     expect(n.desastres).toBe(riscosCard().desastres!.perto.length);
-    expect([...lerCamadas()]).toEqual(CAMADAS.map((c) => c.chave));
+    expect([...lerCamadas()]).toEqual(PADRAO);
     expect(contagem({})).toEqual({ avisos: 0, fogo: 0, sismos: 0, desastres: 0, vias: 0 });
   });
 
-  it("fechado não monta o mapa; aberto mostra os chips e guarda a escolha", async () => {
+  it("fechado não monta o mapa nem consulta nada ao vivo", async () => {
     const r = render(<MapaSituacao cards={cards()} centro={CENTRO} abertoInicial={false} />);
+    await act(async () => {});
     expect(r.container.querySelector(".mapa-situacao")).toBeNull();
-    cleanup();
+    expect(pedidos).toEqual([]);
+  });
+
+  it("radar: peças do quadro mais recente, régua troca o quadro; chips guardam a escolha", async () => {
     const { container } = render(<MapaSituacao cards={cards()} centro={CENTRO} casa={{ lat: -3.7171, lon: -38.5359 }} abertoInicial />);
     await act(async () => {});
-    expect(container.querySelector(".mapa-situacao")?.getAttribute("aria-label")).toBe("Mapa de situação: 5 camada(s) ligada(s)");
+    expect(pedidos).toEqual(["/api/radar-chuva"]);                                   // aeronaves e navios desligados
+    const pecas = () => [...container.querySelectorAll(".camada-radar img")].map((i) => i.getAttribute("src") ?? "");
+    expect(pecas().length).toBeGreaterThan(0);
+    expect(pecas().every((u) => u.startsWith("https://tilecache.rainviewer.com/v2/radar/1763649600/256/") && u.endsWith("/2/1_0.png"))).toBe(true);
+    expect(container.querySelector(".vg-radar-hora")?.textContent).toMatch(/\(mais recente\)$/);
+    fireEvent.change(screen.getByRole("slider", { name: "Quadro do radar" }), { target: { value: "0" } });
+    await act(async () => {});
+    expect(pecas().every((u) => u.includes("/v2/radar/1763649000/"))).toBe(true);
     expect(container.querySelector(".casa-marca")).toBeTruthy();
-    const chip = screen.getByRole("button", { name: /^Avisos oficiais \d+$/ });
-    expect(chip.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(chip);
-    expect(chip.getAttribute("aria-pressed")).toBe("false");
-    expect(JSON.parse(localStorage.getItem("sentinela:camadas")!)).not.toContain("avisos");
+    fireEvent.click(screen.getByRole("button", { name: /^Avisos oficiais \d+$/ }));
     expect(lerCamadas().has("avisos")).toBe(false);
   });
 
-  it("sem posição: diz que não há onde centrar", () => {
+  it("aeronaves só consultam quando ligadas", async () => {
+    const { container } = render(<MapaSituacao cards={cards()} centro={CENTRO} abertoInicial />);
+    await act(async () => {});
+    expect(pedidos.some((u) => u.startsWith("/api/aeronaves"))).toBe(false);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Aeronaves/ })); });
+    await act(async () => {});
+    expect(pedidos.some((u) => u.startsWith("/api/aeronaves"))).toBe(true);
+    expect(container.querySelectorAll(".av-icone")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Aeronaves 1" })).toBeTruthy();
+  });
+
+  it("resposta fora do formato não quebra; sem posição diz que não há onde centrar", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const r = render(<MapaSituacao cards={cards()} centro={CENTRO} abertoInicial />);
+    await act(async () => {});
+    expect(r.container.querySelector(".mapa-situacao")).toBeTruthy();
+    expect(r.container.querySelector(".vg-radar")).toBeNull();
+    cleanup();
     render(<MapaSituacao cards={cards()} centro={null} abertoInicial />);
     expect(screen.getByText("Sem posição para centrar o mapa.")).toBeTruthy();
   });
