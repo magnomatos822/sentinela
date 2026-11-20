@@ -6,6 +6,7 @@ import { cls, type Estado, type Nivel } from "../tipos";
 import type { Lugar } from "../useLocalizacao";
 import { idAba } from "./VisaoGeral";
 import { EstadoChip } from "./Estado";
+import { ICONE_DOMINIO, Icone, type NomeIcone } from "../icones";
 
 const REDE: Record<string, string> = { "0": "Rede online", "1": "Rede instável", "2": "Rede offline", null: "Rede sem dados" };
 
@@ -15,9 +16,10 @@ export const horaLocal = (iso: string) =>
     minute: "2-digit" }).replace(",", "");
 
 // o endereco continua #sec-NN (links salvos); na tela, so o nome do contexto
-function Item({ id, nome, nivel, ativo }: { id: string; nome: string; nivel: Nivel; ativo: boolean }) {
+function Item({ id, nome, nivel, ativo, icone }: { id: string; nome: string; nivel: Nivel; ativo: boolean; icone: NomeIcone }) {
   return (
     <a className={`item ${cls(nivel)}${ativo ? " ativo" : ""}`} href={`#${id}`} aria-current={ativo ? "page" : undefined}>
+      <Icone nome={icone} className="ic ic-item" />
       <span className="nome">{nome}</span>
       {nivel !== 0 && <EstadoChip nivel={nivel} className="item-selo" />}
     </a>
@@ -185,10 +187,10 @@ export function Lateral({ estado, aba, eu = null }: { estado: Estado; aba: strin
       </div>
       <SuaLocalizacao />
       <div className="itens" ref={itens}>
-        <Item id="sec-00" nome="Visão geral" nivel={estado.geral} ativo={aba === "sec-00"} />
+        <Item id="sec-00" nome="Visão geral" nivel={estado.geral} ativo={aba === "sec-00"} icone="escudo" />
         {estado.setores.map((s) => (
           <Item key={s.chave} id={idAba(s.codigo)} nome={s.titulo} nivel={s.nivel}
-            ativo={aba === idAba(s.codigo)} />
+            ativo={aba === idAba(s.codigo)} icone={ICONE_DOMINIO[s.chave] ?? "info"} />
         ))}
       </div>
       {/* Modo Rua: pagina leve para o celular fora de casa (crise/public/rua/); no Firebase (https) tem GPS e offline */}

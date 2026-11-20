@@ -9,7 +9,9 @@ import { PainelEconomia } from "./PainelEconomia";
 import { PainelRiscos } from "./PainelRiscos";
 import { PainelSaude } from "./PainelSaude";
 import { PainelTempo } from "./PainelTempo";
-import { EstadoChip } from "./Estado";
+import { EstadoChip, SeloFrescor } from "./Estado";
+import { INTERVALO_CARD, frescor } from "../frescor";
+import { ICONE_DOMINIO, Icone } from "../icones";
 
 const PROPRIOS = ["conectividade", "avisos", "clima", "saude", "riscos", "mar", "noticias", "economia"]; // cards com painel proprio: a lista de texto vira reserva dentro dele
 
@@ -34,7 +36,10 @@ export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade,
   return (
     <section className={`card ${cls(setor.nivel)}`} aria-labelledby={`tit-${setor.chave}`}>
       <h2>
+        <Icone nome={ICONE_DOMINIO[setor.chave] ?? "info"} className="ic ic-card" />
         <span className="tit" id={`tit-${setor.chave}`}>{setor.titulo}</span>
+        <SeloFrescor f={frescor(({ avisos, clima: tempo, saude, riscos, mar, conectividade: infra ?? conectividade, noticias, economia } as
+          Record<string, Periodico<{ atualizado?: string | null; velho_de?: string | null }> | undefined>)[setor.chave], INTERVALO_CARD[setor.chave] ?? 600_000)} />
         <EstadoChip nivel={setor.nivel} rotulo={setor.rotulo} />
       </h2>
       <p className="res">{setor.resumo}</p>

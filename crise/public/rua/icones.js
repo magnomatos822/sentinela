@@ -1,6 +1,6 @@
 // Icones do Modo Rua: traco simples (24x24, cor do texto), montados pelo DOM (nada vira HTML). Sem biblioteca externa.
 const NS = "http://www.w3.org/2000/svg";
-const D = {
+export const D = {
   casa: "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10",
   sol: "M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8",
   lua: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
@@ -33,6 +33,17 @@ const D = {
   escudo: "M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
   copiar: "M9 9h11v11H9zM5 15V4h11",
   info: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 11v5M12 8h.01",
+  // forma por nivel (nunca so cor): circulo Normal, triangulo Atencao, losango Alerta, octogono Perigo
+  // (os mesmos desenhos em frontend/src/icones.tsx, conferidos em teste)
+  alerta: "M12 2l10 10-10 10L2 12zM12 8v5M12 16h.01",
+  // dominios do painel (mesmos desenhos no painel)
+  megafone: "M3 10v4h3l7 4V6l-7 4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12",
+  nuvem: "M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 12a3 3 0 0 1-1 6z",
+  ondas: "M2 9c2 0 2-2 4-2s2 2 4 2s2-2 4-2s2 2 4 2s2-2 4-2M2 15c2 0 2-2 4-2s2 2 4 2s2-2 4-2s2 2 4 2s2-2 4-2",
+  montanha: "M3 20l6-10 4 6 3-4 5 8z",
+  aviao: "M21 15l-8-4V5a1 1 0 0 0-2 0v6l-8 4v2l8-2v4l-2 1.5V22l3-1 3 1v-1.5L13 19v-4l8 2z",
+  dinheiro: "M3 6h18v12H3zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M6 9v.01M18 15v.01",
+  jornal: "M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3",
   // manobras (setas de navegacao); o retorno e desenhado pela esquerda (mao de direcao a direita, como no Brasil)
   "m-reto": "M12 21V4M5 11l7-7 7 7",
   "m-direita": "M7 21v-8a4 4 0 0 1 4-4h9M15 4l5 5-5 5",

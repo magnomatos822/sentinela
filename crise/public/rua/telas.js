@@ -13,7 +13,7 @@ import { distanciaKm, duracao, escolherDiagnostico, idadeMin, linkSms, luz, minu
 export const NIVEIS = [
   { palavra: "Normal", classe: "n0", icone: "ok" },
   { palavra: "Atenção", classe: "n1", icone: "atencao" },
-  { palavra: "Alerta", classe: "n2", icone: "atencao" },
+  { palavra: "Alerta", classe: "n2", icone: "alerta" },
   { palavra: "Perigo", classe: "n3", icone: "perigo" },
 ];
 export const NOMES_TIPO = { policia: "Polícia", bombeiros: "Bombeiros", hospital: "Hospital", upa: "Clínica/UPA", farmacia: "Farmácia",
