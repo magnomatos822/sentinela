@@ -647,3 +647,20 @@ a.vg-vital:hover{text-decoration:none;color:var(--texto);border-color:var(--linh
 .anel-situacao{stroke:var(--acento);stroke-opacity:.5}
 .legenda .l-situacao{border-top:1.5px dashed var(--acento)}
 .casa-marca{width:12px;height:12px;background:var(--sup);border:2.5px solid var(--texto);border-radius:2px}
+
+/* Gestao de alarmes (ciencia.ts, ISA-18.2): novo em destaque com "Ciente"; ciente compacto; grupo para 3+ do mesmo card */
+.vg-novo{font-size:var(--fs-1);font-weight:var(--peso-forte);text-transform:uppercase;letter-spacing:.04em;padding:0 6px;
+border-radius:var(--raio-p);color:var(--sobre-cor);background:var(--acento)}
+.vg-ciente{font:var(--peso-forte) var(--fs-1) var(--fonte);color:var(--acento);background:var(--acento-bg);cursor:pointer;
+border:1px solid color-mix(in srgb,var(--acento) 40%,transparent);border-radius:var(--raio-p);padding:2px 10px}
+.vg-ciente:hover{filter:brightness(1.05)}
+.vg-motivo.ciente{padding:4px 0}.vg-motivo.ciente .vg-motivo-lin{color:var(--fraco);font-size:var(--fs-1)}
+.vg-motivo.ciente .vg-meta{display:none}
+.vg-grupo>details>summary{cursor:pointer;font-weight:var(--peso-forte)}.vg-grupo .vg-motivos{margin-top:6px;padding-left:12px}
+/* Diario de mudancas */
+.vg-diario-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-2)}
+.vg-diario-lista li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.vg-diario-hora{min-width:96px;color:var(--fraco);font-size:var(--fs-1);font-variant-numeric:tabular-nums}
+.vg-diario-lista b.n1,.vg-diario-lista b.n2,.vg-diario-lista b.n3{color:var(--c)}
+/* Cards: so o anormal ganha faixa (Alerta e Perigo), pela regra ISA de destacar so o que pede acao */
+.card.n2,.card.n3{border-color:color-mix(in srgb,var(--c) 45%,var(--linha));box-shadow:inset 0 3px 0 var(--c)}

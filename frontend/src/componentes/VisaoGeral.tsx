@@ -8,6 +8,7 @@ import { useBackup, useHistorico } from "../api";
 import { distKm } from "../geo";
 import { ROTULO, cls, type Backup, type Estado, type HistoricoNiveis, type Nivel, type Ponto } from "../tipos";
 import { adiante, aSeguir, entradaDosCards, idaParaCasa, luzDosCards, tarefasPreparo } from "../adiante";
+import { agrupar, alarmes, darCiencia, lerDiario, registrarDiario, useVersaoCiencia, type Alarme, type Entrada } from "../ciencia";
 import { cadeias, modoVisao, type Cadeia } from "../cascata";
 import { acoes, diaHora, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
 import { ASeguir, ListaPreparo, PrepareSe, Semana, Vantagem } from "./Adiante";
@@ -25,10 +26,31 @@ const HIST_RAIO_KM = 25; // o historico so vale perto do ponto de coleta (.env)
 const SETA = { sobe: "▲", desce: "▼", estavel: "▬" } as const;
 const rot = (n: Nivel) => ROTULO[String(n)];
 
-function Briefing({ estado, cards, ancora, anterior }: {
-  estado: Estado; cards: Cards; ancora: (k: string) => string | null; anterior: Vistos | null;
+/** Um motivo do nivel com o estado de alarme: novo (destaque, "Ciente") ou ciente (compacto). */
+function LinhaMotivo({ a, ancora, nome, lugar }: { a: Alarme; ancora: (k: string) => string | null; nome: (k: string) => string; lugar: string }) {
+  const link = ancora(a.card);
+  return (
+    <li className={`vg-motivo ${cls(a.nivel as Nivel)} ${a.estado}`}>
+      <span className="vg-motivo-lin">
+        {a.estado === "novo" && <span className="vg-novo">novo</span>}
+        {a.texto}{a.nivel >= 2 && <EstadoChip nivel={a.nivel as Nivel} />}
+      </span>
+      <span className="vg-meta">
+        <span>{`Fonte: ${a.fonte}`}</span>{link && <a href={link}>{`Abrir ${nome(a.card)}`}</a>}
+        {a.estado === "novo" && <button type="button" className="vg-ciente" onClick={() => darCiencia([a], lugar)}>Ciente</button>}
+      </span>
+    </li>
+  );
+}
+
+function Briefing({ estado, cards, ancora, anterior, lugar }: {
+  estado: Estado; cards: Cards; ancora: (k: string) => string | null; anterior: Vistos | null; lugar: string;
 }) {
+  useVersaoCiencia();   // re-desenha quando alguem da ciencia (aqui ou na barra)
   const lista = motivos(estado, cards);
+  const al = alarmes(lista, lugar);
+  const nNovos = al.filter((a) => a.estado === "novo").length;
+  const grupos = agrupar(al);
   const fazer = acoes(cards);
   const mud = mudancas(anterior, estado);
   const nome = (k: string) => estado.setores.find((s) => s.chave === k)?.titulo ?? k;
@@ -36,20 +58,25 @@ function Briefing({ estado, cards, ancora, anterior }: {
     <Paper component="section" className={`vg-brief ${cls(estado.geral)}`} aria-label="Por que este nível">
       <div className="vg-cab">
         <h3 className="amb-tit">Motivos do nível</h3>
+        {nNovos > 1 && <button type="button" className="vg-ciente" onClick={() => darCiencia(al.filter((a) => a.estado === "novo"), lugar)}>{`Ciente de todos (${nNovos})`}</button>}
         <EstadoChip nivel={estado.geral} />
       </div>
       {lista.length ? (
         <ul className="vg-motivos">
-          {lista.slice(0, 6).map((m, i) => {
-            const link = ancora(m.card);
-            return (
-              <li key={i} className={`vg-motivo ${cls(m.nivel as Nivel)}`}>
-                <span className="vg-motivo-lin">{m.texto}{m.nivel >= 2 && <EstadoChip nivel={m.nivel as Nivel} />}</span>
-                <span className="vg-meta"><span>{`Fonte: ${m.fonte}`}</span>{link && <a href={link}>{`Abrir ${nome(m.card)}`}</a>}</span>
+          {grupos.slice(0, 6).map((g) => (g.itens.length === 1
+            ? <LinhaMotivo key={g.itens[0].id} a={g.itens[0]} ancora={ancora} nome={nome} lugar={lugar} />
+            : (
+              <li key={`g-${g.card}`} className={`vg-motivo vg-grupo ${cls(Math.max(...g.itens.map((x) => x.nivel)) as Nivel)}`}>
+                <details>
+                  <summary className="vg-motivo-lin">
+                    {g.itens.some((x) => x.estado === "novo") && <span className="vg-novo">{`${g.itens.filter((x) => x.estado === "novo").length} novo(s)`}</span>}
+                    {`${nome(g.card)}: ${g.itens.length} motivos`}
+                  </summary>
+                  <ul className="vg-motivos">{g.itens.map((a) => <LinhaMotivo key={a.id} a={a} ancora={ancora} nome={nome} lugar={lugar} />)}</ul>
+                </details>
               </li>
-            );
-          })}
-          {lista.length > 6 && <li className="vg-motivo vg-meta">{`Mais ${lista.length - 6} motivo(s) nos cards.`}</li>}
+            )))}
+          {grupos.length > 6 && <li className="vg-motivo vg-meta">{`Mais ${grupos.length - 6} motivo(s) nos cards.`}</li>}
         </ul>
       ) : <div className="amb-txt">{`Nada fora do normal nas fontes monitoradas para a sua posição (${estado.setores.length} domínios checados).`}</div>}
       {fazer.length > 0 && (
@@ -67,6 +94,26 @@ function Briefing({ estado, cards, ancora, anterior }: {
         </div>
       )}
     </Paper>
+  );
+}
+
+/** Diario (Dataminr/Everbridge): cada mudanca de nivel com a hora, 7 dias, mais nova primeiro. So neste navegador. */
+function Diario({ entradas, ancora, aberto }: { entradas: Entrada[]; ancora: (k: string) => string | null; aberto: boolean }) {
+  if (!entradas.length) return null;
+  const quando = (t: number) => new Date(t).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
+  return (
+    <details className="vg-situacao vg-diario" open={aberto}>
+      <summary>{`Diário: ${entradas.length} mudança(s) em 7 dias`}</summary>
+      <ol className="vg-diario-lista">
+        {[...entradas].reverse().slice(0, 30).map((e, i) => (
+          <li key={`${e.t}-${e.chave}-${i}`} className={cls(e.para)}>
+            <span className="vg-diario-hora">{quando(e.t)}</span>
+            {ancora(e.chave) ? <a href={ancora(e.chave)!}>{e.titulo}</a> : <span>{e.titulo}</span>}
+            <span>{`${rot(e.de)} → `}<b className={cls(e.para)}>{rot(e.para)}</b></span>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
@@ -241,7 +288,11 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const cards = validos(brutos);
   const anterior = useRef<{ lugar: string; v: Vistos | null }>({ lugar, v: lerVistos(lugar) });
   if (anterior.current.lugar !== lugar) anterior.current = { lugar, v: lerVistos(lugar) };
-  useEffect(() => gravarVistos(estado, Date.now(), lugar), [estado, lugar]);
+  const [diario, setDiario] = useState<Entrada[]>(() => lerDiario(lugar));
+  useEffect(() => {
+    gravarVistos(estado, Date.now(), lugar);
+    setDiario(registrarDiario(estado, lugar));
+  }, [estado, lugar]);
   const { dados: brutoHist } = useHistorico();
   const { dados: copias } = useBackup();
   const hist = brutoHist?.niveis && brutoHist.ponto ? brutoHist : null;
@@ -257,7 +308,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
     ativas, crise: modoBase === "crise" });
   const modo: ModoTela = modoBase === "normal" && ad.modo === "preparar" ? "preparar" : modoBase;
   const lista = dominios(estado, cards);
-  const brief = <Briefing key="brief" estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} />;
+  const brief = <Briefing key="brief" estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} lugar={lugar} />;
   const cad = <FalhasEmCadeia key="cadeia" cadeia={cadeia} modo={modoBase} agora={agora} ancora={link} />;
   const matriz = <Matriz key="matriz" lista={lista} agora={agora} ancora={link} hist={perto} soAtencao={modo === "atencao"} />;
   const prox = <Proximas48 key="prox" cards={cards} agora={agora} ancora={link} compacta={modo === "crise"} />;
@@ -268,6 +319,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
       {hist && !perto && <span>Histórico de 7 dias oculto: só existe para o ponto de coleta do servidor.</span>}
     </div>
   );
+  const diar = <Diario key="diario" entradas={diario} ancora={link} aberto={modo !== "normal"} />;
   const mais = (cards.tendencias?.dados || (copias?.hd && copias.drive)) ? (
     <details key="mais" className="vg-mais">
       <summary>Ver mais: tendências de 2 anos e cópias de segurança</summary>
@@ -283,11 +335,11 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const centro = ponto ?? (cards.tempo?.dados ? { lat: cards.tempo.dados.lat, lon: cards.tempo.dados.lon } : null);
   const mapaSit = <MapaSituacao key="situacao" cards={cards} centro={centro} casa={casa} abertoInicial={modo !== "normal"} />;
   const secoes = modo === "crise"
-    ? [cad, brief, seguir, mapaSit, fon, prox,
+    ? [cad, brief, seguir, mapaSit, fon, prox, diar,
       <details key="matriz" className="vg-mais vg-matriz-recolhida"><summary>{`Domínios: todos os ${lista.length}`}</summary>{matriz}</details>, mais]
-    : modo === "atencao" ? [brief, prep, prep && preparo, mapaSit, cad, matriz, prox, semana, fon, mais]
-      : modo === "preparar" ? [prep, preparo, prox, mapaSit, semana, brief, matriz, cad, fon, mais]
-        : [brief, vant, matriz, prox, semana, mapaSit, cad, fon, mais];
+    : modo === "atencao" ? [brief, prep, prep && preparo, mapaSit, cad, matriz, prox, semana, fon, diar, mais]
+      : modo === "preparar" ? [prep, preparo, prox, mapaSit, semana, brief, matriz, cad, fon, diar, mais]
+        : [brief, vant, matriz, prox, semana, mapaSit, cad, fon, diar, mais];
   return (
     <section className={`visao modo-${modo}`} data-modo={modo} aria-labelledby="tit-visao">
       <h2 id="tit-visao">Visão geral</h2>

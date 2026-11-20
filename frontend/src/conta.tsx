@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Paper, TextField } from "@mui/material";
 import { ativarSePreciso } from "./modoRua";
+import { lerDiario } from "./ciencia";
+import { ROTULO } from "./tipos";
 
 export const EVENTO_SESSAO = "sentinela:sessao";
 const CHAVE_EU = "sentinela.eu";       // ultimo usuario, para abrir offline (as copias da API sao dele)
@@ -185,6 +187,22 @@ export function Pessoas({ eu }: { eu: Eu }) {
 export interface Alertas { ativo: boolean; topico: string | null; nivel_min: number; link: string | null; ultimo_envio?: string | null }
 
 /** Alertas no celular (U3): topico proprio no ntfy, avisa quando o nivel da casa sobe. */
+/** Diario de mudancas de nivel da sua posicao (ciencia.ts), o mesmo da Visao geral: as ultimas 10. */
+function DiarioRecente() {
+  const entradas = lerDiario("minha").slice(-10).reverse();
+  if (!entradas.length) return null;
+  const quando = (t: number) => new Date(t).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
+  return (
+    <>
+      <h3 className="amb-tit">Diário: últimas mudanças de nível</h3>
+      <ol className="vg-diario-lista">
+        {entradas.map((e, i) => <li key={`${e.t}-${i}`}><span className="vg-diario-hora">{quando(e.t)}</span>{`${e.titulo}: ${ROTULO[String(e.de)]} → ${ROTULO[String(e.para)]}`}</li>)}
+      </ol>
+      <p className="sub">Guardado só neste navegador, 7 dias, para a sua posição.</p>
+    </>
+  );
+}
+
 export function PaginaAlertas({ temCasa }: { temCasa: boolean }) {
   const [a, setA] = useState<Alertas | null>(null), [msg, setMsg] = useState<string | null>(null), [copiado, setCopiado] = useState(false);
   useEffect(() => { pedir<Alertas>("/api/conta/alertas").then(setA).catch((x) => setMsg((x as Error).message)); }, []);
@@ -233,6 +251,7 @@ export function PaginaAlertas({ temCasa }: { temCasa: boolean }) {
           <p className="sub">Quem souber o nome do tópico recebe os mesmos avisos: não compartilhe. A mensagem passa pelo servidor público do ntfy e leva só o nome da sua casa, o nível e os assuntos (ex.: "Tempo"), nunca o endereço.</p>
         </>
       )}
+      <DiarioRecente />
       {msg && <p className="sub" role="status">{msg}</p>}
     </section>
   );

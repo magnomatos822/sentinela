@@ -10,6 +10,8 @@ import { VisaoGeral, idAba } from "./componentes/VisaoGeral";
 import { useHashAba } from "./useHashAba";
 import { AceitarConvite, Entrar, PaginaAlertas, Pessoas, useConta, type Eu } from "./conta";
 import { PaginaModoRua } from "./modoRua";
+import { novos, useVersaoCiencia } from "./ciencia";
+import { motivos, validos } from "./visao";
 
 export function Painel({ leitura, eu = null, senhaSessao = null }: { leitura: Leitura; eu?: Eu | null; senhaSessao?: string | null }) {
   return (
@@ -43,6 +45,9 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
   });
   const ids = estado ? ["sec-00", ...estado.setores.map((s) => idAba(s.codigo))] : undefined;
   const aba = useHashAba(ids);
+  useVersaoCiencia();   // a barra conta de novo quando alguem da ciencia na Visao geral
+  const cards = { avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia };
+  const lugarChave = loc.lugar ? loc.lugar.nome : "minha";
 
   if (!estado) {
     return (
@@ -81,14 +86,14 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
           </div>
         )}
         <SeletorJanela />
-        <BarraStatus estado={estado} cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }}
+        <BarraStatus estado={estado} cards={cards} novos={novos(motivos(estado, validos(cards)), lugarChave)}
           lugar={loc.lugar ? loc.lugar.nome.split(",")[0] : loc.fonte === "casa" ? (loc.casa?.nome ?? "sua casa")
             : `${loc.fonte === "navegador" ? "sua posição" : "posição aproximada"}${loc.local?.pais ? ` (${loc.local.pais.nome})` : ""}`}
           pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} offline={!!offline} />
         {eu?.admin && window.location.hash === "#pessoas" ? <Pessoas eu={eu} />
           : eu && window.location.hash === "#alertas" ? <PaginaAlertas temCasa={!!loc.casa} />
           : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} senhaConta={senhaSessao} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
-          cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }} />}
+          cards={cards} />}
         <footer>
           Os níveis vêm de limiares fixos e seguem as quatro cores das fontes oficiais (INMET, MeteoAlarm, GDACS). São
           heurísticas de triagem. Atenção: "olhe com cuidado e confirme em fonte oficial". Alerta: previsão no limiar alto
