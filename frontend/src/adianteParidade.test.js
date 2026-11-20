@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { adiante as adianteRua } from "../../crise/public/rua/adiante.js";
 import { cenario } from "../../crise/public/rua/cenarios.js";
-import { luz as luzRua } from "../../crise/public/rua/logica.js";
+import { luz as luzRua, tempestadeDoPacote } from "../../crise/public/rua/logica.js";
 import { adiante, entradaDoPacote, idaParaCasa } from "./adiante";
 
 const H = 3_600_000;
@@ -45,6 +45,14 @@ const CENARIOS = {
     r.tempo.dias[4] = dia(D[4], { chuva: 55, codigo: 99 });
     return r;
   })(),
+  "tempestade com raios chegando (observada há 5 min)": (() => {
+    const r = pacote();
+    const leste = 30 / (111.32 * Math.cos((POS.lat * Math.PI) / 180));
+    r.rua.tempestade = { observado: iso(AGORA_R - 5 * 60_000), fonte: "GOES-19 GLM (NOAA)",
+      celulas: [{ lat: POS.lat, lon: POS.lon + leste, raio_km: 6, vel_kmh: 30, rumo: 270, intensidade: "forte", salto: true }] };
+    r.rua.previsao = prev((i) => (i === 1 ? { chuva: 25, rajada: 70, codigo: 95 } : {}));
+    return r;
+  })(),
 };
 
 /** O que importa comparar (sem funcoes nem a ordem interna das chaves). */
@@ -59,11 +67,11 @@ describe("adiante · paridade painel × Modo Rua", () => {
   for (const [nome, r] of Object.entries(CENARIOS)) {
     it(nome, () => {
       const luz = luzRua(POS.lat, POS.lon, AGORA_R);
-      const cen = cenario({ diag: r.rua.diagnostico, agora: AGORA_R, pos: POS, casa: CASA });
+      const cen = cenario({ diag: r.rua.diagnostico, agora: AGORA_R, pos: POS, casa: CASA, tempestade: tempestadeDoPacote(r) });
       const rua = adianteRua({ r, agora: AGORA_R, luz, pos: POS, casa: CASA, ctx: null, cen });
       const ativas = new Set(cen.condicoes.filter((c) => c.nivel >= 1).map((c) => c.tipo));
       const painel = adiante({ entrada: entradaDoPacote(r), agora: AGORA_R, luz, ida: idaParaCasa(POS, CASA), ativas,
-        crise: !!(cen.principal && cen.nivel >= 1) });
+        crise: !!(cen.principal && cen.nivel >= 1), pos: POS });
       // `card` (link do painel) so existe no painel; o resumo compara o resto
       expect(resumo(painel)).toEqual(resumo(rua));
       expect(painel.sinais.length).toBeGreaterThan(0);

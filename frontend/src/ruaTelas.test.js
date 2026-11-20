@@ -86,6 +86,21 @@ describe("Modo Rua · Agora", () => {
     expect(det[1]).toMatch(/^Para se refrescar ou pedir ajuda: Hospital .* \(Hospital, 24 h\) a 157 m$/);   // mais perto que a farmácia
   });
 
+  it("tempestade no pacote: faixa de Alerta, cartão com chegada, lado e idade do dado", () => {
+    const e = estado();
+    const km = 30 / (111.32 * Math.cos((POS.lat * Math.PI) / 180));
+    e.r.rua.tempestade = { observado: new Date(AGORA - 5 * 60000).toISOString(), fonte: "GOES-19 GLM (NOAA)",
+      celulas: [{ lat: POS.lat, lon: POS.lon + km, raio_km: 6, vel_kmh: 30, rumo: 270, intensidade: "moderada", salto: false }] };
+    expect(situacao(e).cen.principal.tipo).toBe("tempestade");
+    const raiz = document.createElement("div");
+    renderAgora(e, raiz);
+    expect(raiz.querySelector(".faixa").className).toContain("n2");
+    expect(raiz.querySelector(".faixa-frase").textContent).toMatch(/^Tempestade moderada com raios chega em ~3\d min, vindo de L\.$/);
+    const det = [...raiz.querySelectorAll(".cond-det li")].map((l) => l.textContent);
+    expect(det.some((l) => /^Chega em ~3\d min \(\d\d:\d\d\), vindo de L a 30 km\/h$/.test(l))).toBe(true);
+    expect(det).toContain("Tempestade moderada, observada há 5 min (raios do satélite GOES-19)");
+  });
+
   it("sem posição e com vigia mais novo que a casa", () => {
     const e = estado({ pos: null, vigia: { gerado: "2026-11-13T19:25:00Z", diagnostico: diag({ frase: "Do vigia." }) } });
     const raiz = document.createElement("div");

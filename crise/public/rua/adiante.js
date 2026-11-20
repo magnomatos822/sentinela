@@ -2,7 +2,8 @@
 // energia, agua, combustivel, dengue, farmacia) com a posicao e a luz do aparelho, e devolve o que vem pela frente:
 // sinais por horizonte (agora, proximas horas, proximos dias, tendencia), com prazo para agir e o porque de cada um.
 // Funcoes puras, sem rede: o aparelho decide offline. Deduzido nunca vira Perigo sozinho; a fonte vai junto.
-import { distanciaKm, duracao, ajustesContexto } from "./logica.js";
+import { distanciaKm, duracao, ajustesContexto, chegadaNoPonto, primeiraChegada, tempestadeDoPacote } from "./logica.js";
+export { chegadaNoPonto, primeiraChegada, tempestadeDoPacote };
 import { FICHAS, minutosPara } from "./cenarios.js";
 
 export const H = 3_600_000;
@@ -171,6 +172,34 @@ function sinalMar(r) {
 // --- proximos dias --------------------------------------------------------------------------------------------------
 
 /** O que cada dia da previsao traz de risco (mesmos limiares do card Tempo). */
+// --- tempestade com raios (observada, GOES-19) ------------------------------------------------------------------------
+function sinalTempestade(tp, c, pos, prev) {
+  const prim = primeiraChegada(tp, pos, c.agora);
+  if (!prim) return null;
+  const { agora, luz, ida } = c;
+  const { cel, ch } = prim;
+  const eta = ch.eta_min, t = agora + eta * MIN;
+  const forte = cel.intensidade === "forte" && cel.salto;
+  const nivel = eta === 0 ? 2 : forte && eta <= 30 ? 3 : eta <= 60 ? 2 : 1;
+  const idade = Math.round((agora - tp.observado) / MIN);
+  const porque = [`Tempestade ${cel.intensidade}${cel.salto ? " com raios aumentando" : ""} a ${num(ch.dist_km)} km, vindo de ${ch.de}${cel.vel_kmh ? ` a ${num(cel.vel_kmh)} km/h` : ""} (${tp.fonte}, observada há ${idade} min).`];
+  const correl = [];
+  const h = prev.find((p) => Math.abs(p.ms - t) <= 30 * MIN);
+  if (h && (h.rajada ?? 0) >= LIM.rajada[0]) correl.push(`Rajadas de até ${num(h.rajada)} km/h previstas para a chegada (Open-Meteo): galhos, placas e fios.`);
+  if (h && (h.chuva ?? 0) >= LIM.chuvaMmH) correl.push(`Chuva de até ${num(h.chuva)} mm/h prevista para a chegada: ruas alagam em pontos baixos e perto de canais.`);
+  if (luz && (!luz.dia || t > luz.porMs)) correl.push("Vai chegar no escuro: abrigo e caminho ficam mais difíceis.");
+  let acao, prazo = t, destinoCasa = false;
+  const sair = sairAte(t, ida);
+  if (eta === 0) acao = "Abrigue-se agora num prédio ou carro fechado; longe de árvores, postes e água.";
+  else if (ida && ida.km < 0.1) acao = "Fique em casa, longe de janelas; recolha o que pode voar e tire aparelhos sensíveis da tomada.";
+  else if (sair != null && sair > agora) { acao = `Para chegar em casa antes (${duracao(ida.min)} ${ida.modo}), saia até ${hora(sair)}; senão, abrigue-se num prédio.`; prazo = sair; destinoCasa = true; }
+  else acao = `Abrigue-se num prédio ou carro fechado antes das ${hora(t)}; nunca embaixo de árvore.`;
+  return { id: "tempestade", tipo: "tempestade", cobre: "tempestade", horizonte: eta <= 15 ? "agora" : "horas", nivel, t, prazo, destinoCasa,
+    titulo: eta === 0 ? "Tempestade com raios sobre você" : `Tempestade com raios chega às ${hora(t)}`, acao,
+    porque: [...porque, ...correl], correlacoes: correl.length, fonte: tp.fonte, icone: "raio", guia: "chuva",
+    tarefas: eta > 0 ? [{ id: `tempestade-recolher-${diaLocal(t)}`, texto: "Recolha o que pode voar e tire da tomada aparelhos sensíveis" }] : [] };
+}
+
 export function riscosDoDia(d) {
   const itens = [];
   if ((d.chuva ?? 0) >= LIM.chuvaDia[0]) itens.push({ tipo: "chuva", nivel: d.chuva >= LIM.chuvaDia[1] ? 2 : 1, texto: `chuva de até ${num(d.chuva)} mm` });
@@ -293,7 +322,7 @@ export function adiante({ r = null, agora = Date.now(), luz = null, pos = null, 
   const c = { r, agora, luz, ida, ativas };
   const prev = previsaoHoraria(r, agora);
   const chuva = sinalChuva(prev, c);
-  const sinais = [chuva, sinalVento(prev, c, chuva), sinalCalor(prev, c), sinalMar(r), ...sinaisAvisos(r, agora), ...sinaisDias(r, c), ...sinaisTendencia(r)]
+  const sinais = [sinalTempestade(tempestadeDoPacote(r), c, pos, prev), chuva, sinalVento(prev, c, chuva), sinalCalor(prev, c), sinalMar(r), ...sinaisAvisos(r, agora), ...sinaisDias(r, c), ...sinaisTendencia(r)]
     .filter(Boolean)
     .sort((a, b) => ORDEM_HORIZONTE[a.horizonte] - ORDEM_HORIZONTE[b.horizonte] || b.nivel - a.nivel || (a.t ?? Infinity) - (b.t ?? Infinity));
 

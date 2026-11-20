@@ -113,3 +113,32 @@ def test_rotas_so_da_propria_conta(monkeypatch):
     assert maria.post("/api/conta/alertas", json={"acao": "teste"}).json()["teste"] is True
     assert maria.post("/api/conta/alertas", json={"acao": "xyz"}).status_code == 422
     assert TestClient(app).get("/api/conta/alertas").status_code == 401
+
+
+def test_tempestade_avisa_uma_vez_por_celula_e_respeita_o_minimo():
+    from datetime import datetime, timezone
+    from app.config import LARANJA
+    c = contas.con()
+    conv = contas.criar_convite(c)
+    uid = contas.aceitar_convite(c, conv["token"], "ana", "Ana", SENHA)
+    c.close()
+    k = conexao()
+    casas.salvar(k, uid, "Casa da Ana", -3.72, -38.54)
+    alertas.ativar(k, uid)
+    enviados = []
+    env = lambda topico, titulo, corpo, prio, tags, abrir: enviados.append((titulo, corpo, prio)) or True
+    t = lambda nivel, eta=35: {"cobertura": True, "nivel": nivel, "celulas": [{"id": "cel-1", "chega": True, "eta_min": eta,
+                                                                              "intensidade": "forte", "salto": True}]}
+    agora = datetime(2026, 11, 20, 18, 0, tzinfo=timezone.utc)
+    assert alertas.processar_tempestade(k, avaliar=lambda la, lo: t(AMARELO), enviar_fn=env, agora=agora) == []   # Atencao: nao
+    assert alertas.processar_tempestade(k, avaliar=lambda la, lo: t(LARANJA), enviar_fn=env, agora=agora) == [uid]
+    assert enviados[-1] == ("Sentinela · Casa da Ana: tempestade",
+                            "Tempestade forte com raios chega na sua casa em ~35 min (raios aumentando). Recolha o que pode voar e abrigue-se.", 4)
+    assert not any(ch.isdigit() for ch in enviados[-1][1].replace("35", ""))   # nada de coordenada no texto
+    assert alertas.processar_tempestade(k, avaliar=lambda la, lo: t(LARANJA, 20), enviar_fn=env, agora=agora) == []   # mesma celula
+    alertas.definir_minimo(k, uid, VERMELHO)
+    k.execute("DELETE FROM alertas_tempestade")
+    assert alertas.processar_tempestade(k, avaliar=lambda la, lo: t(LARANJA), enviar_fn=env, agora=agora) == []   # so quer Perigo
+    assert alertas.processar_tempestade(k, avaliar=lambda la, lo: t(VERMELHO), enviar_fn=env, agora=agora) == [uid]
+    assert enviados[-1][2] == 5
+    k.close()

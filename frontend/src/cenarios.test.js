@@ -11,6 +11,29 @@ const NOITE = { dia: false, porMs: AGORA - 3600_000, nascerMs: AGORA + 9 * 3600_
 const ponto = (tipo, dlat, extra = {}) => ({ tipo, lat: POS.lat + dlat, lon: POS.lon, nome: `${tipo} teste`, h24: false, ...extra });
 const tipos = (c) => c.condicoes.map((x) => x.tipo);
 
+const leste = (km) => POS.lon + km / (111.32 * Math.cos((POS.lat * Math.PI) / 180));
+const tempestade = (km, extra = {}, idadeMin = 0) => ({ observado: AGORA - idadeMin * 60000, fonte: "GOES-19 GLM (NOAA)",
+  celulas: [{ lat: POS.lat, lon: leste(km), raio_km: 6, vel_kmh: 30, rumo: 270, intensidade: "moderada", salto: false, ...extra }] });
+
+describe("tempestade com raios (recalculada no aparelho)", () => {
+  it("chega em ≤ 60 min: Alerta e decide o plano (abrigo); forte com salto em ≤ 30 min: Perigo; longe ou indo embora: nada", () => {
+    const c = cenario({ agora: AGORA, pos: POS, casa: CASA, tempestade: tempestade(30) });
+    const t = c.condicoes.find((x) => x.tipo === "tempestade");
+    expect(t).toMatchObject({ nivel: 2, de: "L" });
+    expect(Math.abs(t.eta - 38)).toBeLessThanOrEqual(1);
+    expect(c.principal.tipo).toBe("tempestade");
+    expect(FICHAS.tempestade.destino).toBe("abrigo");
+    expect(cenario({ agora: AGORA, pos: POS, tempestade: tempestade(20, { intensidade: "forte", salto: true }) }).condicoes
+      .find((x) => x.tipo === "tempestade").nivel).toBe(3);
+    expect(tipos(cenario({ agora: AGORA, pos: POS, tempestade: tempestade(80) }))).not.toContain("tempestade");          // > 60 min
+    expect(tipos(cenario({ agora: AGORA, pos: POS, tempestade: tempestade(30, { rumo: 90 }) }))).not.toContain("tempestade");  // indo embora
+  });
+  it("dado velho: a chegada anda com o relógio (20 min depois, 20 min mais perto)", () => {
+    const t = cenario({ agora: AGORA, pos: POS, tempestade: tempestade(30, {}, 20) }).condicoes.find((x) => x.tipo === "tempestade");
+    expect(Math.abs(t.eta - 18)).toBeLessThanOrEqual(1);
+  });
+});
+
 describe("condições", () => {
   it("pacote antigo sem `condicoes`: deriva da situação e dos itens", () => {
     const d = { situacao: "apagao_regional", itens: [{ tipo: "energia", nivel: 2 }, { tipo: "internet", nivel: 1 }] };

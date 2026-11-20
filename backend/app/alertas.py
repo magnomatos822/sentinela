@@ -11,7 +11,7 @@ import base64
 import secrets
 import sqlite3
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import banco, config
 from .config import AMARELO, LARANJA, ROTULO, TIMEOUT, UA, VERDE, VERMELHO
@@ -126,3 +126,66 @@ def processar(c, resultados, enviar_fn=None):
         c.execute("UPDATE alertas SET ultimo_nivel=? WHERE usuario_id=?", (geral, uid))
     c.commit()
     return avisados
+
+
+# --- tempestade com raios a caminho da casa (app/raios.py) --------------------------------------------------------------
+TEMPESTADE_REPETIR_S = 2 * 3600   # a mesma celula nao avisa de novo a mesma casa por 2 h
+TEMPESTADE_INTERVALO_S = 120      # conferencia enquanto os raios estao em modo ativo
+
+
+def mensagem_tempestade(nome_casa, t):
+    """(titulo, corpo, prioridade, etiquetas) sem localizacao: so o nome da casa, a chegada e a intensidade."""
+    cel = next((x for x in t["celulas"] if x.get("chega")), None)
+    if cel and cel.get("eta_min"):
+        corpo = (f"Tempestade {cel['intensidade']} com raios chega na sua casa em ~{cel['eta_min']} min"
+                 f"{' (raios aumentando)' if cel.get('salto') else ''}. Recolha o que pode voar e abrigue-se.")
+    else:
+        corpo = "Raios perto da sua casa agora. Fique em lugar fechado, longe de janelas e da água."
+    prioridade = 5 if t["nivel"] >= VERMELHO else 4
+    return f"Sentinela · {nome_casa}: tempestade", corpo, prioridade, "zap"
+
+
+def processar_tempestade(c, avaliar=None, enviar_fn=None, agora=None):
+    """Confere cada casa com alertas ativos: tempestade com nivel >= Alerta (e >= o minimo da pessoa) avisa uma vez por
+    celula. Devolve a lista de usuarios avisados."""
+    from . import casas, raios   # import tardio: alertas e importado por casas
+    con(c)
+    avaliar = avaliar or (lambda la, lo: raios.para_ponto(la, lo))
+    enviar_fn = enviar_fn or enviar
+    agora = agora or datetime.now(timezone.utc)
+    c.execute("CREATE TABLE IF NOT EXISTS alertas_tempestade(usuario_id INTEGER, celula TEXT, enviado TEXT, PRIMARY KEY(usuario_id, celula))")
+    c.execute("DELETE FROM alertas_tempestade WHERE enviado < ?", ((agora - timedelta(seconds=TEMPESTADE_REPETIR_S)).isoformat(),))
+    avisados = []
+    for casa in casas.todas(c):
+        a = c.execute("SELECT * FROM alertas WHERE usuario_id=?", (casa["usuario_id"],)).fetchone()
+        if not a or not a["ativo"]:
+            continue
+        t = avaliar(casa["lat"], casa["lon"])
+        if not t or not t.get("cobertura") or (t.get("nivel") or VERDE) < max(LARANJA, a["nivel_min"]):
+            continue
+        cel = next((x for x in t["celulas"] if x.get("chega")), None)
+        chave = cel["id"] if cel else f"raio-perto-{agora:%Y%m%d%H}"
+        if c.execute("SELECT 1 FROM alertas_tempestade WHERE usuario_id=? AND celula=?", (casa["usuario_id"], chave)).fetchone():
+            continue
+        titulo, corpo, prio, tags = mensagem_tempestade(casa["nome"] or "Casa", t)
+        if enviar_fn(a["topico"], titulo, corpo, prio, tags, config.SENTINELA_URL or None):
+            avisados.append(casa["usuario_id"])
+            c.execute("INSERT OR REPLACE INTO alertas_tempestade VALUES(?,?,?)", (casa["usuario_id"], chave, agora.isoformat()))
+    c.commit()
+    return avisados
+
+
+def laco_tempestade(parar, intervalo_s=TEMPESTADE_INTERVALO_S):
+    """A cada 2 min, so enquanto os raios estao em modo ativo (sem tempestade perto, nada roda)."""
+    from . import raios
+    while not parar.is_set():
+        try:
+            if raios.vigia.ativo():
+                c = sqlite3.connect(config.DB_PATH)
+                try:
+                    processar_tempestade(c)
+                finally:
+                    c.close()
+        except Exception as e:   # o laco nunca morre
+            print(f"alertas: falha na tempestade ({type(e).__name__})")
+        parar.wait(intervalo_s)

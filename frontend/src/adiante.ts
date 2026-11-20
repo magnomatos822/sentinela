@@ -401,7 +401,16 @@ export function entradaDoPacote(r: any): Entrada {
     combustivel: inf.combustivel ? { lugar: inf.combustivel.lugar, semana: inf.combustivel.semana, produtos: inf.combustivel.produtos || [] } : null,
     dengue: s.dengue ? { nivel: s.dengue.nivel, nivel_n: s.dengue.nivel_n ?? 0, casos_est: s.dengue.casos_est ?? null, semana: s.dengue.semana ?? null } : null,
     farmacia: s.farmacia ? { variacao_pct: s.farmacia.variacao_pct ?? null } : null,
+    tempestade: tempestadeDoPacote(r),
   };
+}
+
+/** rua.tempestade do pacote do celular (mesma leitura de crise/public/rua/logica.js). */
+function tempestadeDoPacote(r: any): Entrada["tempestade"] {
+  const tp = r && r.rua && r.rua.tempestade;
+  if (!tp || !Array.isArray(tp.celulas) || !tp.celulas.length) return null;
+  const obs = Date.parse(tp.observado);
+  return Number.isFinite(obs) ? { observado: obs, fonte: tp.fonte || "GOES-19 GLM (NOAA)", celulas: tp.celulas } : null;
 }
 
 /** Cards do painel (ja calculados para a posicao) -> entrada. So avisos futuros que atingem o ponto. */

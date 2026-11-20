@@ -8,7 +8,7 @@ import { ICONE_TIPO, icone } from "./icones.js";
 import { FICHAS, cenario, plano, pontoPreferido } from "./cenarios.js";
 import { JANELA_PREPARO_H, aSeguir, adiante, diaLocal, rotuloDia } from "./adiante.js";
 import { avisoRede, mapaVelho, planoDaArea } from "./mapa-offline.js";
-import { distanciaKm, duracao, escolherDiagnostico, frescorPacote, linkSms, luz, minutosAPe, pontoCardeal, VIGIA_MIN, PACOTE_MIN,
+import { distanciaKm, duracao, escolherDiagnostico, frescorPacote, linkSms, tempestadeDoPacote, luz, minutosAPe, pontoCardeal, VIGIA_MIN, PACOTE_MIN,
   pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
 
 export const NIVEIS = [
@@ -76,11 +76,14 @@ export function situacao(e) {
   const d = esc.d;
   const l = luzDe(e);
   const casa = casaDe(e);
-  const cen = cenario({ diag: d, luz: l, agora: e.agora, pos: e.pos, casa, ctx: e.ctx, online: e.online !== false });
+  const cen = cenario({ diag: d, luz: l, agora: e.agora, pos: e.pos, casa, ctx: e.ctx, online: e.online !== false, tempestade: tempestadeDoPacote(e.r) });
   const pl = plano({ cen, pos: e.pos, casa, pontos: pontosDe(e), luz: l, agora: e.agora, ctx: e.ctx });
   const p = cen.principal;
   let frase = d ? d.frase : "Ainda sem diagnóstico: o Sentinela da casa não publicou o Modo Rua.";
-  if (p && (!d || d.situacao === "normal")) {
+  if (p && p.tipo === "tempestade") {
+    // so o aparelho sabe quando chega aqui (recalculada para a posicao atual): vale mais que a frase do backend
+    frase = p.eta ? `Tempestade ${p.intensidade} com raios chega em ~${p.eta} min, vindo de ${p.de}.` : "Tempestade com raios sobre você agora.";
+  } else if (p && (!d || d.situacao === "normal")) {
     // condicao que a `situacao` do backend nao cobre (calor) ou que so o aparelho ve (anoitecer)
     if (p.tipo === "anoitecer") {
       const longe = km(cen.longeKm), modo = ajustesContexto(e.ctx).rural ? "de carro" : "a pé";
@@ -134,6 +137,10 @@ function detalhesCondicao(c, e, s) {
     const p = pontoPreferido(ficha, pontosDe(e), e.pos, aj.raioTipoKm);
     if (p) linhas.push(`${rotulo}: ${curto(p.nome, 30) || NOMES_TIPO[p.tipo]} (${NOMES_TIPO[p.tipo]}${p.h24 ? ", 24 h" : ""}) a ${km(p.km)}`);
   };
+  if (c.tipo === "tempestade") {
+    linhas.push(c.eta ? `Chega em ~${c.eta} min (${hora(e.agora + c.eta * 60000)}), vindo de ${c.de}${c.vel ? ` a ${Math.round(c.vel)} km/h` : ""}` : "Sobre você agora");
+    linhas.push(`Tempestade ${c.intensidade}, observada há ${Math.round((e.agora - c.observado) / 60000)} min (raios do satélite GOES-19)`);
+  }
   if (c.tipo === "aviso") for (const t of c.eventos || itens.filter((i) => i.tipo === "aviso").map((i) => i.texto)) linhas.push(t);
   if (c.tipo === "chuva" && item("chuva")) linhas.push(`${item("chuva").texto}${item("chuva").t ? ` por volta de ${hora(Date.parse(item("chuva").t))}` : ""}`);
   if (c.tipo === "incendio") {

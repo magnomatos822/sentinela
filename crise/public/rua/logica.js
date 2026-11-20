@@ -198,3 +198,43 @@ export function frescorPacote(gerado, agora = Date.now(), passoMin = PACOTE_MIN)
   const idade = idadeMin(gerado, agora);
   return { estado: idade > 8 * passoMin ? "velho" : idade > 3 * passoMin ? "atrasado" : "vivo", idade };
 }
+
+// --- tempestade com raios (observada, GOES-19): usada pelo cenario e pelo adiante ---------------------------------------
+const RAD_T = Math.PI / 180;
+const PONTOS_T = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
+/** Mesma conta de app/raios.py e de frontend/src/adiante.ts: a celula e levada ate `agora` pela velocidade (sem rede). */
+export function chegadaNoPonto(cel, observado, ponto, agora, horizonteMin = 120, margemKm = 5) {
+  const kx = 111.32 * Math.cos(ponto.lat * RAD_T), ky = 110.57;
+  const vx = cel.vel_kmh && cel.rumo != null ? (cel.vel_kmh * Math.sin(cel.rumo * RAD_T)) / 60 : 0;   // km/min
+  const vy = cel.vel_kmh && cel.rumo != null ? (cel.vel_kmh * Math.cos(cel.rumo * RAD_T)) / 60 : 0;
+  const passados = Math.max(0, (agora - observado) / 60000);
+  const x = (cel.lon - ponto.lon) * kx + vx * passados, y = (cel.lat - ponto.lat) * ky + vy * passados;
+  const dist = Math.hypot(x, y), alcance = cel.raio_km + margemKm;
+  const de = PONTOS_T[Math.floor((((Math.atan2(x, y) / RAD_T + 360) % 360) + 22.5) / 45) % 8];
+  if (dist <= alcance) return { dist_km: dist, de, chega: true, eta_min: 0, menor_km: dist };
+  const v2 = vx * vx + vy * vy;
+  if (!v2) return { dist_km: dist, de, chega: false, eta_min: null, menor_km: dist };
+  const tMenor = Math.max(0, -(x * vx + y * vy) / v2);
+  const menor = Math.hypot(x + vx * tMenor, y + vy * tMenor);
+  if (menor > alcance || tMenor > horizonteMin) return { dist_km: dist, de, chega: false, eta_min: null, menor_km: menor };
+  const b = 2 * (x * vx + y * vy), cc = x * x + y * y - alcance * alcance;
+  const t = (-b - Math.sqrt(Math.max(0, b * b - 4 * v2 * cc))) / (2 * v2);
+  return { dist_km: dist, de, chega: true, eta_min: Math.max(0, Math.round(t)), menor_km: menor };
+}
+
+/** Pacote (rua.tempestade, com `observado` em ISO) -> {observado (ms), fonte, celulas}; ausente ou estranho -> null. */
+export function tempestadeDoPacote(r) {
+  const tp = r && r.rua && r.rua.tempestade;
+  if (!tp || !Array.isArray(tp.celulas) || !tp.celulas.length) return null;
+  const obs = Date.parse(tp.observado);
+  return Number.isFinite(obs) ? { observado: obs, fonte: tp.fonte || "GOES-19 GLM (NOAA)", celulas: tp.celulas } : null;
+}
+
+/** A celula que chega primeiro ao ponto (ou null). */
+export function primeiraChegada(tp, pos, agora) {
+  if (!tp || !pos) return null;
+  const lista = tp.celulas.map((cel) => ({ cel, ch: chegadaNoPonto(cel, tp.observado, pos, agora) }))
+    .filter((x) => x.ch.chega).sort((a, b) => a.ch.eta_min - b.ch.eta_min);
+  return lista[0] || null;
+}
+

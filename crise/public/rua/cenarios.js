@@ -1,12 +1,16 @@
 // Modo Rua · cenario: junta as condicoes ativas (do diagnostico da casa/vigia e do proprio aparelho) e monta UM plano
 // para a pessoa se colocar em seguranca. Funcoes puras, sem rede: o aparelho decide offline com o pacote guardado.
 // Nunca afirma que um caminho e seguro: so diz que riscos conhecidos ele cruza (violencia e bloqueios nao tem fonte).
-import { ajustesContexto, distanciaKm, duracao, maisPerto, minutosAPe, minutosVeiculo } from "./logica.js";
+import { ajustesContexto, distanciaKm, duracao, maisPerto, minutosAPe, minutosVeiculo, primeiraChegada } from "./logica.js";
 
 /** Ficha de cada condicao. prioridade: menor = decide o plano. destino: "abrigo" (o lugar seguro mais perto) ou
  *  "casa". preferidos: tipos de ponto do pacote (null = qualquer). h24: preferir aberto 24 h. conferir: o que olhar no
  *  trajeto (fase 3). modificador: nao decide o plano, so ajusta (sem rede, rural). */
 export const FICHAS = {
+  // tempestade com raios chegando (GOES-19, calculada no aparelho a partir das celulas do pacote)
+  tempestade: { prioridade: 0, titulo: "Tempestade com raios chegando", destino: "abrigo", preferidos: null, h24: false,
+    conferir: ["escuro"], guia: "chuva", icone: "raio",
+    acao: "Abrigue-se num prédio ou carro fechado; nunca embaixo de árvore, em campo aberto ou perto da água." },
   aviso: { prioridade: 1, titulo: "Aviso oficial", destino: "abrigo", preferidos: ["hospital", "upa", "bombeiros", "policia"],
     h24: false, conferir: ["avisos"], guia: "chuva", icone: "atencao",
     acao: "Siga o aviso oficial e fique num lugar abrigado até ele passar." },
@@ -65,8 +69,15 @@ export const minutosPara = (km, ctx) => (ajustesContexto(ctx).rural ? minutosVei
  * pela ficha (prioridade, depois nivel). `principal` = a primeira que decide o plano (nao modificadora).
  * entrada: {diag, luz, agora, pos, casa, ctx, online}
  */
-export function cenario({ diag = null, luz = null, agora = Date.now(), pos = null, casa = null, ctx = null, online = true } = {}) {
+export function cenario({ diag = null, luz = null, agora = Date.now(), pos = null, casa = null, ctx = null, online = true, tempestade = null } = {}) {
   const lista = condicoesDoDiagnostico(diag).map((c) => ({ ...c }));
+  // tempestade: chegada recalculada para onde a pessoa esta (sem rede, pela velocidade e o instante da observacao)
+  const prim = primeiraChegada(tempestade, pos || casa, agora);
+  if (prim && prim.ch.eta_min <= 60) {
+    const forte = prim.cel.intensidade === "forte" && prim.cel.salto;
+    lista.push({ tipo: "tempestade", nivel: forte && prim.ch.eta_min <= 30 ? 3 : 2, eta: prim.ch.eta_min, de: prim.ch.de, km: prim.ch.dist_km,
+      vel: prim.cel.vel_kmh, intensidade: prim.cel.intensidade, observado: tempestade.observado });
+  }
   const longe = pos && casa ? distanciaKm(pos, casa) : null;
   if (luz && longe != null && longe > 1) {
     const min = minutosPara(longe, ctx);

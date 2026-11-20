@@ -135,6 +135,7 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
             threading.Thread(target=sonda.laco, args=(parar,), name="conectividade", daemon=True).start()
             threading.Thread(target=casas.laco, args=(parar,), name="casas", daemon=True).start()
             threading.Thread(target=raios.vigia.laco, args=(parar, raios.fixos_do_servidor), name="raios", daemon=True).start()
+            threading.Thread(target=alertas.laco_tempestade, args=(parar,), name="alertas-tempestade", daemon=True).start()
         yield
         parar.set()
 

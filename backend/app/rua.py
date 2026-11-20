@@ -13,7 +13,7 @@ import re
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from . import ambiente, avisos, cache, conectividade, infraestrutura, local, noticias, tempo
+from . import ambiente, avisos, cache, conectividade, infraestrutura, local, noticias, raios, tempo
 from .config import VIGIA_SITE, AMARELO, LIMIAR, RUA_CHUVA_FORTE_MMH, RUA_DESORDEM_FONTES, RUA_DESORDEM_H, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO, LARANJA
 from .util import get_json
 
@@ -304,6 +304,16 @@ def previsao_compacta(t):
     return saida
 
 
+def tempestade_compacta(t):
+    """Celulas com raios perto da casa para o celular recalcular a chegada onde a pessoa estiver (sem rede): posicao,
+    raio, velocidade, rumo, intensidade e o instante da observacao. So o necessario (o estado.bin e pequeno)."""
+    if not t or not t.get("cobertura"):
+        return None
+    return {"observado": t.get("observado"), "fonte": t.get("fonte"),
+            "celulas": [{k: c.get(k) for k in ("lat", "lon", "raio_km", "vel_kmh", "rumo", "intensidade", "salto")}
+                        for c in t.get("celulas") or [] if c.get("dist_km", 999) <= 150][:6]}
+
+
 def montar(lat, lon):
     """Parte "rua" do retrato de crise: casa (posicao exata, so dentro do pacote cifrado), diagnostico e pontos."""
     infra = _seguro(lambda: infraestrutura.para_ponto(lat, lon))
@@ -317,6 +327,7 @@ def montar(lat, lon):
                        serie=(t or {}).get("serie"), radar=(infra or {}).get("radar"),
                        fogo=_seguro(lambda: ambiente.fogo(lat, lon)), vias=(infra or {}).get("vias"))
     return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "previsao": previsao_compacta(t),
+            "tempestade": _seguro(lambda: tempestade_compacta(raios.para_ponto(lat, lon))),
             "pontos": pontos(lat, lon),
             "gerado": datetime.now(timezone.utc).isoformat(),
             # vigia na nuvem: a pagina busca este endereco e usa o diagnostico mais novo (casa sem luz = so o vigia)
