@@ -337,7 +337,7 @@ export async function iniciar(doc = document) {
     nav.modo = modo; nav.planejando = true; desenhar(true);
     try {
       await planejarCaminho(estado.pos, { nome: destino.nome || (destino.tipo === "casa" ? "Casa" : "Destino"), lat: destino.lat, lon: destino.lon },
-        modo, crise, (texto) => { nav.aviso = texto; if (estado.navegacao === nav) desenhar(true); });
+        modo, crise, (texto) => { nav.aviso = texto; if (estado.navegacao === nav) desenhar(true); }, estado.r);
       if (estado.navegacao !== nav) return;
       estado.navegacao = null; gravar(ARMAZEM.navegacao, null);
       irPara("viagem");

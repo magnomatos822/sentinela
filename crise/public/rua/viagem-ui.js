@@ -9,7 +9,7 @@ import { lerOverpass } from "./rua.js";
 import { alertas, amostrar, avisosNaRota, escuroNaRota, lerRota, maiorTrechoSem, passoPara, progresso, projetar,
   proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, checkin, textoSmsChegada, LIMIAR, FORA_A_PE_KM, PERTO_A_PE_KM, PERTO_DA_ROTA_KM,
   grausManobra, alcanceDirigindo, manobraAFrente, modoDirigindo, FORA_CARRO_KM, reancorar, formaManobra, linhaDaRota,
-  linhaGrossa, pontoNaLinha, anuncioVoz, semVia, pedagiosNaRota } from "./viagem.js";
+  linhaGrossa, pontoNaLinha, anuncioVoz, semVia, pedagiosNaRota, chuvaForte, alagouDoPacote, areasEvitar, alagouNaRota } from "./viagem.js";
 
 const ARMAZEM = { plano: "rua-viagem", contatos: "rua-contatos", pontos: "rua-pontos-cache-v1", voz: "rua-voz-dirigindo" };
 const VALIDADE_PONTOS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -79,10 +79,20 @@ export async function buscarDestino(texto) {
   return r.map((x) => ({ nome: x.display_name, lat: Number(x.lat), lon: Number(x.lon) }));
 }
 
-async function calcularRota(o, d, modo = "veiculo") {
+async function calcularRota(o, d, modo = "veiculo", evitar = []) {
   // origem com 3 casas (~100 m) a pe e de carro, decisao do usuario registrada no AGENTS.md: com ~1 km a rota comecava
   // em outra rua e as primeiras manobras nao batiam
   const ori = { lat: Number(o.lat.toFixed(3)), lon: Number(o.lon.toFixed(3)) };
+  // chuva forte: desvia dos pontos que ja alagaram. So o Valhalla aceita area a evitar; sem rota assim, cai na normal
+  if (evitar && evitar.length) {
+    const q = { locations: [ori, { lat: d.lat, lon: d.lon }], costing: modo === "a_pe" ? "pedestrian" : "auto", units: "kilometers",
+      shape_format: "polyline6", directions_options: { language: "pt-BR" }, exclude_polygons: evitar };
+    try {
+      return { ...lerRota(await json(`https://valhalla1.openstreetmap.de/route?json=${encodeURIComponent(JSON.stringify(q))}`)), desvio: evitar.length };
+    } catch { /* segue sem desvio; o plano avisa */ }
+    const r = await calcularRota(o, d, modo);
+    return { ...r, desvioFalhou: evitar.length };
+  }
   if (modo === "a_pe") {
     const q = { locations: [ori, { lat: d.lat, lon: d.lon }],
       costing: "pedestrian", units: "kilometers", shape_format: "polyline6", directions_options: { language: "pt-BR" } };
@@ -244,9 +254,11 @@ async function pontosAoLongo(linha, aoParcial) {
 }
 
 /** Monta o plano completo; cada fonte falha sozinha (o plano diz o que nao pode conferir). */
-export async function planejar(origem, destino, saidaMs, aviso = () => {}, modo = "veiculo") {
-  aviso("Calculando a rota…");
-  const rota = await calcularRota(origem, destino, modo);
+export async function planejar(origem, destino, saidaMs, aviso = () => {}, modo = "veiculo", r = null) {
+  const alagou = alagouDoPacote(r), chuva = chuvaForte(r, saidaMs);
+  const evitar = chuva ? areasEvitar(alagou, origem, destino) : [];
+  aviso(evitar.length ? `Chuva forte: calculando a rota desviando de ${evitar.length} ponto(s) que já alagaram…` : "Calculando a rota…");
+  const rota = await calcularRota(origem, destino, modo, evitar);
   const aPe = modo === "a_pe";
   // linha fina (a 1 km nao se sabe em que quarteirao voce esta) e previsao: a pe em ate ~9 pontos
   const { linha, grossa } = linhasDaRota(rota, saidaMs, aPe);
@@ -254,6 +266,9 @@ export async function planejar(origem, destino, saidaMs, aviso = () => {}, modo 
   const plano = { modo, destino, origem: { lat: Number(origem.lat.toFixed(2)), lon: Number(origem.lon.toFixed(2)) }, saida: saidaMs,
     rota: { km: rota.km, segundos: rota.segundos, fonte: rota.fonte }, linha, amostras, fora: [], criado: Date.now() };
   if (rota.passos) plano.passos = rota.passos;   // manobras: a pe (Valhalla) e de carro (OSRM com steps)
+  plano.chuva = chuva;
+  if (evitar.length) { plano.evitar = evitar; plano.desvio = { pontos: evitar.length, ok: !rota.desvioFalhou }; }
+  plano.alagou = alagouNaRota(alagou, linha);
   aviso(aPe ? "Hospitais e polícia perto do caminho…" : "Postos, hospitais e polícia ao longo da estrada (em paralelo)…");
   const pontosPromise = pontosAoLongo(grossa, (frac, nf) => aviso(`${aPe ? "Apoio no caminho" : "Postos e hospitais"}: ${Math.round(frac * 100)}%${nf ? ` (${nf} trecho(s) sem resposta)` : ""}`));
   aviso("Tempo na hora em que você passa em cada trecho…");
@@ -903,6 +918,9 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now(), extra =
   s2.appendChild(el("p", "fraco", aPe
     ? `Rota para pedestres · fonte ${plano.rota.fonte} · conferida às ${hora(plano.criado)}.`
     : `Rota para veículos sem trânsito · fonte ${plano.rota.fonte} · conferida às ${hora(plano.criado)}.`));
+  if (plano.desvio) s2.appendChild(el("p", plano.desvio.ok ? "" : "n1", plano.desvio.ok
+    ? `Chuva forte: rota desviando de ${plano.desvio.pontos} ponto(s) que já alagaram.`
+    : `Chuva forte: não deu para desviar dos ${plano.desvio.pontos} ponto(s) que já alagaram; atenção aos trechos marcados.`));
   if (!lista.length) s2.appendChild(el("p", "", "Nada de chuva forte, rajada, neblina, aviso oficial ou trecho longo sem posto na rota."));
   else {
     const ul = el("ul");
@@ -1004,8 +1022,8 @@ function blocoCheckin(plano, raiz, pos, agora) {
 }
 
 /** Caminho aberto pelo plano do Modo Rua (botao Ir): o mesmo motor da aba Viagem, com a crise junto. Guarda no aparelho. */
-export async function planejarCaminho(origem, destino, modo, crise = null, aviso = () => {}) {
-  const pl = await planejar(origem, destino, Date.now(), aviso, modo);
+export async function planejarCaminho(origem, destino, modo, crise = null, aviso = () => {}, r = null) {
+  const pl = await planejar(origem, destino, Date.now(), aviso, modo, r);
   if (crise) pl.crise = crise;
   gravar(ARMAZEM.plano, pl);
   return pl;
@@ -1094,7 +1112,7 @@ export function montarViagem(raiz, estado) {
     recalc.em = true; recalc.ultimo = agora;
     (async () => {
       try {
-        const rota = await calcularRota(estado.pos, pl.destino, pl.modo);
+        const rota = await calcularRota(estado.pos, pl.destino, pl.modo, pl.evitar || []);
         const agoraR = Date.now();
         plano.atual = reancorar(pl, { rota, ...linhasDaRota(rota, agoraR, pl.modo === "a_pe") }, agoraR);
         gravar(ARMAZEM.plano, plano.atual);
@@ -1150,7 +1168,7 @@ export function montarViagem(raiz, estado) {
           res.textContent = "";
           const quando = saida.value ? Date.parse(saida.value) : Date.now();
           try {
-            plano.atual = await planejar(estado.pos, d, quando, (t) => { msg.textContent = t; }, modo.atual);
+            plano.atual = await planejar(estado.pos, d, quando, (t) => { msg.textContent = t; }, modo.atual, estado.r);
             gravar(ARMAZEM.plano, plano.atual);
             msg.textContent = "";
             desenhar();

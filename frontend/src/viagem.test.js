@@ -196,6 +196,15 @@ describe("viagem: tela", () => {
     expect(raiz.querySelector(".checkin a").getAttribute("href")).toMatch(/^sms:\?&body=Sa%C3%AD%20%C3%A0s/);   // check-in a vista
   });
 
+  it("chuva forte: o plano diz se desviou dos pontos que já alagaram", () => {
+    const raiz = document.createElement("div");
+    renderPlano({ ...plano, desvio: { pontos: 3, ok: true } }, raiz, null, SAIDA);
+    expect(raiz.textContent).toContain("Chuva forte: rota desviando de 3 ponto(s) que já alagaram.");
+    const falhou = document.createElement("div");
+    renderPlano({ ...plano, desvio: { pontos: 3, ok: false } }, falhou, null, SAIDA);
+    expect(falhou.textContent).toContain("não deu para desviar dos 3 ponto(s) que já alagaram");
+  });
+
   it("painel 'na estrada' no topo: quanto falta, mapa girado no sentido da viagem e próximos apoios", () => {
     const raiz = document.createElement("div");
     const pos = { lat: noKm(100).lat, lon: noKm(100).lon };

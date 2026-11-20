@@ -1,6 +1,6 @@
 // Modo Rua · Viagem de carro: contas puras sobre a rota (testadas em frontend/src/viagem.test.js). As consultas as
 // fontes (OSRM/Valhalla, Open-Meteo, INMET, Overpass, Nominatim) ficam em viagem-ui.js; aqui nada usa rede.
-import { distanciaKm, duracao, luz } from "./logica.js";
+import { distanciaKm, duracao, luz, tempestadeDoPacote } from "./logica.js";
 
 // sensacao_c: os mesmos limites do card Tempo (backend config.LIMIAR); conforto_c so aconselha (agua, sombra) a pe
 export const LIMIAR = { chuva_mmh: 10, rajada_kmh: 60, visibilidade_m: 1000, trovoada: [95, 96, 99], sensacao_c: [41, 46], conforto_c: 32, uv_alto: 8 };
@@ -370,12 +370,62 @@ export function alertas(plano) {
     const desc = aPe ? "hospitais e polícia não conferidos (serviço fora)" : "postos e hospitais não conferidos (serviço fora); abasteça antes por precaução";
     a.push({ km: f.kmIni, nivel: 1, fonte: "OpenStreetMap", desc, texto: aPe ? `${desc[0].toUpperCase()}${desc.slice(1)}` : `km ${Math.round(f.kmIni)}–${Math.round(f.kmFim)}: ${desc}` });
   }
+  for (const p of plano.alagou || []) {
+    const vezes = p.vezes ? `, alagou em ${p.vezes} dia${p.vezes === 1 ? "" : "s"}` : p.oficial ? ", levantamento oficial" : "";
+    com(p.km, plano.chuva ? 2 : 1, "histórico de alagamentos", onde(plano, p.km, p.km), `trecho que já alagou (${p.rua || "sem nome"}${vezes})`);
+  }
   const g = plano.semPosto;
   if (!aPe && g && g.km >= 80) {
     const desc = `${g.km} km sem posto entre o km ${g.kmIni} e o ${g.kmFim}: abasteça antes`;
     a.push({ km: g.kmIni, nivel: g.km >= 150 ? 2 : 1, fonte: "OpenStreetMap", desc, texto: desc });
   }
   return a.sort((x, y) => x.km - y.km);
+}
+
+// --- chuva forte e pontos que ja alagaram (historico do servidor, rua.pontos.alagou no pontos.bin) ---------------
+export const ALAGOU = { ladoM: 60, max: 40, corredorKm: 2, corredorFrac: 0.15, naRotaKm: 0.05, chuvaMmH: 10, horasPrevisao: 3 };
+
+/** Chuva forte agora ou nas proximas 3 h pelo pacote: diagnostico de chuva/tempestade, celula com raios, ou previsao
+ * de >= 10 mm/h. E quando vale desviar dos pontos que ja alagaram. */
+export function chuvaForte(r, agora = Date.now()) {
+  const rua = (r && r.rua) || {};
+  const d = rua.diagnostico || {};
+  if (d.situacao === "chuva" || (d.condicoes || []).some((c) => (c.tipo === "chuva" || c.tipo === "tempestade") && (c.nivel ?? 1) >= 1)) return true;
+  if (tempestadeDoPacote(r)) return true;
+  const ate = agora + ALAGOU.horasPrevisao * 3600_000;
+  return (rua.previsao || []).some((h) => { const t = Date.parse(h.t); return t >= agora - 3600_000 && t <= ate && (h.chuva || 0) >= ALAGOU.chuvaMmH; });
+}
+
+export const alagouDoPacote = (r) => (r && r.rua && r.rua.pontos && r.rua.pontos.alagou && r.rua.pontos.alagou.pontos) || [];
+
+/** Distancia (km) do ponto ao segmento o-d (plano local, bom para alguns km). */
+function aoSegmento(p, o, d) {
+  const kx = 111.32 * Math.cos((o.lat * Math.PI) / 180), ky = 110.57;
+  const ax = (d.lon - o.lon) * kx, ay = (d.lat - o.lat) * ky, px = (p.lon - o.lon) * kx, py = (p.lat - o.lat) * ky;
+  const t = ax || ay ? Math.max(0, Math.min(1, (px * ax + py * ay) / (ax * ax + ay * ay))) : 0;
+  return Math.hypot(px - t * ax, py - t * ay);
+}
+
+/** Quadrados de ~60 m em volta dos pontos que ja alagaram no corredor entre origem e destino (os mais frequentes
+ * primeiro), no formato do Valhalla (exclude_polygons: aneis de [lon, lat]). */
+export function areasEvitar(alagou, o, d, opt = ALAGOU) {
+  const corredor = Math.max(opt.corredorKm, distanciaKm(o, d) * opt.corredorFrac);
+  const meio = opt.ladoM / 2 / 1000;
+  const longe = (p) => distanciaKm(p, o) > 0.15 && distanciaKm(p, d) > 0.15;   // nao bloqueia a saida nem a chegada
+  return (alagou || []).filter((p) => longe(p) && aoSegmento(p, o, d) <= corredor)
+    .sort((a, b) => (b.vezes || 1) - (a.vezes || 1))
+    .slice(0, opt.max)
+    .map((p) => {
+      const dy = meio / 110.57, dx = meio / (111.32 * Math.cos((p.lat * Math.PI) / 180));
+      const r5 = (v) => Math.round(v * 1e5) / 1e5;
+      return [[r5(p.lon - dx), r5(p.lat - dy)], [r5(p.lon + dx), r5(p.lat - dy)], [r5(p.lon + dx), r5(p.lat + dy)],
+        [r5(p.lon - dx), r5(p.lat + dy)], [r5(p.lon - dx), r5(p.lat - dy)]];
+    });
+}
+
+/** Pontos que ja alagaram a ate 50 m da rota, com o km onde ficam. */
+export function alagouNaRota(alagou, linha, limiteKm = ALAGOU.naRotaKm) {
+  return projetar((alagou || []).map((p) => ({ ...p, tipo: "alagou", nome: p.rua || null })), linha, limiteKm);
 }
 
 /** Check-in com a familia: chegou (a ate 50 m do destino), atrasado (passou da chegada prevista + 10 min ou 30 % do
@@ -531,6 +581,8 @@ export function reancorar(plano, novo, agoraMs, longeKm = 5) {
     tempo, avisos: (plano.avisos || []).map(faixa).filter(Boolean),
     escuro: plano.escuro && escuroKm != null ? { ...plano.escuro, km: escuroKm } : null,
     pontos, falhasPontos: falhas,
+    alagou: plano.alagou ? alagouNaRota(plano.alagou, novo.linha) : plano.alagou,
+    desvio: plano.desvio ? { ...plano.desvio, ok: !novo.rota.desvioFalhou } : plano.desvio,
     semPosto: aPe ? null : maiorTrechoSem(pontos, "posto", kmTotal, falhas),
     semHospital: maiorTrechoSem(pontos, "hospital", kmTotal, falhas),
   };
