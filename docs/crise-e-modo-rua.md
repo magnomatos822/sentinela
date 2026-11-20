@@ -83,6 +83,22 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
     casa (`vias`, só no pacote da casa; o vigia não tem) aparecem como ruas a evitar. Fichas: desordem → casa cedo,
     lugares 24 h movimentados (hospital, posto, polícia); protesto → afastar-se da aglomeração. Guias "Ataques e desordem
     na cidade" e "Protesto violento". Multidão não tem fonte pública: só aparece pelas notícias e pelas ruas fechadas.
+  - **Aba Agora montada pelo momento (11/2026, "adiante").** `rua/adiante.js` (puro, testes em `frontend/src/adiante.test.js`)
+    cruza o que já vem no pacote — `rua.previsao` (12 h), `tempo.dias` (7 dias, agora com `sensacao_max`, `uv_max` e
+    `codigo`), `mar.mares`, `avisos.proximos` (avisos publicados que começam depois e atingem a casa, novos no pacote),
+    energia armazenada, reservatórios, combustível, dengue (`nivel_n`) e farmácia — com a posição, a casa e a luz do
+    aparelho, e devolve sinais por horizonte (`agora`, `horas`, `dias`, `tendencia`) com prazo, ação e porquê. Limiares
+    espelham `config.py` (`LIM`). Cruzamentos: chuva forte × tempo até casa ("saia até HH:MM", prazo = início − caminho −
+    15 min), × preamar a ≤ 2 h (litoral), × escuro, × dengue ≥ 3; calor × apagão ativo e × volta longa a pé; vento ×
+    chuva; calor nos próximos dias × energia armazenada < 25 %; chuva ≥ 20 mm em dias seguidos somando ≥ 100 mm.
+    `modo`: `crise` (cenário com nível ≥ 1), `preparar` (sinal com nível nas próximas 48 h) ou `normal`; `montarAgora`
+    (em `telas.js`) escolhe e ordena os blocos — crise: faixa, plano, condições, notas, "O que vem a seguir" (sinais que
+    não repetem um cartão, a menos que tragam correlação; selo "cruzado"), indicadores; prepare-se: faixa própria (cor do
+    acento, relógio, nunca a cor de Atenção: é previsão), plano = a janela ("Você tem X, até HH:MM", Ir para casa), "Faça
+    agora" (tarefas que vencem em 48 h + tendências, no máximo 5), "Próximas 48 h" (riscos, pôr/nascer do sol, preamar),
+    indicadores e 7 dias; normal: plano, indicadores, "Vantagem de hoje" (até 3 tarefas das tendências: abastecer, água
+    para 3 dias, lanterna, repelente, remédios de uso contínuo) e 7 dias. Deduzido nunca muda o nível. Tarefa marcada
+    como feita fica só no aparelho (`rua-feito`, 7 dias; ação `feito`).
 
 ## Economia de dados e kit do pendrive
 

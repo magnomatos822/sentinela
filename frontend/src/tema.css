@@ -565,3 +565,37 @@ border:1px solid var(--n1);background:var(--n1-bg);color:var(--n1);font:600 var(
 
 /* card Noticias: selo de categoria neutro antes do titulo */
 .not-tit .not-chip{margin-right:6px;vertical-align:1px}
+
+/* Visao geral "adiante" (componentes/Adiante.tsx): prepare-se usa o acento (previsao, nao falha medida) */
+.vg-prep,.vg-preparo,.vg-a-seguir,.vg-semana{padding:16px}
+.MuiPaper-root.vg-prep{border-color:color-mix(in srgb,var(--acento) 45%,var(--linha));background:var(--acento-bg)}
+.vg-prep-tit{margin:4px 0 2px;font:600 var(--fs-4) var(--fonte);color:var(--texto)}
+.vg-prep-acao{margin:0;font-size:var(--fs-2);color:var(--texto);line-height:1.45}
+.vg-prep-prazo{margin:6px 0 0;font-weight:var(--peso-forte);color:var(--acento);font-variant-numeric:tabular-nums}
+.vg-prep-outros{margin:8px 0 0;padding-left:18px;font-size:var(--fs-1);color:var(--texto)}.vg-prep-outros li{margin:3px 0}
+.vg-prep-outros li.n1{color:var(--n1)}.vg-prep-outros li.n2{color:var(--n2)}
+.vg-prep-link{display:inline-block;margin-top:8px;font-size:var(--fs-1)}
+.vg-porque{margin-top:6px;font-size:var(--fs-1);color:var(--fraco)}
+.vg-porque summary{cursor:pointer}.vg-porque ul{margin:4px 0 0;padding-left:18px;line-height:1.45}
+.MuiChip-root.vg-cruzado{margin-left:8px;color:var(--acento);border-color:var(--acento);height:20px;font-size:var(--fs-1);letter-spacing:.04em;text-transform:uppercase}
+.vg-tarefas{list-style:none;margin:0 0 6px;padding:0}
+.vg-tarefa{display:flex;align-items:flex-start;gap:4px;padding:4px 0;border-bottom:1px solid var(--linha)}.vg-tarefa:last-child{border-bottom:0}
+.vg-tarefa .MuiCheckbox-root{padding:6px;margin-top:-2px}
+.vg-tarefa-txt{display:flex;flex-direction:column;gap:2px;padding-top:4px}
+.vg-tarefa-o-que{font-size:var(--fs-2);font-weight:var(--peso-forte);color:var(--texto);line-height:1.35}
+.vg-tarefa.feita .vg-tarefa-o-que{text-decoration:line-through;color:var(--fraco);font-weight:var(--peso)}
+.vg-vantagem>.vg-mais{margin-top:8px}
+.vg-sinais{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.vg-sinal{display:flex;flex-direction:column;gap:3px;padding:8px 12px;border:1px solid var(--linha);background:var(--sup2);border-radius:var(--raio-p)}
+.vg-sinal.n1 .vg-sinal-cab b{color:var(--n1)}.vg-sinal.n2 .vg-sinal-cab b{color:var(--n2)}
+.vg-sinal-cab{display:flex;align-items:center;flex-wrap:wrap;color:var(--texto)}
+.vg-sinal-acao{font-size:var(--fs-2);color:var(--texto);line-height:1.4}
+.vg-semana-dias{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(92px,1fr);gap:1px;background:var(--linha);border:1px solid var(--linha);
+border-radius:var(--raio-p);overflow-x:auto;scrollbar-width:thin;min-width:0}
+.vg-sem-dia{background:var(--sup);padding:10px;display:flex;flex-direction:column;gap:2px;border-top:3px solid transparent;font-variant-numeric:tabular-nums}
+.vg-sem-dia.n1{border-top-color:var(--n1)}.vg-sem-dia.n2{border-top-color:var(--n2)}
+.vg-sem-rot{font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-transform:capitalize}
+.vg-sem-temp{font-size:var(--fs-2);font-weight:var(--peso-forte);color:var(--texto)}
+.vg-sem-chuva{font-size:var(--fs-1);color:var(--fraco)}
+.vg-sem-risco{font-size:var(--fs-1);font-weight:var(--peso-forte);line-height:1.3}
+.vg-sem-dia.n1 .vg-sem-risco{color:var(--n1)}.vg-sem-dia.n2 .vg-sem-risco{color:var(--n2)}

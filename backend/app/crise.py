@@ -42,9 +42,11 @@ def _seguro(fn):
 
 def _avisos(la, lo):
     a = avisos.para_ponto(la, lo)
+    campos = lambda x: {k: x.get(k) for k in ("evento", "severidade", "grau", "inicio", "fim", "riscos", "instrucoes")}
+    # proximos = ja publicados, comecam depois (o Modo Rua conta o tempo ate eles e monta o preparo)
     return {"cobertura": a.get("cobertura"), "fonte": a.get("fonte"),
-            "ativos": [{k: x.get(k) for k in ("evento", "severidade", "grau", "inicio", "fim", "riscos", "instrucoes")}
-                       for x in a.get("ativos") or [] if x.get("atinge")]}
+            "ativos": [campos(x) for x in a.get("ativos") or [] if x.get("atinge")],
+            "proximos": [campos(x) for x in a.get("proximos") or [] if x.get("atinge")][:5]}
 
 
 def _tempo(la, lo):
@@ -52,7 +54,8 @@ def _tempo(la, lo):
     a = t["agora"]
     return {"nivel": t["nivel"], "motivos": t["motivos"], "resumo": tempo.resumo(t),
             "agora": {"temp": a["temp"], "sensacao": a["sensacao"], "condicao": a["condicao"]},
-            "dias": [{k: d.get(k) for k in ("dia", "condicao", "min", "max", "chuva", "chuva_prob", "rajada")} for d in t["dias"]]}
+            "dias": [{k: d.get(k) for k in ("dia", "condicao", "codigo", "min", "max", "sensacao_max", "chuva", "chuva_prob",
+                                            "rajada", "uv_max")} for d in t["dias"]]}
 
 
 def _saude(la, lo):
@@ -61,7 +64,8 @@ def _saude(la, lo):
     dengue = next((d for d in (s.get("mosquitos") or {}).get("doencas", []) if d["chave"] == "dengue"), None)
     return {"nivel": s["nivel"], "motivos": s["motivos"], "resumo": saude.resumo(s), "velho_de": s.get("velho_de"),
             "recomendacoes": [{"grupo": r["grupo"], "texto": r["texto"]} for r in s.get("recomendacoes") or []],
-            "dengue": dengue and {"nivel": dengue["nivel_nome"], "casos_est": dengue["casos_est"], "semana": dengue["semana"]},
+            "dengue": dengue and {"nivel": dengue["nivel_nome"], "nivel_n": dengue["nivel"], "casos_est": dengue["casos_est"],
+                                  "semana": dengue["semana"]},
             "farmacia": med.get("reporta") and {"produtos": med.get("produtos"), "variacao_pct": med.get("variacao_pct")}}
 
 

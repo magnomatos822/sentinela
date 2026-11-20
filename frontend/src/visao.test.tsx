@@ -141,7 +141,7 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
   it("normal: layout de sempre e uma linha dizendo que não há falha em cadeia", () => {
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={cards({ avisos: p(avisos({ ativos: [] })) })} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("normal");
-    expect(ordemDe(container).slice(0, 5)).toEqual(["vg-brief", "vg-matriz", "vg-48", "vg-cadeia-vazia", "vg-fontes"]);
+    expect(ordemDe(container).slice(0, 6)).toEqual(["vg-brief", "vg-matriz", "vg-48", "vg-semana", "vg-cadeia-vazia", "vg-fontes"]);
     expect(screen.getByText("Nenhuma falha em cadeia detectada nas fontes monitoradas.")).toBeTruthy();
   });
 

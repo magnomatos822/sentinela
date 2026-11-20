@@ -1,13 +1,16 @@
 // Visao geral estrategica: por que o nivel (briefing + o que fazer), falhas em cadeia por criticidade, o que vem nas
 // proximas 48 h, matriz de dominios ordenada pela atencao (com historico de 7 dias), saude das fontes e o que mudou
-// desde a ultima visita. A ordem das secoes muda com o modo (normal, atencao, crise: cascata.ts, modoVisao).
+// desde a ultima visita. A ordem das secoes muda com o modo (normal, prepare-se, atencao, crise: cascata.ts, modoVisao, e
+// adiante.ts, que cruza previsao, mares, avisos futuros e tendencias com a posicao e a casa).
 import { Button, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { useBackup, useHistorico } from "../api";
 import { distKm } from "../geo";
 import { ROTULO, cls, type Backup, type Estado, type HistoricoNiveis, type Nivel, type Ponto } from "../tipos";
-import { cadeias, modoVisao } from "../cascata";
+import { adiante, aSeguir, entradaDosCards, idaParaCasa, luzDosCards, tarefasPreparo } from "../adiante";
+import { cadeias, modoVisao, type Cadeia } from "../cascata";
 import { acoes, diaHora, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
+import { ASeguir, ListaPreparo, PrepareSe, Semana, Vantagem } from "./Adiante";
 import { EstadoChip } from "./Estado";
 import { FalhasEmCadeia } from "./FalhasEmCadeia";
 import { ha } from "./PainelNoticias";
@@ -212,8 +215,20 @@ export function Copias({ b }: { b: Backup }) {
   );
 }
 
-export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora, lugar = "minha" }: {
+/** Condicoes ativas medidas (raizes da cadeia), no vocabulario do motor adiante. */
+export function ativasDaCadeia(cadeia: Cadeia): Set<string> {
+  const tipos = new Set(cadeia.raizes.map((r) => r.tipo));
+  const saida = new Set<string>(tipos);
+  if (tipos.has("energia")) saida.add(tipos.has("internet") ? "apagao_regional" : "queda_energia");
+  return saida;
+}
+
+export type ModoTela = "normal" | "preparar" | "atencao" | "crise";
+
+export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = null, casa = null, ancora, lugar = "minha" }: {
   estado: Estado; cards?: Cards; ponto?: Ponto | null; ancora?: (chave: string) => string | null;
+  pos?: Ponto | null;  // posicao real do navegador (null com lugar escolhido): prazo para chegar em casa
+  casa?: Ponto | null; // casa da conta
   lugar?: string; // "minha" ou o nome do lugar escolhido: "desde sua ultima visita" e guardado por lugar
 }) {
   const link = ancora ?? ((k: string) => {
@@ -232,10 +247,15 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora, l
   const f = fontes(cards);
   // falhas em cadeia e modo da tela (a cadeia nunca muda o nivel; so a ordem e o destaque das secoes)
   const cadeia = cadeias(cards, agora);
-  const modo = modoVisao(estado, cadeia);
+  const modoBase = modoVisao(estado, cadeia);
+  // o que vem pela frente; crise real > atencao > prepare-se (risco previsto em 48 h) > normal
+  const ativas = ativasDaCadeia(cadeia);
+  const ad = adiante({ entrada: entradaDosCards(cards), agora, luz: luzDosCards(cards, agora), ida: idaParaCasa(pos, casa),
+    ativas, crise: modoBase === "crise" });
+  const modo: ModoTela = modoBase === "normal" && ad.modo === "preparar" ? "preparar" : modoBase;
   const lista = dominios(estado, cards);
   const brief = <Briefing key="brief" estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} />;
-  const cad = <FalhasEmCadeia key="cadeia" cadeia={cadeia} modo={modo} agora={agora} ancora={link} />;
+  const cad = <FalhasEmCadeia key="cadeia" cadeia={cadeia} modo={modoBase} agora={agora} ancora={link} />;
   const matriz = <Matriz key="matriz" lista={lista} agora={agora} ancora={link} hist={perto} soAtencao={modo === "atencao"} />;
   const prox = <Proximas48 key="prox" cards={cards} agora={agora} ancora={link} compacta={modo === "crise"} />;
   const fon = (
@@ -252,11 +272,17 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, ancora, l
       {copias?.hd && copias.drive && <Copias b={copias} />}
     </details>
   ) : null;
+  const prep = ad.janela ? <PrepareSe key="prep" ad={ad} agora={agora} ancora={link} /> : null;
+  const preparo = <ListaPreparo key="preparo" tarefas={tarefasPreparo(ad, agora)} titulo="Faça agora" agora={agora} ancora={link} max={5} />;
+  const seguir = <ASeguir key="seguir" lista={aSeguir(ad, ativas, agora)} ancora={link} />;
+  const vant = <Vantagem key="vant" ad={ad} agora={agora} ancora={link} />;
+  const semana = <Semana key="semana" dias={ad.semana} ancora={link} />;
   const secoes = modo === "crise"
-    ? [cad, brief, fon, prox,
+    ? [cad, brief, seguir, fon, prox,
       <details key="matriz" className="vg-mais vg-matriz-recolhida"><summary>{`Domínios: todos os ${lista.length}`}</summary>{matriz}</details>, mais]
-    : modo === "atencao" ? [brief, cad, matriz, prox, fon, mais]
-      : [brief, matriz, prox, cad, fon, mais];
+    : modo === "atencao" ? [brief, prep, prep && preparo, cad, matriz, prox, semana, fon, mais]
+      : modo === "preparar" ? [prep, preparo, prox, semana, brief, matriz, cad, fon, mais]
+        : [brief, vant, matriz, prox, semana, cad, fon, mais];
   return (
     <section className={`visao modo-${modo}`} data-modo={modo} aria-labelledby="tit-visao">
       <h2 id="tit-visao">Visão geral</h2>

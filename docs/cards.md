@@ -63,6 +63,16 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
 - Visão geral (`componentes/VisaoGeral.tsx`, lógica pura em `frontend/src/visao.ts`): monta-se no navegador a partir dos cards já calculados para a posição — briefing "por que este nível" com o que fazer, próximas 48 h (chuva forte, rajadas, calor, pico do ar, ressaca, maior preamar, avisos), matriz de domínios ordenada pela atenção, saúde das fontes e "desde sua última visita" (localStorage). Histórico de 7 dias em `/api/historico` (blocos de 3 h, leituras da coleta de 15 min): só existe para o ponto do `.env` e some com o usuário a > 25 km dele. Card novo que tenha motivos, eventos futuros ou fontes deve entrar em `visao.ts`.
+  **Adiante (11/2026):** `frontend/src/adiante.ts` é o mesmo motor do Modo Rua (`crise/public/rua/adiante.js`) em TypeScript
+  — o build do frontend só enxerga `frontend/` — com entrada normalizada (`entradaDosCards` / `entradaDoPacote`);
+  `adianteParidade.test.js` roda os dois com a mesma entrada e exige o mesmo resultado (mudou um, mude o outro). Na Visão
+  geral o modo vira `crise` > `atencao` > `preparar` (risco previsto em 48 h, sem crise medida) > `normal`; chuva forte nas
+  próximas 6 h já é origem na cadeia (`cascata.ts`), então fica em atenção, com o "Prepare-se" logo abaixo dos motivos.
+  Seções (`componentes/Adiante.tsx`): Prepare-se (janela com prazo, porquê com fontes cruzadas, outros riscos em 48 h; cor
+  do acento, nunca a de Atenção), "Faça agora" (tarefas que vencem em 48 h + tendências, no máximo 5, marcar fica no
+  navegador em `sentinela:feito` por 7 dias), "O que vem a seguir" na crise, "Vantagem de hoje" no normal (até 3 tarefas
+  das tendências) e "Próximos 7 dias". O prazo para chegar em casa só existe com a posição real do navegador e a casa da
+  conta (`pos`/`casa`; com outro lugar escolhido, não).
 - Falhas em cadeia na Visão geral (`frontend/src/cascata.ts`, puro; tela em `componentes/FalhasEmCadeia.tsx`): a partir de
   **raízes** — falhas medidas por fontes que já existem — deduz os **efeitos** que elas costumam provocar, agrupados por
   **faixa de criticidade** (Vida e segurança → Comunicação e serviços → Mobilidade → Comida e abastecimento). Raízes:

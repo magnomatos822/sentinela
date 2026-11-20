@@ -67,3 +67,21 @@ def test_geral_sem_estado_usa_o_maior_nivel_dos_cards(monkeypatch):
     for f in ("_avisos", "_riscos", "_mar", "_infra", "_noticias", "_servicos"):
         monkeypatch.setattr(crise, f, lambda la, lo: None)
     assert crise.montar(lat=FORTALEZA[0], lon=FORTALEZA[1])["geral"] == 1
+
+
+def test_pacote_leva_o_que_o_modo_rua_cruza_adiante(monkeypatch):
+    """Avisos que comecam depois (so os que atingem a casa), sensacao/UV/codigo por dia e o nivel numerico da dengue."""
+    aviso = lambda ev, atinge: {"evento": ev, "severidade": "Perigo", "grau": 2, "inicio": "2026-11-14T12:00:00Z",
+                                "fim": "2026-11-15T12:00:00Z", "riscos": ["Alagamentos."], "instrucoes": [], "atinge": atinge}
+    monkeypatch.setattr(crise.avisos, "para_ponto", lambda la, lo: {"cobertura": True, "fonte": "INMET", "ativos": [],
+        "proximos": [aviso("Chuvas Intensas", True), aviso("Vendaval", False)]})
+    a = crise._avisos(*FORTALEZA)
+    assert [x["evento"] for x in a["proximos"]] == ["Chuvas Intensas"] and a["ativos"] == []
+    assert "atinge" not in a["proximos"][0] and a["proximos"][0]["riscos"] == ["Alagamentos."]
+
+    dia = {"dia": "2026-11-14", "condicao": "Chuva", "codigo": 63, "min": 24, "max": 31, "sensacao_max": 42, "chuva": 55,
+           "chuva_prob": 90, "rajada": 50, "uv_max": 11, "neve": 0}
+    monkeypatch.setattr(crise.tempo, "para_ponto", lambda la, lo: {"nivel": 1, "motivos": [], "agora": {"temp": 29, "sensacao": 33,
+        "condicao": "Nublado"}, "dias": [dia]})
+    monkeypatch.setattr(crise.tempo, "resumo", lambda t: "29 °C")
+    assert crise._tempo(*FORTALEZA)["dias"] == [{k: v for k, v in dia.items() if k != "neve"}]

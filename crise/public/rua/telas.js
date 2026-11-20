@@ -6,6 +6,7 @@
 import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
 import { FICHAS, cenario, plano, pontoPreferido } from "./cenarios.js";
+import { JANELA_PREPARO_H, aSeguir, adiante, diaLocal, rotuloDia } from "./adiante.js";
 import { distanciaKm, duracao, escolherDiagnostico, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
   pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
 
@@ -88,7 +89,21 @@ export function situacao(e) {
       frase = item ? `${item.texto}.` : `${FICHAS[p.tipo].titulo}.`;
     }
   }
-  return { nivel: cen.nivel, frase, acao: pl.texto, diag: d, origem: esc.origem, gerado: esc.gerado, cen, plano: pl };
+  const ad = adiante({ r: e.r, agora: e.agora, luz: l, pos: e.pos, casa, ctx: e.ctx, cen });
+  return { nivel: cen.nivel, frase, acao: pl.texto, diag: d, origem: esc.origem, gerado: esc.gerado, cen, plano: pl, ad, agora: e.agora };
+}
+
+/** Blocos da aba Agora, na ordem, conforme o momento: crise real, crise provavel (prepare-se) ou normal. */
+export function montarAgora(s) {
+  const ad = s.ad;
+  if (ad.modo === "crise") {
+    return ["faixa", "plano", "condicoes", "notas", aSeguir(ad, s.cen, s.agora).length ? "aSeguir" : null, "tiles"].filter(Boolean);
+  }
+  if (ad.modo === "preparar") {
+    return ["faixa", "plano", tarefasPreparo(s).length ? "preparo" : null, ad.linha.length ? "linha" : null, "notas", "tiles",
+      ad.semana.length ? "semana" : null].filter(Boolean);
+  }
+  return ["faixa", "plano", "notas", "tiles", ad.tarefas.length ? "vantagem" : null, ad.semana.length ? "semana" : null].filter(Boolean);
 }
 
 // --- AGORA ------------------------------------------------------------------------------------------------------
@@ -163,21 +178,26 @@ function cartaoCondicao(c, e, s) {
   return card;
 }
 
-export function renderAgora(e, raiz) {
-  raiz.textContent = "";
-  const s = situacao(e);
-  const n = NIVEIS[s.nivel] || NIVEIS[0];
+const PREPARE = { palavra: "Prepare-se", classe: "prep", icone: "relogio" };
+
+function blocoFaixa(e, s) {
+  const ad = s.ad;
+  const prep = ad.modo === "preparar" && ad.janela;
+  const n = prep ? PREPARE : NIVEIS[s.nivel] || NIVEIS[0];
   const faixa = el("section", `faixa ${n.classe}`);
   faixa.setAttribute("aria-label", `Estado: ${n.palavra}`);
   const topo = el("div", "faixa-topo");
   topo.appendChild(icone(n.icone, "ic grande"));
   topo.appendChild(el("span", "faixa-palavra", n.palavra.toUpperCase()));
   faixa.appendChild(topo);
-  faixa.appendChild(el("p", "faixa-frase", s.frase));
+  faixa.appendChild(el("p", "faixa-frase", prep ? `${ad.janela.titulo}.` : s.frase));
   // detalhes e fontes so se pedir
   const por = el("details", "porque");
   por.appendChild(el("summary", "", "Por quê? Motivos e fontes"));
   const ul = el("ul");
+  if (prep) {
+    for (const t of ad.janela.porque) ul.appendChild(el("li", `n${ad.janela.nivel}`, t));
+  }
   for (const i of (s.diag && s.diag.itens) || []) {
     const li = el("li", `n${i.nivel}`, `${i.texto}${i.t ? ` (${hora(Date.parse(i.t))})` : ""}`);
     li.appendChild(el("span", "fonte", ` · ${i.fonte}`));
@@ -186,43 +206,166 @@ export function renderAgora(e, raiz) {
   }
   if (!ul.children.length) ul.appendChild(el("li", "", "Nenhuma falha nas fontes conferidas."));
   por.appendChild(ul);
+  if (prep) por.appendChild(el("p", "fraco", "Previsão, não falha medida: o nível só sobe quando a fonte confirmar."));
   const fora = s.diag && s.diag.fontes_fora;
   if (fora && fora.length) por.appendChild(el("p", "fraco", `Não foi possível conferir: ${fora.join(", ")}.`));
   if (s.origem === "vigia") por.appendChild(el("p", "fraco", "Diagnóstico do vigia na nuvem (a casa parou de publicar)."));
   if (e.vigiaErro) por.appendChild(el("p", "fraco", e.vigiaErro));
   faixa.appendChild(por);
-  raiz.appendChild(faixa);
+  return faixa;
+}
 
-  // seu plano: UMA decisao e o botao para ir
+/** Seu plano: UMA decisao e o botao para ir. Em "prepare-se", o plano e a janela (o que fazer antes e ate quando). */
+function blocoPlano(e, s) {
+  const ad = s.ad;
+  const prep = ad.modo === "preparar" && ad.janela;
   const pl = s.plano;
-  const sec = el("section", `plano p-${pl.tipo}`);
-  sec.appendChild(el("h2", "sub", "Seu plano"));
+  const casa = casaDe(e);
+  const sec = el("section", `plano p-${prep ? "preparar" : pl.tipo}`);
+  sec.appendChild(el("h2", "sub", prep ? "Antes que aconteça" : "Seu plano"));
   const frase = el("p", "plano-frase faixa-acao");
   frase.appendChild(icone("avancar"));
-  frase.appendChild(el("span", "", pl.texto));
+  frase.appendChild(el("span", "", prep ? ad.janela.acao : pl.texto));
   sec.appendChild(frase);
-  if (pl.destino) {
-    sec.appendChild(botao(pl.destino.tipo === "casa" ? "Ir para casa" : `Ir até ${NOMES_TIPO[pl.destino.tipo] || "o ponto"}`, "ir-plano", "bt cheio",
-      { valor: `${pl.destino.lat},${pl.destino.lon}`, tipo: pl.destino.tipo, nome: pl.destino.nome || "" }));
+  if (prep && ad.janela.prazo && ad.janela.prazo > e.agora) {
+    sec.appendChild(el("p", "plano-prazo", `Você tem ${duracao((ad.janela.prazo - e.agora) / 60000)}, até ${hora(ad.janela.prazo)}.`));
   }
-  raiz.appendChild(sec);
+  const destino = prep ? (ad.janela.destinoCasa && casa ? { tipo: "casa", lat: casa.lat, lon: casa.lon, nome: "Casa" } : null) : pl.destino;
+  if (destino) {
+    sec.appendChild(botao(destino.tipo === "casa" ? "Ir para casa" : `Ir até ${NOMES_TIPO[destino.tipo] || "o ponto"}`, "ir-plano", "bt cheio",
+      { valor: `${destino.lat},${destino.lon}`, tipo: destino.tipo, nome: destino.nome || "" }));
+  }
+  if (prep && ad.janela.guia && GUIAS[ad.janela.guia]) sec.appendChild(botao("Como agir · passo a passo", "abrir-guia", "bt fraco-bt", { valor: ad.janela.guia }));
+  return sec;
+}
 
-  // ate 3 cartoes de condicao (as que decidem); modificadores (sem rede, rural) viram notas curtas
-  const conds = s.cen.condicoes.filter((c) => !FICHAS[c.tipo].modificador).slice(0, 3);
-  for (const c of conds) raiz.appendChild(cartaoCondicao(c, e, s));
+/** Ate 3 cartoes de condicao (as que decidem). */
+function blocoCondicoes(e, s) {
+  const frag = document.createDocumentFragment();
+  for (const c of s.cen.condicoes.filter((x) => !FICHAS[x.tipo].modificador).slice(0, 3)) frag.appendChild(cartaoCondicao(c, e, s));
+  return frag;
+}
+
+/** Modificadores (sem rede, rural) viram notas curtas. */
+function blocoNotas(e, s) {
   const mods = s.cen.condicoes.filter((c) => FICHAS[c.tipo].modificador);
-  if (mods.length) {
-    const notas = el("ul", "cond-notas");
-    for (const c of mods) {
-      const li = el("li", "");
-      li.appendChild(icone(FICHAS[c.tipo].icone, "ic"));
-      li.appendChild(el("span", "", `${FICHAS[c.tipo].titulo}: ${FICHAS[c.tipo].acao}`));
-      notas.appendChild(li);
-    }
-    raiz.appendChild(notas);
+  if (!mods.length) return null;
+  const notas = el("ul", "cond-notas");
+  for (const c of mods) {
+    const li = el("li", "");
+    li.appendChild(icone(FICHAS[c.tipo].icone, "ic"));
+    li.appendChild(el("span", "", `${FICHAS[c.tipo].titulo}: ${FICHAS[c.tipo].acao}`));
+    notas.appendChild(li);
   }
+  return notas;
+}
 
-  // blocos: so os relevantes para o cenario (casa sempre; escurece com risco de escuro; apoio no normal; rede com problema)
+/** Um sinal do que vem: titulo, acao e o porque (fontes cruzadas), recolhido. */
+function cartaoSinal(sn) {
+  const card = el("article", `sinal n${sn.nivel}`);
+  const cab = el("div", "sinal-cab");
+  cab.appendChild(icone(sn.icone || "atencao", "ic"));
+  cab.appendChild(el("h3", "sinal-tit", sn.titulo));
+  if (sn.correlacoes > 0) cab.appendChild(el("span", "selo-cruzado", "cruzado"));
+  card.appendChild(cab);
+  card.appendChild(el("p", "sinal-acao", sn.acao));
+  if (sn.porque && sn.porque.length) {
+    const d = el("details", "sinal-porque");
+    d.appendChild(el("summary", "", sn.correlacoes > 0 ? `Por quê? ${sn.correlacoes + 1} fontes cruzadas` : "Por quê?"));
+    const ul = el("ul");
+    sn.porque.forEach((t) => ul.appendChild(el("li", "", t)));
+    d.appendChild(ul);
+    card.appendChild(d);
+  }
+  return card;
+}
+
+/** Numa crise real: o que ela costuma trazer nas proximas horas (sinais que nao repetem os cartoes acima). */
+function blocoASeguir(e, s) {
+  const lista = aSeguir(s.ad, s.cen, e.agora).slice(0, 4);
+  const sec = el("section", "a-seguir");
+  sec.appendChild(el("h2", "sub", "O que vem a seguir"));
+  lista.forEach((sn) => sec.appendChild(cartaoSinal(sn)));
+  return sec;
+}
+
+/** Lista de preparo: o que fazer antes (curto prazo) e o que as tendencias pedem. Marcar guarda so neste aparelho. */
+function listaTarefas(e, tarefas, titulo, classe, max) {
+  const feito = e.feito || {};
+  const ordenadas = tarefas.slice(0, max).map((t, i) => ({ t, i })).sort((a, b) => (feito[a.t.id] ? 1 : 0) - (feito[b.t.id] ? 1 : 0) || a.i - b.i).map((x) => x.t);
+  const sec = el("section", classe);
+  sec.appendChild(el("h2", "sub", titulo));
+  const ul = el("ul", "tarefas");
+  for (const t of ordenadas) {
+    const li = el("li", feito[t.id] ? "tarefa feita" : "tarefa");
+    const b = botao("", "feito", "tarefa-bt", { valor: t.id });
+    b.setAttribute("aria-pressed", feito[t.id] ? "true" : "false");
+    b.appendChild(el("span", "tarefa-caixa", feito[t.id] ? "✓" : ""));
+    const txt = el("span", "tarefa-txt");
+    txt.appendChild(el("span", "tarefa-o-que", t.texto));
+    const prazo = !t.ate || t.ate <= e.agora ? "" : t.horizonte === "dias" ? ` · antes de ${rotuloDia(diaLocal(t.ate), e.agora)}` : ` · até ${hora(t.ate)}`;
+    txt.appendChild(el("span", "tarefa-porque", `${t.de}${prazo}`));
+    b.appendChild(txt);
+    li.appendChild(b);
+    ul.appendChild(li);
+  }
+  sec.appendChild(ul);
+  sec.appendChild(el("p", "fraco miudo", "Marcar como feito fica só neste aparelho."));
+  return sec;
+}
+/** Prepare-se: so o que vence nas proximas 48 h e o que as tendencias pedem (o resto aparece na semana). */
+const tarefasPreparo = (s) => s.ad.tarefas.filter((t) => t.horizonte === "tendencia" || t.ate == null || t.ate - s.agora <= JANELA_PREPARO_H * 3_600_000);
+const blocoPreparo = (e, s) => listaTarefas(e, tarefasPreparo(s), "Faça agora", "preparo", 5);
+/** Dia normal: ate 3 tarefas que dao vantagem quando a crise vier (tendencias), mais os sinais que as geraram. */
+function blocoVantagem(e, s) {
+  const sec = listaTarefas(e, s.ad.tarefas, "Vantagem de hoje", "preparo vantagem", 3);
+  const tend = s.ad.sinais.filter((x) => x.horizonte === "tendencia");
+  if (tend.length) {
+    const d = el("details", "sinal-porque");
+    d.appendChild(el("summary", "", `O que está mudando devagar (${tend.length})`));
+    tend.forEach((sn) => d.appendChild(cartaoSinal(sn)));
+    sec.appendChild(d);
+  }
+  return sec;
+}
+
+/** Linha do tempo das proximas 48 h: riscos previstos, avisos, por e nascer do sol, preamar. */
+function blocoLinha(e, s) {
+  const sec = el("section", "linha-tempo");
+  sec.appendChild(el("h2", "sub", "Próximas 48 h"));
+  const ul = el("ol", "l48");
+  for (const ev of s.ad.linha) {
+    const li = el("li", `n${ev.nivel}`);
+    const d = rotuloDia(diaLocal(ev.t), e.agora);
+    li.appendChild(el("span", "l48-hora", ev.diaTodo ? d : `${d === "hoje" ? "" : `${d} `}${hora(ev.t)}`));
+    li.appendChild(icone(ev.icone || "info", "ic"));
+    li.appendChild(el("span", "l48-txt", ev.texto));
+    ul.appendChild(li);
+  }
+  sec.appendChild(ul);
+  return sec;
+}
+
+/** Os 7 dias numa faixa: dia com risco ganha a cor e o que ele traz escrito (a cor nunca e a unica pista). */
+function blocoSemana(e, s) {
+  const sec = el("section", "semana");
+  sec.appendChild(el("h2", "sub", "Próximos 7 dias"));
+  const grade = el("div", "semana-dias");
+  for (const d of s.ad.semana) {
+    const c = el("div", `sem-dia n${d.nivel}`);
+    c.appendChild(el("span", "dia-rot", d.rotulo));
+    c.appendChild(el("span", "dia-temp", `${d.max != null ? Math.round(d.max) : "—"}° / ${d.min != null ? Math.round(d.min) : "—"}°`));
+    c.appendChild(el("span", "dia-chuva", d.chuva != null ? `${Math.round(d.chuva)} mm` : "—"));
+    if (d.riscos.length) c.appendChild(el("span", "dia-risco", d.riscos.join(", ")));
+    c.setAttribute("aria-label", `${d.rotulo}: ${d.condicao || ""}, máxima ${d.max ?? "—"}, mínima ${d.min ?? "—"}, chuva ${d.chuva ?? "—"} mm${d.riscos.length ? `; ${d.riscos.join(", ")}` : ""}`);
+    grade.appendChild(c);
+  }
+  sec.appendChild(grade);
+  return sec;
+}
+
+/** Blocos curtos: so os relevantes (casa sempre; escurece com risco de escuro; apoio no normal; rede com problema). */
+function blocoTiles(e, s) {
   const grade = el("div", "tiles");
   const l = luzDe(e);
   const casa = casaDe(e);
@@ -262,7 +405,21 @@ export function renderAgora(e, raiz) {
         : `dados de ${hora(Date.parse(s.gerado))}${idade > 60 ? ` (há ${duracao(idade)})` : ""}${s.origem === "vigia" ? " · vigia" : ""}`,
       e.online ? "sinal" : "semSinal", redeRuim ? "n1" : ""));
   }
-  raiz.appendChild(grade);
+  return grade;
+}
+
+const BLOCOS = { faixa: blocoFaixa, plano: blocoPlano, condicoes: blocoCondicoes, notas: blocoNotas, aSeguir: blocoASeguir,
+  preparo: blocoPreparo, vantagem: blocoVantagem, linha: blocoLinha, semana: blocoSemana, tiles: blocoTiles };
+
+/** Aba Agora montada pelo momento (montarAgora): crise real, crise provavel ou dia normal. */
+export function renderAgora(e, raiz) {
+  raiz.textContent = "";
+  const s = situacao(e);
+  raiz.dataset.modo = s.ad.modo;
+  for (const k of montarAgora(s)) {
+    const no = BLOCOS[k](e, s);
+    if (no) raiz.appendChild(no);
+  }
 }
 
 // --- PERTO ------------------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
 import { ajustesContexto, contexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
 import { FICHAS } from "./cenarios.js";
+import { limparFeito } from "./adiante.js";
 import { anoDecimal, declinacao } from "./wmm.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarAcesso, buscarPerto, cabecalho, juntarPontos, carregarVigia, chaveGuardada,
   chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, falhaPacote, gravar, guardarChave, ler, marcarChaveLembrada,
@@ -53,7 +54,7 @@ export async function iniciar(doc = document) {
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, bussolaFonte: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
     navegacao, acesso: ler(ARMAZEM.acesso), filtro: null, aberto: null, guia: null, lembrada: false, agora: Date.now(),
-    velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null,
+    velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null, feito: limparFeito(ler(ARMAZEM.feito)),
     ctx: null, ctxAnt: null, ctxServ1: 0, ctxServ3: 0, ctxConf: 0 };
   aplicarTema(estado.tema, doc);
   // voz do modo dirigindo (etapa 3): frases curtas em pt-BR; cancela a anterior para nao enfileirar manobra velha
@@ -358,6 +359,11 @@ export async function iniciar(doc = document) {
     const { acao, valor } = alvo.dataset;
     if (acao === "ir-perto") irPara("perto");
     else if (acao === "ir-ajustes") irPara("ajustes");
+    else if (acao === "feito" && valor) {
+      const feito = { ...estado.feito };
+      if (feito[valor]) delete feito[valor]; else feito[valor] = Date.now();
+      estado.feito = feito; gravar(ARMAZEM.feito, feito); desenhar(true);
+    }
     else if (acao === "filtro") { estado.filtro = valor; estado.aberto = null; desenhar(true); }
     else if (acao === "abrir-ponto") { estado.aberto = estado.aberto === valor ? null : valor; desenhar(true); }
     else if (acao === "navegar") {
