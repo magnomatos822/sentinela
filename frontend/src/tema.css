@@ -673,3 +673,19 @@ border:1px solid color-mix(in srgb,var(--acento) 40%,transparent);border-radius:
 .MuiChip-outlined.MuiChip-colorWarning{color:var(--n1);border-color:var(--n1)}.MuiChip-outlined.MuiChip-colorWarning .MuiChip-icon{color:var(--n1)}
 .MuiChip-outlined.MuiChip-colorAlerta{color:var(--n2);border-color:var(--n2)}.MuiChip-outlined.MuiChip-colorAlerta .MuiChip-icon{color:var(--n2)}
 .MuiChip-outlined.MuiChip-colorError{color:var(--n3);border-color:var(--n3)}.MuiChip-outlined.MuiChip-colorError .MuiChip-icon{color:var(--n3)}
+
+/* Mapas (M1): marcador com a forma do nivel, igual aos selos; legenda padrao (LegendaMapa.tsx) */
+.icone-nivel{background:none;border:0}
+.icone-nivel svg{display:block;overflow:visible;fill:var(--sup);fill-opacity:.92;stroke:var(--c);stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;
+filter:drop-shadow(0 0 1.5px color-mix(in srgb,var(--fundo) 80%,transparent))}
+.leg-mapa{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px;font-size:var(--fs-1);color:var(--fraco)}
+.leg-item{display:inline-flex;align-items:center;gap:6px}
+.leg-nivel{display:inline-flex}.leg-nivel .ic{width:16px;height:16px;color:var(--c)}
+.leg-simbolo{display:inline-block;flex:none;width:12px;height:12px;border-radius:50%}
+.leg-simbolo.l-incendio{background:var(--laranja)}
+.leg-simbolo.l-sismo{background:color-mix(in srgb,var(--acento) 40%,transparent);border:1.5px solid var(--acento)}
+.leg-simbolo.l-via-leg{width:18px;height:4px;border-radius:2px;background:var(--n3)}
+.leg-simbolo.l-aviso-futuro{width:18px;height:0;border-radius:0;border-top:2px dashed var(--fraco)}
+.leg-simbolo.l-voce{background:var(--acento);border:2px solid var(--sup);box-shadow:0 0 0 1px var(--acento)}
+.leg-simbolo.l-casa{border-radius:2px;background:var(--sup);border:2.5px solid var(--texto)}
+.leg-nota{flex-basis:100%;font-size:var(--fs-1)}

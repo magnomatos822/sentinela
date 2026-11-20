@@ -17,12 +17,20 @@ export function temaEscuro(): boolean {
   return typeof window.matchMedia !== "function" || window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/** Cria o mapa com o fundo cinza (claro ou escuro, como a pagina) e a camada de nomes discreta (rotulos do painel por cima). */
+const urlBase = (camada: "Base" | "Reference", escuro: boolean) => `${ESRI}/World_${escuro ? "Dark" : "Light"}_Gray_${camada}/MapServer/tile/{z}/{y}/{x}`;
+
+/** Cria o mapa com o fundo cinza (claro ou escuro, como a pagina) e a camada de nomes discreta (rotulos do painel por cima).
+ *  Base apagada de proposito (ISA-101): a cor fica para os dados. Se o sistema trocar claro/escuro, o fundo troca junto. */
 export function criarMapa(div: HTMLElement): L.Map {
   const m = L.map(div, { zoomControl: true, attributionControl: true, worldCopyJump: true, maxZoom: 16 });
-  const tom = temaEscuro() ? "Dark" : "Light";
-  L.tileLayer(`${ESRI}/World_${tom}_Gray_Base/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, attribution: ATRIBUICAO }).addTo(m);
-  L.tileLayer(`${ESRI}/World_${tom}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 16, opacity: 0.5 }).addTo(m);
+  const base = L.tileLayer(urlBase("Base", temaEscuro()), { maxZoom: 16, attribution: ATRIBUICAO }).addTo(m);
+  const nomes = L.tileLayer(urlBase("Reference", temaEscuro()), { maxZoom: 16, opacity: 0.5 }).addTo(m);
+  if (typeof window.matchMedia === "function") {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const trocar = () => { base.setUrl(urlBase("Base", temaEscuro())); nomes.setUrl(urlBase("Reference", temaEscuro())); };
+    mq.addEventListener?.("change", trocar);
+    m.on("unload", () => mq.removeEventListener?.("change", trocar));
+  }
   return m;
 }
 

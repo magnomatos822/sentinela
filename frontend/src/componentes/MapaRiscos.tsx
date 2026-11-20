@@ -2,6 +2,7 @@
 import L from "leaflet";
 import { useEffect, useRef } from "react";
 import { desenharDesastres, desenharFogo, desenharSismos, desenharVoce } from "../camadas";
+import { LEGENDA, LegendaMapa } from "./LegendaMapa";
 import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { RiscosCard } from "../tipos";
 
@@ -52,12 +53,9 @@ export function MapaRiscos({ dados }: { dados: RiscosCard }) {
   return (
     <div className="mapa-riscos-caixa">
       <div className="mapa mapa-riscos" ref={div} role="region" aria-label={`Mapa de riscos naturais: ${n} ocorrência(s) perto de você`} />
-      <div className="legenda sub">
-        <span><i className="l-sismo" />sismos (30 dias; recentes em destaque)</span>
-        <span><i className="l-incendio" />incêndios (24 h; cor pela potência)</span>
-        <span><i className="l-gdacs" />alertas GDACS</span>
-        <span>{`Anéis: ${ANEIS.filter((a) => a.nome !== "incêndios" || dados.fogo?.ativo).map((a) => `${a.nome} ${a.km} km`).join("; ")}`}</span>
-      </div>
+      <LegendaMapa itens={[...((dados.desastres?.perto.length ?? 0) ? LEGENDA.niveis.slice(1) : []), LEGENDA.sismo,
+        ...(dados.fogo?.ativo ? [LEGENDA.incendio] : []), LEGENDA.voce]}
+        nota={`GDACS: laranja = Alerta, vermelho = Perigo. Anéis: ${ANEIS.filter((a) => a.nome !== "incêndios" || dados.fogo?.ativo).map((a) => `${a.nome} ${a.km} km`).join("; ")}`} />
     </div>
   );
 }

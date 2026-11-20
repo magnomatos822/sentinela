@@ -3,12 +3,28 @@
 // Nada vindo da API vira HTML: baloes so com textContent (mapaBase.el).
 import L from "leaflet";
 import { corSegura } from "./avisos";
+import { D, FORMA_NIVEL } from "./icones";
 import { el, ll } from "./mapaBase";
+import { nivelAviso } from "./tipos";
 import type { Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco } from "./tipos";
 
 type Sismo = SismosBloco[number];
 
 export const OPCOES_BALAO = { className: "balao-hud", closeButton: false } as const;
+
+/** Marcador com a forma do nivel (circulo, triangulo, losango, octogono), a mesma dos selos: nunca so cor no mapa. */
+export function iconeNivel(nivel: number | null, tamanho = 22): L.DivIcon {
+  const raiz = el("div", "marca-nivel");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(tamanho));
+  svg.setAttribute("height", String(tamanho));
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", D[FORMA_NIVEL[String(nivel)]]);
+  svg.appendChild(p);
+  raiz.appendChild(svg);
+  return L.divIcon({ className: `icone-nivel n${nivel ?? "x"}`, html: raiz, iconSize: [tamanho, tamanho], iconAnchor: [tamanho / 2, tamanho / 2] });
+}
 
 /** Balao com texto seguro: nada da API vira HTML. */
 export function balao(titulo: string, ...linhas: string[]) {
@@ -43,6 +59,7 @@ export function desenharAvisos(g: L.LayerGroup, dados: Pick<Avisos, "ativos" | "
       if (a.atinge) {
         limites.extend(p.getBounds());
         algumAtinge = true;
+        if (!futuro) L.marker(p.getBounds().getCenter(), { icon: iconeNivel(nivelAviso(a.grau), 20), interactive: false, keyboard: false }).addTo(g);
       }
     }
   };
@@ -60,7 +77,8 @@ export function desenharDesastres(g: L.LayerGroup, perto: Desastre[], limites: L
       L.rectangle([[s, o], [n, l]], { className: `gdacs-area g${d.grau}`, interactive: false }).addTo(g);
     }
     if (d.lat != null && d.lon != null) {
-      L.circleMarker([d.lat, d.lon], { radius: 7, className: `gdacs-ponto g${d.grau}` })
+      const nivel = d.grau >= 2 ? 3 : d.grau === 1 ? 2 : 0;   // cores do GDACS na escala do painel
+      L.marker([d.lat, d.lon], { icon: iconeNivel(nivel), title: `${d.tipo} · ${d.alerta}`, keyboard: false })
         .bindPopup(balao(`${d.tipo} · ${d.alerta}`, d.na_area ? "você está na área" : `a ${d.km} km`, d.pais ?? ""), OPCOES_BALAO).addTo(g);
       if (d.km <= raioKm) { limites.extend([d.lat, d.lon]); algum = true; }
     }

@@ -7,6 +7,7 @@ import { desenharAvisos, desenharDesastres, desenharFogo, desenharSismos, desenh
 import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { Ponto } from "../tipos";
 import type { Cards } from "../visao";
+import { LEGENDA, LegendaMapa } from "./LegendaMapa";
 
 export type Camada = "avisos" | "fogo" | "sismos" | "desastres" | "vias";
 export const CAMADAS: { chave: Camada; nome: string }[] = [
@@ -92,10 +93,12 @@ export function MapaSituacao({ cards, centro, casa = null, abertoInicial }: { ca
               ))}
             </div>
             <Mapa cards={cards} centro={centro} casa={casa} ligadas={ligadas} />
-            <div className="legenda sub">
-              <span><i className="l-situacao" />{`anel de ${ANEL_KM} km em volta de você`}</span>
-              <span>avisos previstos tracejados; casa em quadrado</span>
-            </div>
+            <LegendaMapa itens={[
+              ...(ligadas.has("avisos") || ligadas.has("desastres") ? LEGENDA.niveis : []),
+              ...(ligadas.has("avisos") && n.avisos ? [LEGENDA.avisoPrevisto] : []),
+              ...(ligadas.has("fogo") ? [LEGENDA.incendio] : []), ...(ligadas.has("sismos") ? [LEGENDA.sismo] : []),
+              ...(ligadas.has("vias") ? [LEGENDA.via] : []), LEGENDA.voce, ...(casa ? [LEGENDA.casa] : []),
+            ]} nota={`Anel de ${ANEL_KM} km em volta de você.`} />
           </>
         ) : <div className="amb-na">Sem posição para centrar o mapa.</div>
       )}
