@@ -82,7 +82,7 @@ describe("Visão geral · adiante", () => {
     const sem = cards({ tempo: p(comChuva(33, 15)), saude: p(saudeCard({ mosquitos: null })) });
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={sem} ponto={POS} pos={POS} casa={CASA} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("preparar");
-    expect(ordem(container).slice(0, 4)).toEqual(["vg-prep", "vg-48", "vg-semana", "vg-brief"]);
+    expect(ordem(container).slice(0, 5)).toEqual(["vg-prep", "vg-48", "vg-situacao", "vg-semana", "vg-brief"]);
     expect(container.querySelector(".vg-prep-tit")?.textContent).toBe("Chuva forte às 21:00");
     expect(container.querySelector(".vg-prep-prazo")?.textContent).toMatch(/^Você tem \d h \d\d, até 19:\d\d\.$/);
     expect(container.querySelector(".vg-prep .vg-porque summary")?.textContent).toBe("Por quê? 2 fontes cruzadas");   // vai chover no escuro
@@ -106,7 +106,7 @@ describe("Visão geral · adiante", () => {
     const sem = cards({ tempo: p(comChuva(27, 15)), saude: p(saudeCard({ mosquitos: null })) });
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={sem} ponto={POS} pos={POS} casa={CASA} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("atencao");
-    expect(ordem(container).slice(0, 3)).toEqual(["vg-brief", "vg-prep", "vg-cadeia"]);
+    expect(ordem(container).slice(0, 4)).toEqual(["vg-brief", "vg-prep", "vg-situacao", "vg-cadeia"]);
     expect(container.querySelector(".vg-prep-tit")?.textContent).toBe("Chuva forte às 15:00");
   });
 

@@ -3,7 +3,8 @@ import { Chip } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { corSegura, janela } from "../avisos";
 import { useLocal } from "../localizacao";
-import { criarMapa, el, enquadrar, ll } from "../mapaBase";
+import { desenharAvisos, desenharVoce } from "../camadas";
+import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { Aviso, Avisos, Detalhe } from "../tipos";
 
 const RAIO_CONTEXTO_KM = 300; // igual a AVISOS_RAIO_CONTEXTO_KM do backend
@@ -76,28 +77,8 @@ function MapaAvisos({ dados }: { dados: Avisos }) {
     const voce = { lat: dados.lat, lon: dados.lon };
     // enquadra o que importa: avisos que atingem voce; sem eles, o raio de contexto (300 km) em volta
     const limites = L.latLngBounds([ll(voce)]);
-    let algumAtinge = false;
-    const desenhar = (a: Aviso, futuro: boolean) => {
-      for (const poligono of a.poligonos) {
-        const aneis = poligono.map((anel) => anel.map(([lon, lat]) => [lat, lon] as L.LatLngTuple));
-        const p = L.polygon(aneis, {
-          color: corSegura(a), weight: a.atinge ? 2.5 : 1.5, fillOpacity: futuro ? 0.06 : a.atinge ? 0.3 : 0.16,
-          dashArray: futuro ? "5 6" : undefined, className: `av-poligono${futuro ? " futuro" : ""}`,
-        });
-        const b = el("div", "balao");
-        b.appendChild(el("strong", "", a.evento || a.titulo));
-        b.appendChild(el("div", "", `${a.severidade}${futuro ? " · previsto" : ""}`));
-        if (a.area) b.appendChild(el("div", "", a.area));
-        p.bindPopup(b, { className: "balao-hud", closeButton: false }).addTo(g);
-        if (a.atinge) {
-          limites.extend(p.getBounds());
-          algumAtinge = true;
-        }
-      }
-    };
-    dados.proximos.forEach((a) => desenhar(a, true));
-    dados.ativos.forEach((a) => desenhar(a, false));
-    L.marker(ll(voce), { icon: L.divIcon({ className: "voce", iconSize: [14, 14] }), interactive: false, keyboard: false }).addTo(g);
+    const algumAtinge = desenharAvisos(g, dados, limites);
+    desenharVoce(g, voce);
     enquadrar(m, algumAtinge ? limites : L.latLng(voce.lat, voce.lon).toBounds(2 * RAIO_CONTEXTO_KM * 1000), voce, 7);
   }, [dados]);
 

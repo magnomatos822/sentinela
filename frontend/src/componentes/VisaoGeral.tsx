@@ -12,6 +12,7 @@ import { cadeias, modoVisao, type Cadeia } from "../cascata";
 import { acoes, diaHora, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
 import { ASeguir, ListaPreparo, PrepareSe, Semana, Vantagem } from "./Adiante";
 import { LinhasVitais } from "./LinhasVitais";
+import { MapaSituacao } from "./MapaSituacao";
 import { linhasVitais } from "../vitais";
 import { EstadoChip } from "./Estado";
 import { FalhasEmCadeia } from "./FalhasEmCadeia";
@@ -279,12 +280,14 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const seguir = <ASeguir key="seguir" lista={aSeguir(ad, ativas, agora)} ancora={link} />;
   const vant = <Vantagem key="vant" ad={ad} agora={agora} ancora={link} />;
   const semana = <Semana key="semana" dias={ad.semana} ancora={link} />;
+  const centro = ponto ?? (cards.tempo?.dados ? { lat: cards.tempo.dados.lat, lon: cards.tempo.dados.lon } : null);
+  const mapaSit = <MapaSituacao key="situacao" cards={cards} centro={centro} casa={casa} abertoInicial={modo !== "normal"} />;
   const secoes = modo === "crise"
-    ? [cad, brief, seguir, fon, prox,
+    ? [cad, brief, seguir, mapaSit, fon, prox,
       <details key="matriz" className="vg-mais vg-matriz-recolhida"><summary>{`Domínios: todos os ${lista.length}`}</summary>{matriz}</details>, mais]
-    : modo === "atencao" ? [brief, prep, prep && preparo, cad, matriz, prox, semana, fon, mais]
-      : modo === "preparar" ? [prep, preparo, prox, semana, brief, matriz, cad, fon, mais]
-        : [brief, vant, matriz, prox, semana, cad, fon, mais];
+    : modo === "atencao" ? [brief, prep, prep && preparo, mapaSit, cad, matriz, prox, semana, fon, mais]
+      : modo === "preparar" ? [prep, preparo, prox, mapaSit, semana, brief, matriz, cad, fon, mais]
+        : [brief, vant, matriz, prox, semana, mapaSit, cad, fon, mais];
   return (
     <section className={`visao modo-${modo}`} data-modo={modo} aria-labelledby="tit-visao">
       <h2 id="tit-visao">Visão geral</h2>

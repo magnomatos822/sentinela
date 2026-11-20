@@ -211,13 +211,13 @@ border:1px solid var(--linha)} /* a cor oficial fica no quadrado da severidade e
 .amb-tit{margin:0;font:600 var(--fs-2) var(--fonte);color:var(--texto)}
 /* blocos recolhiveis (details): titulo clicavel com seta; o espaco entre filhos substitui o gap do flex */
 .amb-bloco>*+*{margin-top:8px}
-summary.amb-tit,.vg-mais>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:28px}
-summary.amb-tit::-webkit-details-marker,.vg-mais>summary::-webkit-details-marker{display:none}
-summary.amb-tit::before,.vg-mais>summary::before{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--fraco);border-bottom:2px solid var(--fraco);transform:rotate(-45deg);transition:transform .15s}
-details[open]>summary.amb-tit::before,.vg-mais[open]>summary::before{transform:rotate(45deg)}
+summary.amb-tit,.vg-mais>summary,.vg-situacao>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:28px}
+summary.amb-tit::-webkit-details-marker,.vg-mais>summary::-webkit-details-marker,.vg-situacao>summary::-webkit-details-marker{display:none}
+summary.amb-tit::before,.vg-mais>summary::before,.vg-situacao>summary::before{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--fraco);border-bottom:2px solid var(--fraco);transform:rotate(-45deg);transition:transform .15s}
+details[open]>summary.amb-tit::before,.vg-mais[open]>summary::before,.vg-situacao[open]>summary::before{transform:rotate(45deg)}
 summary.amb-tit:hover{color:var(--acento)}.amb-fora-tit{color:var(--n1);font-weight:600}
-.vg-mais{margin:10px 0;padding:10px 14px;border:1px solid var(--linha);border-radius:var(--raio-p);background:var(--sup)}
-.vg-mais>summary{font:600 var(--fs-2) var(--fonte);color:var(--texto)}.vg-mais[open]>summary{margin-bottom:10px}
+.vg-mais,.vg-situacao{margin:10px 0;padding:10px 14px;border:1px solid var(--linha);border-radius:var(--raio-p);background:var(--sup)}
+.vg-mais>summary,.vg-situacao>summary{font:600 var(--fs-2) var(--fonte);color:var(--texto)}.vg-mais[open]>summary,.vg-situacao[open]>summary{margin-bottom:10px}
 .amb-na,.amb-fora{font:var(--fs-2) var(--fonte);color:var(--fraco)}.amb-fora{color:var(--n1)}
 .amb-txt{margin:0;font-size:var(--fs-2);color:var(--texto)}
 .fraco{font:var(--fs-2) var(--fonte);color:var(--fraco)}
@@ -326,7 +326,7 @@ border:1px solid var(--linha);font-family:var(--fonte)}
 .fogo-1{fill:var(--n1)}.fogo-2{fill:var(--laranja)}.fogo-3{fill:var(--n3)}
 .gdacs-area{fill-opacity:.06;stroke-width:1;stroke-dasharray:3 5}
 .gdacs-ponto{fill-opacity:.7;stroke:var(--sup);stroke-width:1}
-.gdacs-area.g2,.gdacs-ponto.g2{fill:var(--n3);stroke:var(--n3)}.gdacs-area.g1,.gdacs-ponto.g1{fill:var(--laranja);stroke:var(--laranja)}
+.gdacs-area.g2,.gdacs-ponto.g2{fill:var(--n3);stroke:var(--n3)}.gdacs-area.g1,.gdacs-ponto.g1{fill:var(--n2);stroke:var(--n2)}
 .gdacs-area.g0,.gdacs-ponto.g0{fill:var(--n0);stroke:var(--n0)}
 .gdacs-ponto.g2,.gdacs-ponto.g1,.gdacs-ponto.g0{stroke:var(--sup)}
 .mapa-riscos-caixa .legenda{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}
@@ -639,3 +639,11 @@ a.vg-vital:hover{text-decoration:none;color:var(--texto);border-color:var(--linh
 .vg-vital.n1 .ic-vital,.vg-vital.n2 .ic-vital,.vg-vital.n3 .ic-vital{color:var(--c)}
 .vg-vital.sem-fonte{border-style:dashed;background:transparent}
 @media (max-width:820px){.vg-vitais-grade{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Mapa de situacao (componentes/MapaSituacao.tsx): camadas dos cards num mapa so */
+.vg-situacao[open]{padding-bottom:4px}
+.vg-camadas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.mapa.mapa-situacao{height:clamp(300px,52vh,520px)}
+.anel-situacao{stroke:var(--acento);stroke-opacity:.5}
+.legenda .l-situacao{border-top:1.5px dashed var(--acento)}
+.casa-marca{width:12px;height:12px;background:var(--sup);border:2.5px solid var(--texto);border-radius:2px}
