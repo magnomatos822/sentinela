@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from app import cache, observatorio, riscos, saude
-from app.config import AMARELO, OBS_FONTE_CALOR, VERDE, VERMELHO
+from app.config import LARANJA, AMARELO, OBS_FONTE_CALOR, VERDE, VERMELHO
 
 FIX = Path(__file__).parent / "fixtures" / "observatorio"
 ARQUIVOS = {"painel-de-calor": "painel-de-calor.html", "estacoes-meteorologicas": "estacoes-meteorologicas.html",
@@ -57,7 +57,7 @@ def test_calor_oficial_na_cobertura(urls):
     assert all(d["cidade"] >= (d["estacao"] or 0) for d in c["serie"] if d["cidade"] is not None)
     assert c["fonte"] == OBS_FONTE_CALOR and c["link"].endswith("/painel-de-calor")
     assert observatorio.motivos_calor(c) == [(AMARELO, "protocolo municipal de calor em Alerta (nível 3 de 5)")]
-    assert observatorio.motivos_calor({**c, "nivel": 4, "nivel_nome": "Emergência"})[0][0] == VERMELHO
+    assert observatorio.motivos_calor({**c, "nivel": 4, "nivel_nome": "Emergência"})[0][0] == LARANJA
     assert observatorio.motivos_calor({**c, "nivel": 5})[0][0] == VERMELHO
     assert observatorio.motivos_calor({**c, "nivel": 2}) == [] and observatorio.motivos_calor({"cobertura": False}) == []
     observatorio.calor(*BENFICA)

@@ -52,11 +52,14 @@ CRISE_ITERACOES = 600_000            # PBKDF2-SHA256: custo de cada tentativa de
 CACHE_MAX_MEMORIA = 2000            # entradas do cache em memoria (sai a usada ha mais tempo); o disco fica em memoria.db
 UA = "SentinelaFortaleza/1.0 (uso pessoal)"
 
-VERDE, AMARELO, VERMELHO = 0, 1, 2
-ROTULO = {VERDE: "Normal", AMARELO: "Atenção", VERMELHO: "Perigo", None: "Sem dados"}  # nomes mostrados (painel, ntfy)
+# Escala de 4 niveis (11/2026), a mesma das fontes oficiais (INMET, MeteoAlarm, GDACS, CAP) e da Defesa Civil.
+# Regra: previsao sozinha vai no maximo a LARANJA (Alerta); VERMELHO (Perigo) exige medicao ou aviso oficial maximo.
+VERDE, AMARELO, LARANJA, VERMELHO = 0, 1, 2, 3
+ROTULO = {VERDE: "Normal", AMARELO: "Atenção", LARANJA: "Alerta", VERMELHO: "Perigo", None: "Sem dados"}  # painel, ntfy
+ESCALA = 4                            # versao da escala: vai no pacote do celular e marca a migracao dos bancos
 
 LIMIAR = {
-    "escala_noaa": (2, 4),        # maior escala R/S/G: >=2 amarelo, >=4 vermelho
+    "escala_noaa": (2, 3, 4),     # maior escala R/S/G (NOAA): >=2 atencao, >=3 alerta, >=4 perigo
     "chuva_dia_mm": (50, 100),    # chuva prevista em 24 h
     "rajada_kmh": (60, 90),
     "sensacao_c": (41, 46),
@@ -123,7 +126,7 @@ AVISOS_MAX_PONTOS = 250               # pontos por anel enviados ao navegador (p
 
 # Condicoes ambientais no ponto do usuario (app/ambiente.py). Todo limiar e heuristica.
 AMB_CACHE_S = 600                     # resposta por ponto (arredondado ~1 km) reaproveitada por este tempo
-AMB_AQI = (101, 151)                  # AQI (EUA): >= 101 insalubre p/ sensiveis -> amarelo; >= 151 -> vermelho
+AMB_AQI = (101, 151, 201)             # AQI (EPA): sensiveis / insalubre / muito insalubre -> atencao / alerta / perigo
 AMB_RIO_FATOR = 3                     # pico previsto >= 3x a mediana historica do dia...
 AMB_RIO_MIN_M3S = 100                 # ...e acima disso (corrego de 0,1 -> 0,4 m3/s nao e cheia)
 AMB_SISMO_RAIO_KM, AMB_SISMO_DIAS, AMB_SISMO_MAG_MIN = 300, 30, 2.5  # 30 dias de contexto; o nivel olha 24 h
@@ -156,7 +159,7 @@ SAUDE_FRIO_C = (0, -15)               # sensacao minima: recomendacao / amarelo
 SAUDE_FUMACA_KM = 25                  # incendio a ate isso (card Riscos)...
 SAUDE_FUMACA_PM25 = 35                # ...com PM2.5 agora acima disso (ug/m3) -> fumaca provavel (amarelo)
 SAUDE_UV_RECOMENDA = 8                # UV maximo de hoje a partir do qual entra recomendacao (card Tempo)
-SAUDE_INFODENGUE = (3, 4)             # nivel InfoDengue: 3 transmissao sustentada -> amarelo; 4 epidemia -> vermelho
+SAUDE_INFODENGUE = (2, 3, 4)          # nivel InfoDengue (cores dele): 2 atencao / 3 transmissao sustentada -> alerta / 4 epidemia -> perigo
 SAUDE_SEMANAS = 12                    # series semanais (InfoDengue, FluNet)
 SAUDE_GRIPE_ALTA_PCT = 10             # positividade de influenza (%) a partir da qual a temporada esta ativa
 # Medicamentos na rede municipal (BNAFAR/Horus, API DATASUS): a base so lista o que TEM em estoque, entao o sinal de
@@ -200,7 +203,7 @@ OBS_ESTACAO_ATIVA_H = 3               # estacao sem leitura ha mais que isso nao
 OBS_CACHE_S = 600                     # painel de calor e estacoes
 OBS_CONTEXTO_CACHE_S = 6 * 3600       # ocorrencias da Defesa Civil e limpeza de canais/lagoas (mudam devagar)
 OBS_VELHO_S = 12 * 3600               # com o observatorio fora, o ultimo valor bom vale por isso (com a idade)
-OBS_CALOR_NIVEL = {3: AMARELO, 4: VERMELHO, 5: VERMELHO}   # protocolo municipal (UTCI): Alerta / Emergencia / Resposta
+OBS_CALOR_NIVEL = {3: AMARELO, 4: LARANJA, 5: VERMELHO}    # protocolo municipal (UTCI): Alerta / Emergencia / Resposta ampliada
 
 # Infraestrutura (app/infraestrutura.py, so Brasil). Todo limiar e heuristica de triagem.
 INFRA_CACHE_S = 300                   # carga do ONS por area reaproveitada por este tempo

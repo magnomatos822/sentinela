@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 from app import cache, crise, noticias, rua
-from app.config import AMARELO, VERDE, VERMELHO
+from app.config import LARANJA, AMARELO, VERDE, VERMELHO
 
 AGORA = datetime(2026, 11, 12, 21, 0, tzinfo=timezone.utc)
 ENERGIA_QUEDA = {"cobertura": True, "queda": VERMELHO, "area_nome": "Nordeste", "razao_pct": 62, "ultimo": AGORA - timedelta(minutes=10)}
@@ -65,7 +65,7 @@ def test_condicoes_combinadas_e_calor():
     serie = [{"t": AGORA + timedelta(hours=1), "chuva": 22.0, "sensacao": 30},
              {"t": AGORA + timedelta(hours=2), "chuva": 1.0, "sensacao": 43.4},
              {"t": AGORA + timedelta(hours=8), "chuva": 0, "sensacao": 50}]             # calor: so ate 6 h
-    av = [{"evento": "Tempestade", "severidade": "Grande perigo", "grau": 2, "fonte": "INMET"}]
+    av = [{"evento": "Tempestade", "severidade": "Grande perigo", "grau": 3, "fonte": "INMET"}]   # INMET: Grande Perigo = grau 3
     cidade = {"itens": [noticia("Greve de ônibus", ["transporte"])]}
     d = rua.diagnostico(energia=ENERGIA_QUEDA, regional=IODA_QUEDA, avisos_ativos=av, cidade=cidade, serie=serie, agora=AGORA, fogo=SEM_FOGO)
     assert d["situacao"] == "apagao_regional"
@@ -73,10 +73,10 @@ def test_condicoes_combinadas_e_calor():
         ("apagao_regional", VERMELHO), ("aviso", VERMELHO), ("chuva", AMARELO), ("calor", AMARELO), ("transporte", VERDE)]
     assert d["condicoes"][1]["eventos"] == ["Tempestade (Grande perigo) na sua região"]
     assert "calor" in d["guias"] and any(i["texto"] == "Calor extremo: sensação de 43 °C" for i in d["itens"])
-    # so internet: sem_internet; calor extremo (>= 46) vira perigo
+    # so internet: sem_internet; calor extremo (>= 46) vira Alerta (previsao: no maximo Alerta)
     d = rua.diagnostico(energia={"cobertura": True}, regional=IODA_QUEDA, avisos_ativos=[], cidade={"itens": []}, agora=AGORA,
                         serie=[{"t": AGORA + timedelta(hours=1), "sensacao": 47}])
-    assert [(c["tipo"], c["nivel"]) for c in d["condicoes"]] == [("sem_internet", AMARELO), ("calor", VERMELHO)]
+    assert [(c["tipo"], c["nivel"]) for c in d["condicoes"]] == [("sem_internet", AMARELO), ("calor", LARANJA)]
 
 
 def test_incendio_perto_da_casa():

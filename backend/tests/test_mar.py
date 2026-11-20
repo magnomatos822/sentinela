@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app import cache, coletores, mar
 from app.api import Monitor, create_app
-from app.config import AMARELO, VERDE, VERMELHO
+from app.config import LARANJA, AMARELO, VERDE, VERMELHO
 
 FUSO = timezone(timedelta(hours=-3))
 AGORA = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)  # 12:00 local
@@ -82,7 +82,7 @@ def test_ressaca_e_avanco_do_mar():
     assert nivel(lambda i: 1.2)[0] == VERDE
     n, mot = nivel(lambda i: 2.6)
     assert n == AMARELO and mot[0] == "ressaca: ondas de até 2.6 m nas próximas 24 h"
-    assert nivel(lambda i: 4.1)[0] == VERMELHO
+    assert nivel(lambda i: 4.1)[0] == LARANJA   # previsao: no maximo Alerta
     # 10/11/2026 e lua nova (sizigia): onda de 2.2 m junto da preamar -> avanco do mar
     n, mot = nivel(lambda i: 2.2)
     assert n == AMARELO and any(t.startswith("risco de avanço do mar: ondas de 2.2 m com maré alta de sizígia") for t in mot)

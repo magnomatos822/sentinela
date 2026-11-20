@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import cache, ambiente, riscos, saude, tempo
 from app.api import Monitor, create_app
-from app.config import AMARELO, VERMELHO
+from app.config import LARANJA, AMARELO, VERMELHO
 
 AGORA = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)
 FORTALEZA, LISBOA = (-3.7319, -38.5267), (38.72, -9.14)
@@ -47,7 +47,8 @@ def test_mosquitos_por_municipio_no_brasil_e_fora(monkeypatch):
     assert m["sem_dados"] == ["Zika"]                                                # falhou: dito, nao escondido
     assert all("geocode=2304400" in u and "lat" not in u for u in urls)            # so o codigo do municipio sai daqui
     assert "ew_start=30&ew_end=46&ey_start=2026&ey_end=2026" in urls[0]
-    assert saude.motivos_mosquitos(m) == [(AMARELO, "dengue com transmissão sustentada no seu município (InfoDengue, semana 44/2026)")]
+    assert saude.motivos_mosquitos(m) == [(LARANJA, "dengue com transmissão sustentada no seu município (InfoDengue, semana 44/2026)")]
+    assert saude.motivos_mosquitos({"doencas": [{**d, "nivel": 2}]})[0] == (AMARELO, "dengue em atenção no seu município (InfoDengue, semana 44/2026)")
     m4 = {"doencas": [{**d, "nivel": 4}]}
     assert saude.motivos_mosquitos(m4)[0][0] == VERMELHO
     n = len(urls)
@@ -103,7 +104,7 @@ def test_calor_vem_do_card_tempo(monkeypatch):
     c = saude.calor(*FORTALEZA)
     assert c["risco"] == 2 and saude.motivos_calor(c) == [(AMARELO, "calor alto para a saúde: noite sem alívio (26 °C)")]
     monkeypatch.setattr(tempo, "para_ponto", tempo_falso([dia("2026-11-10", 47.0)]))
-    assert saude.motivos_calor(saude.calor(*FORTALEZA)) == [(VERMELHO, "calor extremo para a saúde: sensação de até 47 °C")]
+    assert saude.motivos_calor(saude.calor(*FORTALEZA)) == [(LARANJA, "calor extremo para a saúde: sensação de até 47 °C")]   # previsao
     monkeypatch.setattr(tempo, "para_ponto", tempo_falso([dia("2026-11-10", 2.0, smin=-18.0, tmin=-10.0)]))
     c = saude.calor(*LISBOA)
     assert c["risco"] == 0 and saude.motivos_calor(c) == [(AMARELO, "frio intenso para a saúde: sensação de -18 °C")]

@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 
 from . import cache, local
-from .config import (AMARELO, AVISOS_CACHE_S, AVISOS_CAP_TEMPO_S, AVISOS_MAX_PONTOS, AVISOS_RAIO_CONTEXTO_KM, VERDE,
+from .config import (AMARELO, LARANJA, AVISOS_CACHE_S, AVISOS_CAP_TEMPO_S, AVISOS_MAX_PONTOS, AVISOS_RAIO_CONTEXTO_KM, VERDE,
                      VERMELHO)
 from .util import get_json, http_get, link_seguro
 
@@ -219,7 +219,13 @@ def nivel(ativos):
     graus = [a["grau"] for a in ativos if a["atinge"]]
     if not graus:
         return VERDE
-    return VERMELHO if max(graus) >= 3 else AMARELO if max(graus) >= 1 else VERDE
+    return nivel_aviso(max(graus))
+
+
+def nivel_aviso(grau):
+    """Grau comum (CAP/INMET) na escala do painel: moderado / Perigo Potencial -> Atencao, severo / Perigo -> Alerta,
+    extremo / Grande Perigo -> Perigo. Menor ou desconhecido -> Normal."""
+    return VERMELHO if grau >= 3 else LARANJA if grau >= 2 else AMARELO if grau >= 1 else VERDE
 
 
 def para_ponto(lat, lon, agora=None):

@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-from .config import TIMEOUT, UA, VERDE, AMARELO, VERMELHO
+from .config import TIMEOUT, UA, VERDE, AMARELO, LARANJA, VERMELHO
 
 
 def agora():
@@ -36,9 +36,19 @@ def norm(txt):
     return "".join(c for c in t if not unicodedata.combining(c)).lower()
 
 
-def nivel_por(valor, par):
-    am, vm = par
-    return VERMELHO if valor >= vm else AMARELO if valor >= am else VERDE
+def nivel_por(valor, limiares):
+    """Par (atencao, perigo) ou trio (atencao, alerta, perigo); None num degrau = esse nivel nao existe nessa regua."""
+    degraus = (AMARELO, VERMELHO) if len(limiares) == 2 else (AMARELO, LARANJA, VERMELHO)
+    nivel = VERDE
+    for n, lim in zip(degraus, limiares):
+        if lim is not None and valor >= lim:
+            nivel = n
+    return nivel
+
+
+def previsao(nivel):
+    """Previsao sozinha vai no maximo a Alerta: Perigo exige medicao ou aviso oficial maximo."""
+    return min(nivel, LARANJA) if nivel is not None else None
 
 
 def local(tag):

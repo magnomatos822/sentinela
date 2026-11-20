@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from . import cache, local
 from .config import (AMARELO, JANELAS, MAR_AVANCO_MARE_FRACAO, MAR_AVANCO_ONDA_M, MAR_CACHE_S, MAR_LITORAL_KM,
                      MAR_MAX_FUTURO_H, MAR_RESSACA_M, MAR_SIZIGIA_DIAS, VERDE, VERMELHO)
-from .util import dist_km, get_json, reidratar_datas
+from .util import dist_km, get_json, previsao, reidratar_datas
 
 MARINHO = "https://marine-api.open-meteo.com/v1/marine"
 PREVISAO = "https://api.open-meteo.com/v1/forecast"
@@ -143,14 +143,14 @@ def avaliar(m, agora):
     prox24 = [p for p in m["serie"] if agora <= p["t"] <= agora + timedelta(hours=24)]
     onda24 = max((p["onda"] for p in prox24 if isinstance(p["onda"], (int, float))), default=None)
     if onda24 is not None and onda24 >= MAR_RESSACA_M[1]:
-        motivos.append((VERMELHO, f"ondas de até {onda24:.1f} m nas próximas 24 h"))
+        motivos.append((previsao(VERMELHO), f"ondas de até {onda24:.1f} m nas próximas 24 h"))   # previsao: no maximo Alerta
     elif onda24 is not None and onda24 >= MAR_RESSACA_M[0]:
         motivos.append((AMARELO, f"ressaca: ondas de até {onda24:.1f} m nas próximas 24 h"))
     futuras = [p for p in m["serie"] if p["t"] >= agora]
     preamar_max = max((p["mare"] for p in futuras if isinstance(p["mare"], (int, float))), default=None)
     if m["sizigia"]["ativa"] and preamar_max and preamar_max > 0:
         limite = MAR_AVANCO_MARE_FRACAO * preamar_max
-        for niv, onda_min in ((VERMELHO, MAR_AVANCO_ONDA_M[1]), (AMARELO, MAR_AVANCO_ONDA_M[0])):
+        for niv, onda_min in ((previsao(VERMELHO), MAR_AVANCO_ONDA_M[1]), (AMARELO, MAR_AVANCO_ONDA_M[0])):
             hora = next((p for p in futuras if isinstance(p["onda"], (int, float)) and isinstance(p["mare"], (int, float))
                          and p["onda"] >= onda_min and p["mare"] >= limite), None)
             if hora:

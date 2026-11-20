@@ -14,7 +14,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 from . import ambiente, avisos, cache, conectividade, infraestrutura, local, noticias, tempo
-from .config import VIGIA_SITE, AMARELO, LIMIAR, RUA_CHUVA_FORTE_MMH, RUA_DESORDEM_FONTES, RUA_DESORDEM_H, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO
+from .config import VIGIA_SITE, AMARELO, LIMIAR, RUA_CHUVA_FORTE_MMH, RUA_DESORDEM_FONTES, RUA_DESORDEM_H, RUA_NOTICIAS_H, RUA_PONTOS_CACHE_S, RUA_PONTOS_RAIO_M, VERDE, VERMELHO, LARANJA
 from .util import get_json
 
 TIPOS_SEGUROS = [("policia", '["amenity"="police"]'), ("bombeiros", '["amenity"="fire_station"]'),
@@ -73,7 +73,7 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
     internet_caiu = bool(caidas or trafego)
 
     for a in avisos_ativos or []:
-        itens.append({"tipo": "aviso", "nivel": VERMELHO if (a.get("grau") or 0) >= 2 else AMARELO,
+        itens.append({"tipo": "aviso", "nivel": max(AMARELO, avisos.nivel_aviso(a.get("grau") or 0)),
                       "texto": f"{a.get('evento')} ({a.get('severidade')}) na sua região", "fonte": a.get("fonte") or "aviso oficial"})
     if avisos_ativos is None:
         fora.append("avisos oficiais")
@@ -153,7 +153,7 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
                and (p.get("sensacao") or -99) >= am_calor]
     pico_calor = max(quentes, key=lambda p: p["sensacao"]) if quentes else None
     if pico_calor:
-        itens.append({"tipo": "calor", "nivel": VERMELHO if pico_calor["sensacao"] >= vm_calor else AMARELO, "t": _iso(pico_calor["t"]),
+        itens.append({"tipo": "calor", "nivel": LARANJA if pico_calor["sensacao"] >= vm_calor else AMARELO, "t": _iso(pico_calor["t"]),   # previsao: no maximo Alerta
                       "texto": f"Calor extremo: sensação de {pico_calor['sensacao']:.0f} °C", "fonte": "Open-Meteo"})
 
     # frase-resumo: o cruzamento de fontes independentes e o que diz "nao e so onde voce esta"

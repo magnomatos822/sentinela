@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app import cache, avisos as av
 from app import coletores
 from app.api import Monitor, create_app
-from app.config import AMARELO, VERDE, VERMELHO
+from app.config import LARANJA, AMARELO, VERDE, VERMELHO
 
 AGORA = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)  # 12:00 em Brasilia
 FORTALEZA = (-3.7171, -38.5359)
@@ -59,7 +59,8 @@ def test_inmet_expirados_e_proximos(monkeypatch):
 def test_nivel_por_grau():
     a = lambda g, atinge=True: {"grau": g, "atinge": atinge}
     assert av.nivel([]) == VERDE and av.nivel([a(3, False), a(None, None) if False else a(0)]) == VERDE
-    assert av.nivel([a(1)]) == AMARELO and av.nivel([a(2)]) == AMARELO and av.nivel([a(1), a(3)]) == VERMELHO
+    # INMET/CAP: Perigo Potencial (moderado) -> Atencao, Perigo (severo) -> Alerta, Grande Perigo (extremo) -> Perigo
+    assert av.nivel([a(1)]) == AMARELO and av.nivel([a(2)]) == LARANJA and av.nivel([a(1), a(3)]) == VERMELHO
     assert av.nivel([a(3, None)]) == VERDE  # sem area desenhada nao muda o nivel
 
 
@@ -101,7 +102,7 @@ def test_wmo_filtra_pais_e_respeita_orcamento(monkeypatch):
     assert r["fonte"] == "WMO" and r["pais"]["codigo"] == "ES" and r["pendentes"] == 0
     assert sorted(pedidos) == ["https://severeweather.wmo.int/v2/cap-alerts/es-aemet-es/a.xml",
                                "https://severeweather.wmo.int/v2/cap-alerts/es-aemet-es/b.xml"]  # so os da Espanha
-    assert r["ativos"][0]["atinge"] is True and r["nivel"] == AMARELO
+    assert r["ativos"][0]["atinge"] is True and r["nivel"] == av.nivel_aviso(r["ativos"][0]["grau"])
     av.para_ponto(39.95, 4.05, agora=AGORA)
     assert len(pedidos) == 2  # CAP fica no cache ate expirar
 

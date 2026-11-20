@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import cache, coletores, tempo
 from app.api import Monitor, create_app
-from app.config import AMARELO, VERDE, VERMELHO
+from app.config import LARANJA, AMARELO, VERDE, VERMELHO
 
 AGORA = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)  # 12:00 em UTC-3
 
@@ -79,11 +79,11 @@ def test_regras_de_nivel_nas_proximas_48_h():
     n, mot = para(previsao(chuva_dia=[200, 60, 0, 0, 120, 0, 0, 0, 0]))[1]     # 200 mm foi ontem; 120 mm so em 5 dias
     assert n == AMARELO and mot == ["chuva de até 60 mm prevista (hoje)"]
     n, mot = para(previsao(rajada=lambda i: 95.0 if i == 24 + 30 else 30.0))[1]   # 11/11 06:00 local
-    assert n == VERMELHO and mot == ["rajadas de até 95 km/h (amanhã 06:00)"]
+    assert n == LARANJA and mot == ["rajadas de até 95 km/h (amanhã 06:00)"]   # previsao: no maximo Alerta
     n, mot = para(previsao(sensacao=lambda i: 43.0 if i == 40 else 30.0))[1]
     assert n == AMARELO and mot[0].startswith("calor extremo: sensação de 43 °C")
     n, mot = para(previsao(temp=lambda i: -25.0, sensacao=lambda i: -32.0 if i == 50 else -22.0))[1]
-    assert n == VERMELHO and mot == ["frio extremo: sensação de -32 °C (amanhã)"]
+    assert n == LARANJA and mot == ["frio extremo: sensação de -32 °C (amanhã)"]
     n, mot = para(previsao(neve_dia=[0, 0, 12, 0, 0, 0, 0, 0, 0]))[1]
     assert n == AMARELO and mot == ["neve de até 12 cm prevista (amanhã)"]
     n, mot = para(previsao(codigo=lambda i: 96 if i == 24 + 20 else 2))[1]     # 10/11 20:00 local

@@ -52,7 +52,7 @@ def montar(lat, lon, agora=None):
                            avisos_ativos=[{**a, "fonte": av.get("fonte")} for a in av.get("ativos") or [] if a.get("atinge")] if av else None,
                            cidade=r["cidade"], serie=(r["tempo"] or {}).get("serie"), agora=agora, radar=r["radar"],
                            fogo=r["fogo"])
-    return {"versao": 1, "origem": "vigia", "gerado": (agora or datetime.now(timezone.utc)).isoformat(), "diagnostico": diag}
+    return {"versao": 1, "escala": config.ESCALA, "origem": "vigia", "gerado": (agora or datetime.now(timezone.utc)).isoformat(), "diagnostico": diag}
 
 
 def principal(argv=None):

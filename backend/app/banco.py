@@ -14,7 +14,25 @@ def db():
     con.execute("""CREATE TABLE IF NOT EXISTS leituras(
         ts TEXT, vetor TEXT, nivel INTEGER, resumo TEXT, dados TEXT)""")
     con.execute("CREATE INDEX IF NOT EXISTS i_vetor ON leituras(vetor, ts)")
+    migrar_escala(con)
     return con
+
+
+def migrar_escala(con):
+    """Escala de 3 para 4 niveis (11/2026): o antigo 2 (vermelho) vira 3 (Perigo); o novo 2 e Alerta (laranja).
+    Roda uma vez por banco (marca em `meta`) nas tabelas que guardam nivel: leituras, historico das casas e alertas."""
+    con.execute("CREATE TABLE IF NOT EXISTS meta(chave TEXT PRIMARY KEY, valor TEXT)")
+    feito = con.execute("SELECT valor FROM meta WHERE chave='escala'").fetchone()
+    if feito and int(feito[0]) >= config.ESCALA:
+        return False
+    tabelas = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for tabela, colunas in (("leituras", ["nivel"]), ("historico_casa", ["nivel"]), ("alertas", ["nivel_min", "ultimo_nivel"])):
+        if tabela in tabelas:
+            for col in colunas:
+                con.execute(f"UPDATE {tabela} SET {col}=3 WHERE {col}=2")
+    con.execute("INSERT OR REPLACE INTO meta VALUES('escala', ?)", (str(config.ESCALA),))
+    con.commit()
+    return True
 
 
 def gravar(con, vetor, r):

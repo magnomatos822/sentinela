@@ -2,8 +2,8 @@
 
 - Cada pessoa tem um topico proprio e aleatorio ("sentinela-<24+ caracteres>"): quem nao sabe o nome nao assina.
   Ela instala o app ntfy (gratis, sem conta) e assina pelo link do painel. Pode trocar o topico a qualquer momento.
-- Dispara no ciclo de casas (app/casas.py) so quando o nivel geral da casa SOBE e chega ao minimo escolhido (amarelo
-  ou vermelho), e avisa uma vez quando volta ao normal.
+- Dispara no ciclo de casas (app/casas.py) so quando o nivel geral da casa SOBE e chega ao minimo escolhido (Atencao,
+  Alerta ou Perigo), e avisa uma vez quando volta ao normal.
 - A mensagem passa pelo servidor publico do ntfy: leva so o nome da casa (escolhido pela pessoa), o nivel e os
   contextos afetados. Nada de coordenadas, endereco ou texto de fonte (que pode citar lugares).
 """
@@ -13,8 +13,8 @@ import sqlite3
 import urllib.request
 from datetime import datetime, timezone
 
-from . import config
-from .config import AMARELO, ROTULO, TIMEOUT, UA, VERDE, VERMELHO
+from . import banco, config
+from .config import AMARELO, LARANJA, ROTULO, TIMEOUT, UA, VERDE, VERMELHO
 
 NTFY = "https://ntfy.sh"
 NOMES = {"avisos": "Alertas oficiais", "clima": "Tempo", "mar": "Mar e costa", "riscos": "Riscos naturais", "saude": "Saúde",
@@ -27,6 +27,7 @@ def con(c=None):
     c.execute("""CREATE TABLE IF NOT EXISTS alertas(
         usuario_id INTEGER PRIMARY KEY, topico TEXT UNIQUE NOT NULL, ativo INTEGER NOT NULL DEFAULT 1,
         nivel_min INTEGER NOT NULL DEFAULT 1, ultimo_nivel INTEGER, ultimo_envio TEXT)""")
+    banco.migrar_escala(c)   # antes de gravar qualquer nivel na escala nova
     return c
 
 
@@ -67,8 +68,8 @@ def trocar_topico(c, usuario_id):
 
 
 def definir_minimo(c, usuario_id, nivel_min):
-    if nivel_min not in (AMARELO, VERMELHO):
-        raise ValueError("nível mínimo: 1 (amarelo) ou 2 (vermelho)")
+    if nivel_min not in (AMARELO, LARANJA, VERMELHO):
+        raise ValueError("nível mínimo: 1 (Atenção), 2 (Alerta) ou 3 (Perigo)")
     c.execute("UPDATE alertas SET nivel_min=? WHERE usuario_id=?", (nivel_min, usuario_id))
     c.commit()
 
@@ -99,7 +100,8 @@ def mensagem(nome_casa, geral, niveis):
         return (f"Sentinela · {nome_casa}: normal", "O nível da sua casa voltou ao normal.", 2, "white_check_mark")
     afetados = [NOMES.get(k, k) for k, v in niveis.items() if v == geral]
     corpo = f"{ROTULO[geral]} na sua casa" + (f": {', '.join(afetados)}." if afetados else ".") + " Abra o Sentinela para ver o motivo."
-    return (f"Sentinela · {nome_casa}: {ROTULO[geral]}", corpo, 5 if geral == VERMELHO else 4, "rotating_light" if geral == VERMELHO else "warning")
+    prioridade = {AMARELO: 3, LARANJA: 4, VERMELHO: 5}.get(geral, 3)   # ntfy: 3 padrao, 4 alta, 5 urgente
+    return (f"Sentinela · {nome_casa}: {ROTULO[geral]}", corpo, prioridade, "rotating_light" if geral >= LARANJA else "warning")
 
 
 def processar(c, resultados, enviar_fn=None):

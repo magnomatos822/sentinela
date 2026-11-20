@@ -17,7 +17,7 @@ from .config import (AMARELO, AMB_AQI, AMB_CACHE_S, AMB_FOGO_AGRUPAR_KM, AMB_FOG
                      AMB_FOGO_DIAS, AMB_FOGO_RAIO_KM, AMB_RIO_FATOR, AMB_RIO_FUTURO_D, AMB_RIO_PASSADO_D,
                      AMB_RIO_MIN_M3S, AMB_SISMO_AMARELO, AMB_SISMO_DIAS, AMB_SISMO_MAG_MIN, AMB_SISMO_RAIO_KM,
                      AMB_SISMO_VERMELHO, VERDE, VERMELHO)
-from .util import dist_km, get_json, http_get, link_seguro
+from .util import dist_km, get_json, http_get, link_seguro, nivel_por
 
 AR = "https://air-quality-api.open-meteo.com/v1/air-quality"
 RIO = "https://flood-api.open-meteo.com/v1/flood"
@@ -312,11 +312,8 @@ def motivos_ar(a):
     """UV e polen sao so informativos (UV extremo e rotina nos tropicos)."""
     if not a or not isinstance(a.get("aqi"), (int, float)):
         return []
-    if a["aqi"] >= AMB_AQI[1]:
-        return [(VERMELHO, f"ar {a['categoria'].lower()} (AQI {a['aqi']})")]
-    if a["aqi"] >= AMB_AQI[0]:
-        return [(AMARELO, f"ar {a['categoria'].lower()} (AQI {a['aqi']})")]
-    return []
+    n = nivel_por(a["aqi"], AMB_AQI)   # categorias da EPA: sensiveis / insalubre / muito insalubre
+    return [(n, f"ar {a['categoria'].lower()} (AQI {a['aqi']})")] if n > VERDE else []
 
 
 def motivos_rios(rio):

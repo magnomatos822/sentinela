@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import ambiente, cache
 from .config import AMARELO, JANELAS, LIMIAR, TEMPO_AVALIA_H, TEMPO_CACHE_S, TEMPO_DIAS, TEMPO_GRANIZO, VERDE
-from .util import get_json, nivel_por, reidratar_datas
+from .util import get_json, nivel_por, previsao, reidratar_datas
 
 PREVISAO = "https://api.open-meteo.com/v1/forecast"
 ATUAL = ("temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,"
@@ -125,6 +125,7 @@ def avaliar(m, agora):
         if valor is None:
             return
         n = nivel_por(-valor, tuple(-x for x in par)) if invertido else nivel_por(valor, par)
+        n = previsao(n)   # tudo aqui e previsao: no maximo Alerta
         if n > VERDE:
             motivos.append((n, texto))
 

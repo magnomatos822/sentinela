@@ -4,7 +4,7 @@ import pytest
 
 from app import cache, ambiente as amb
 from app import config
-from app.config import AMARELO, VERDE, VERMELHO
+from app.config import LARANJA, AMARELO, VERDE, VERMELHO
 
 AGORA = datetime(2026, 11, 10, 15, 0, tzinfo=timezone.utc)
 
@@ -268,7 +268,8 @@ def test_fogo_todas_as_fontes_fora_vira_erro_do_bloco(monkeypatch):
 def test_regras_dos_blocos():
     assert amb.consolidar([]) == (VERDE, [])
     assert amb.motivos_ar({"aqi": 120, "categoria": "Insalubre para sensíveis"})[0][0] == AMARELO
-    assert amb.motivos_ar({"aqi": 155, "categoria": "Insalubre"}) == [(VERMELHO, "ar insalubre (AQI 155)")]
+    assert amb.motivos_ar({"aqi": 155, "categoria": "Insalubre"}) == [(LARANJA, "ar insalubre (AQI 155)")]   # EPA: insalubre = Alerta
+    assert amb.motivos_ar({"aqi": 210, "categoria": "Muito insalubre"})[0][0] == VERMELHO
     assert amb.motivos_ar({"aqi": 40, "categoria": "Bom", "uv": {"max": 13}}) == []   # UV so informativo (decisao do usuario)
     rio = {"fator": 3.2, "pico_m3s": 420, "pico_dia": "2026-11-12"}
     assert amb.motivos_rios(rio)[0][0] == AMARELO

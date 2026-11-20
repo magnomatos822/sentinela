@@ -22,8 +22,9 @@ from . import ambiente, banco, local, observatorio
 from .config import (AMARELO, SAUDE_CALOR, SAUDE_CALOR_EXTREMO_C, SAUDE_ESTOQUE_COMPARA_DIAS, SAUDE_ESTOQUE_PARADO_DIAS,
                      SAUDE_ESTOQUE_QUEDA_PCT, SAUDE_ESTOQUE_RETENCAO_DIAS, SAUDE_ESTOQUE_VENCE_DIAS,
                      SAUDE_ESTOQUE_VIGENTE_DIAS, SAUDE_FRIO_C, SAUDE_FUMACA_KM, SAUDE_FUMACA_PM25, SAUDE_GRIPE_ALTA_PCT,
-                     SAUDE_INFODENGUE, SAUDE_SEMANAS, SAUDE_UV_RECOMENDA, VERDE, VERMELHO, OBS_CALOR_NIVEL, OBS_FONTE_CALOR)
-from .util import get_json, ler_data, link_seguro
+                     SAUDE_INFODENGUE, SAUDE_SEMANAS, SAUDE_UV_RECOMENDA, VERDE, VERMELHO, OBS_CALOR_NIVEL, OBS_FONTE_CALOR, LARANJA)
+from .config import AMB_AQI
+from .util import get_json, ler_data, link_seguro, nivel_por, previsao
 
 OMS = "https://www.who.int/api/news/diseaseoutbreaknews?$orderby=PublicationDateAndTime%20desc&$top=10"
 SURTO_RECENTE_DIAS = 30
@@ -301,7 +302,7 @@ def motivos_calor(c, so_frio=False):
         return []
     saida = []
     if not so_frio and c["risco"] == 3:
-        saida.append((VERMELHO, f"calor extremo para a saúde: sensação de até {c['sensacao_max']:.0f} °C"))
+        saida.append((previsao(VERMELHO), f"calor extremo para a saúde: sensação de até {c['sensacao_max']:.0f} °C"))
     elif not so_frio and c["risco"] == 2:
         partes = []
         if c["sensacao_max"] is not None and c["sensacao_max"] >= SAUDE_CALOR["alto"][0]:
@@ -318,11 +319,9 @@ def motivos_mosquitos(m):
     if not m or not m.get("doencas"):
         return []
     d = max(m["doencas"], key=lambda x: x["nivel"])
-    if d["nivel"] >= SAUDE_INFODENGUE[1]:
-        return [(VERMELHO, f"{d['nome'].lower()} em epidemia no seu município (InfoDengue, semana {d['semana']})")]
-    if d["nivel"] >= SAUDE_INFODENGUE[0]:
-        return [(AMARELO, f"{d['nome'].lower()} com transmissão sustentada no seu município (InfoDengue, semana {d['semana']})")]
-    return []
+    n = nivel_por(d["nivel"], SAUDE_INFODENGUE)   # as 4 cores do proprio InfoDengue
+    texto = {VERMELHO: "em epidemia", LARANJA: "com transmissão sustentada", AMARELO: "em atenção"}.get(n)
+    return [(n, f"{d['nome'].lower()} {texto} no seu município (InfoDengue, semana {d['semana']})")] if texto else []
 
 
 def avaliar(r):
@@ -355,8 +354,8 @@ def recomendacoes(r):
     if f["provavel"]:
         saida.append(_rec("todos", f"Fumaça provável (incêndio a {f['incendio_km']:.0f} km): mantenha janelas fechadas e use máscara PFF2 se precisar sair.",
                           "NASA FIRMS + CAMS", "riscos"))
-    if isinstance(aqi, (int, float)) and aqi >= 151:
-        saida.append(_rec("todos", f"Ar insalubre (AQI {aqi}): reduza esforço ao ar livre; sensíveis devem evitar.", "CAMS", nivel=VERMELHO))
+    if isinstance(aqi, (int, float)) and aqi >= AMB_AQI[1]:
+        saida.append(_rec("todos", f"Ar insalubre (AQI {aqi}): reduza esforço ao ar livre; sensíveis devem evitar.", "CAMS", nivel=nivel_por(aqi, AMB_AQI)))
     elif isinstance(aqi, (int, float)) and aqi >= 101:
         saida.append(_rec("sensiveis", f"Ar insalubre para sensíveis (AQI {aqi}): evite esforço prolongado ao ar livre.", "CAMS"))
     c = r.get("calor") or {}
@@ -372,7 +371,7 @@ def recomendacoes(r):
                               OBS_FONTE_CALOR, nivel=nivel))
     elif c.get("risco", 0) >= 1:
         quando = " à noite" if c.get("noite_min") is not None and c["noite_min"] >= SAUDE_CALOR["moderado"][1] else ""
-        nivel = VERMELHO if c["risco"] == 3 else AMARELO if c["risco"] == 2 else VERDE
+        nivel = previsao(VERMELHO) if c["risco"] == 3 else AMARELO if c["risco"] == 2 else VERDE   # previsao: no maximo Alerta
         saida.append(_rec("todos", f"Calor {c['categoria']}: beba água ao longo do dia e evite sol e esforço das 10h às 16h.",
                           "Open-Meteo", "clima", nivel))
         saida.append(_rec("sensiveis", f"Idosos, crianças e gestantes sofrem mais com o calor{quando}: mantenha ambientes ventilados e observe sinais de desidratação.",
@@ -388,7 +387,7 @@ def recomendacoes(r):
     for d in sorted(m.get("doencas") or [], key=lambda x: -x["nivel"]):
         if d["nivel"] >= 3:
             saida.append(_rec("todos", f"{d['nome']} em {d['nivel_nome']} no seu município: febre com dor no corpo ou manchas é motivo para procurar atendimento; não se automedique.",
-                              "InfoDengue", nivel=VERMELHO if d["nivel"] >= 4 else AMARELO))
+                              "InfoDengue", nivel=nivel_por(d["nivel"], SAUDE_INFODENGUE)))
             break
     if any(d["nivel"] >= 2 for d in m.get("doencas") or []):
         saida.append(_rec("todos", "Condições favoráveis ao Aedes: elimine água parada e use repelente.", "InfoDengue", nivel=VERDE))

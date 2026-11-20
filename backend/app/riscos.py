@@ -5,7 +5,7 @@ Chuva observada: estacoes do Cemaden no municipio do usuario (codigo IBGE; so Br
 from datetime import datetime, timedelta, timezone
 
 from . import ambiente, cache, local, observatorio
-from .config import (AMARELO, CHUVA_CACHE_S, CHUVA_CEMADEN_MM, CHUVA_ESTACAO_ATIVA_H, RISCOS_GDACS_KM,
+from .config import (AMARELO, LARANJA, CHUVA_CACHE_S, CHUVA_CEMADEN_MM, CHUVA_ESTACAO_ATIVA_H, RISCOS_GDACS_KM,
                      RISCOS_MUNDO_LENTOS, VERMELHO)
 from .util import dist_km, get_json, http_get, ler_feed, link_seguro
 
@@ -77,10 +77,10 @@ def motivos_desastres(d):
     saida = []
     for e in (d or {}).get("perto", []):
         onde = "você está na área do evento" if e["na_area"] else f"a {e['km']} km"
-        if e["grau"] == 2:
+        if e["grau"] == 2:   # as cores do proprio GDACS: laranja -> Alerta, vermelho -> Perigo
             saida.append((VERMELHO, f"alerta vermelho do GDACS: {e['tipo'].lower()} ({onde})"))
         elif e["grau"] == 1:
-            saida.append((AMARELO, f"alerta laranja do GDACS: {e['tipo'].lower()} ({onde})"))
+            saida.append((LARANJA, f"alerta laranja do GDACS: {e['tipo'].lower()} ({onde})"))
     return saida
 
 

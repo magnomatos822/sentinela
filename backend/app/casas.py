@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import config
+from . import banco, config
 
 NOME_MAX = 40
 CONTEXTOS = ("avisos", "clima", "mar", "riscos", "saude", "conectividade", "economia")
@@ -42,6 +42,7 @@ def con():
         CREATE TABLE IF NOT EXISTS historico_casa(usuario_id INTEGER NOT NULL, ts TEXT NOT NULL, vetor TEXT NOT NULL, nivel INTEGER);
         CREATE INDEX IF NOT EXISTS i_hist_casa ON historico_casa(usuario_id, ts);
     """)
+    banco.migrar_escala(c)   # antes de gravar qualquer nivel na escala nova
     return c
 
 

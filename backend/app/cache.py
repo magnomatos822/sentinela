@@ -41,6 +41,18 @@ def _texto(chave):
     return json.dumps(list(chave) if isinstance(chave, tuple) else [chave], ensure_ascii=False, default=str)
 
 
+
+def _migrar_escala(con):
+    """Escala de 4 niveis (11/2026): cards guardados com a escala antiga (2 = vermelho) sao descartados uma vez e voltam
+    na proxima consulta. Dados brutos de fonte (ANA, ANP, IPCA, paginas) nao tem "nivel" e ficam."""
+    con.execute("CREATE TABLE IF NOT EXISTS meta(chave TEXT PRIMARY KEY, valor TEXT)")
+    feito = con.execute("SELECT valor FROM meta WHERE chave='escala'").fetchone()
+    if feito and int(feito[0]) >= config.ESCALA:
+        return
+    with con:
+        con.execute("""DELETE FROM cache WHERE valor LIKE '%"nivel"%'""")
+        con.execute("INSERT OR REPLACE INTO meta VALUES('escala', ?)", (str(config.ESCALA),))
+
 class Cache:
     def __init__(self, caminho=None, max_memoria=None, relogio=time.time):
         self._caminho_fixo = caminho
@@ -67,6 +79,7 @@ class Cache:
             con.execute("CREATE TABLE IF NOT EXISTS cache(chave TEXT PRIMARY KEY, espaco TEXT, valor TEXT, gravado REAL, "
                         "expira REAL, guardar_ate REAL)")
             con.execute("CREATE INDEX IF NOT EXISTS i_cache_guardar ON cache(guardar_ate)")
+            _migrar_escala(con)
             self._preparado = str(self.caminho)
         return con
 

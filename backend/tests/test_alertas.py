@@ -45,9 +45,10 @@ def test_avisa_so_quando_sobe_respeita_minimo_e_volta_ao_normal():
     assert alertas.processar(c, {1: r(VERDE), 2: r(VERDE)}, env) == []
     assert alertas.processar(c, {1: r(AMARELO, clima=1, riscos=1, saude=0), 2: r(AMARELO, clima=1)}, env) == [1]   # 2 so quer vermelho
     t, titulo, corpo, prio = enviados[-1]
-    assert titulo == "Sentinela · Casa da Mãe: Atenção" and corpo == "Atenção na sua casa: Tempo, Riscos naturais. Abra o Sentinela para ver o motivo." and prio == 4
+    assert titulo == "Sentinela · Casa da Mãe: Atenção" and corpo == "Atenção na sua casa: Tempo, Riscos naturais. Abra o Sentinela para ver o motivo." and prio == 3
     assert alertas.processar(c, {1: r(AMARELO, clima=1)}, env) == []          # continua amarelo: nao repete
-    assert alertas.processar(c, {1: r(VERMELHO, avisos=2), 2: r(VERMELHO, avisos=2)}, env) == [1, 2]
+    assert alertas.processar(c, {1: r(VERMELHO, avisos=VERMELHO), 2: r(VERMELHO, avisos=VERMELHO)}, env) == [1, 2]
+    assert enviados[-1][1:] == ("Sentinela · Casa da Mãe: Perigo", "Perigo na sua casa: Alertas oficiais. Abra o Sentinela para ver o motivo.", 5)
     assert enviados[-1][3] == 5
     assert alertas.processar(c, {1: r(VERDE), 2: r(AMARELO)}, env) == [1]     # 1 voltou ao normal; 2 baixou mas nao normalizou
     assert enviados[-1][1] == "Sentinela · Casa da Mãe: normal"
@@ -67,7 +68,7 @@ def test_desativado_nao_envia_mas_acompanha_o_nivel():
 
 
 def test_mensagem_sem_localizacao():
-    titulo, corpo, _, _ = alertas.mensagem("Casa", VERMELHO, {"riscos": 2, "clima": 1})
+    titulo, corpo, _, _ = alertas.mensagem("Casa", VERMELHO, {"riscos": VERMELHO, "clima": AMARELO})
     assert "Riscos naturais" in corpo and "Tempo" not in corpo
     assert not any(ch.isdigit() for ch in corpo)                              # sem coordenadas
 
@@ -84,7 +85,7 @@ def test_ciclo_de_casas_dispara_alerta(monkeypatch):
     enviados = []
     real = alertas.processar
     monkeypatch.setattr(alertas, "processar", lambda c, d, enviar_fn=None: real(c, d, lambda *a: enviados.append(a) or True))
-    casas.coletar(niveis=lambda la, lo: {"clima": 2})
+    casas.coletar(niveis=lambda la, lo: {"clima": VERMELHO})
     assert enviados and enviados[0][1] == "Sentinela · Casa: Perigo"
 
 

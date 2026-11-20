@@ -126,11 +126,12 @@ def montar(estado=None, lat=None, lon=None):
              "saude": _seguro(lambda: _saude(la, lo)), "riscos": _seguro(lambda: _riscos(la, lo)),
              "mar": _seguro(lambda: _mar(la, lo)), "infraestrutura": _seguro(lambda: _infra(la, lo))}
     niveis = [c["nivel"] for c in cards.values() if isinstance(c, dict) and isinstance(c.get("nivel"), int)]
-    if any(a.get("grau", 0) >= 2 for a in (cards["avisos"] or {}).get("ativos", []) if isinstance(a, dict)):
-        niveis.append(2)
+    graus = [a.get("grau") or 0 for a in (cards["avisos"] or {}).get("ativos", []) if isinstance(a, dict)]
+    if graus:
+        niveis.append(avisos.nivel_aviso(max(graus)))
     geral = estado.geral if estado and estado.geral is not None else (max(niveis) if niveis else None)
     return {
-        "versao": 1, "gerado": datetime.now(timezone.utc).isoformat(),
+        "versao": 1, "escala": config.ESCALA, "gerado": datetime.now(timezone.utc).isoformat(),   # escala: celular converte pacote antigo
         "ponto": {"lat": round(la, 2), "lon": round(lo, 2)},
         "lugar": f"{lugar['nome']} ({lugar['uf']})" if lugar.get("nome") else pais.get("nome"),
         "geral": geral, "setores": setores, **cards, "noticias": _seguro(lambda: _noticias(la, lo)),
