@@ -121,6 +121,8 @@ def test_resumo_coletor_e_api(monkeypatch):
 def test_memoria_de_crise_reinicio_e_fonte_fora(monkeypatch):
     from app import cache
     monkeypatch.setattr(tempo, "get_json", lambda u: previsao())
+    # relogio fixo dentro do periodo da previsao simulada (o caminho de crise so passa por obter_meta sem `agora`)
+    monkeypatch.setattr(tempo, "datetime", type("DT", (datetime,), {"now": staticmethod(lambda tz=None: AGORA)}))
     r = tempo.para_ponto(-3.72, -38.54)
     assert r.get("velho_de") is None
     cache.limpar()                                                       # reinicio: so o disco sobra
