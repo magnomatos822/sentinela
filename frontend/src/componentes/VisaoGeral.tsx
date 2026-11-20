@@ -12,9 +12,10 @@ import { agrupar, alarmes, darCiencia, lerDiario, registrarDiario, useVersaoCien
 import { cadeias, modoVisao, type Cadeia } from "../cascata";
 import { acoes, diaHora, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
 import { ASeguir, ListaPreparo, PrepareSe, Semana, Vantagem } from "./Adiante";
-import { LinhasVitais } from "./LinhasVitais";
 import { MapaSituacao } from "./MapaSituacao";
-import { linhasVitais } from "../vitais";
+import { INTERVALO_CARD, frescor } from "../frescor";
+import { ICONE_DOMINIO, Icone } from "../icones";
+import { SeloFrescor } from "./Estado";
 import { EstadoChip } from "./Estado";
 import { FalhasEmCadeia } from "./FalhasEmCadeia";
 import { ha } from "./PainelNoticias";
@@ -116,6 +117,30 @@ function Diario({ entradas, ancora, aberto }: { entradas: Entrada[]; ancora: (k:
         ))}
       </ol>
     </details>
+  );
+}
+
+/** Um card por contexto, na ordem fixa dos contextos (memoria espacial): nivel com forma, resumo, dado velho e link. */
+function CardsContexto({ estado, cards, agora }: { estado: Estado; cards: Cards; agora: number }) {
+  const periodico = (k: string) => ({ avisos: cards.avisos, clima: cards.tempo, saude: cards.saude, riscos: cards.riscos, mar: cards.mar,
+    conectividade: cards.infra ?? cards.conectividade, noticias: cards.noticias, economia: cards.economia } as Record<string, Cards[keyof Cards]>)[k];
+  return (
+    <section className="vg-cards resumo" aria-label="Contextos">
+      {estado.setores.map((s) => {
+        const p = periodico(s.chave);
+        return (
+          <a key={s.chave} className={`mini ${cls(s.nivel)}`} href={`#${idAba(s.codigo)}`}>
+            <span className="cab">
+              <Icone nome={ICONE_DOMINIO[s.chave] ?? "info"} className="ic ic-card" />
+              <span className="tit">{s.titulo}</span>
+              <EstadoChip nivel={s.nivel} rotulo={s.rotulo} />
+            </span>
+            <span className="res">{s.resumo}</span>
+            {p && <SeloFrescor f={frescor(p as never, INTERVALO_CARD[s.chave] ?? 600_000, agora)} />}
+          </a>
+        );
+      })}
+    </section>
   );
 }
 
@@ -345,7 +370,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   return (
     <section className={`visao modo-${modo}`} data-modo={modo} aria-labelledby="tit-visao">
       <h2 id="tit-visao">Visão geral</h2>
-      <LinhasVitais linhas={linhasVitais(estado, cards, agora)} ancora={link} />
+      <CardsContexto estado={estado} cards={cards} agora={agora} />
       {secoes}
     </section>
   );

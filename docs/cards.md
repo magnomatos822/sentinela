@@ -65,10 +65,9 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
 - Visão geral (`componentes/VisaoGeral.tsx`, lógica pura em `frontend/src/visao.ts`): monta-se no navegador a partir dos cards já calculados para a posição — briefing "por que este nível" com o que fazer, próximas 48 h (chuva forte, rajadas, calor, pico do ar, ressaca, maior preamar, avisos), matriz de domínios ordenada pela atenção, saúde das fontes e "desde sua última visita" (localStorage). Histórico de 7 dias em `/api/historico` (blocos de 3 h, leituras da coleta de 15 min): só existe para o ponto do `.env` e some com o usuário a > 25 km dele. Card novo que tenha motivos, eventos futuros ou fontes deve entrar em `visao.ts`.
   **Visibilidade de sala de controle (11/2026):** barra de status fixa no topo de todas as telas (`BarraStatus.tsx`: nível
   com forma, alarmes novos, Prepare-se com o tempo para agir, lugar e hora, fontes respondendo, conexão; no celular uma
-  linha só). Visão geral começa sempre pelas **linhas vitais** (`vitais.ts`, FEMA Community Lifelines): Segurança, Alimento
-  e abrigo, Saúde, Energia, Comunicações, Transporte, Água e Produtos perigosos (sem fonte pública, dito), em grade fixa,
-  cada uma com o pior sinal das suas fontes (níveis dos setores, `servicosEmCrise`, raízes da cadeia) e o selo de dado
-  velho. **Mapa de situação** (`MapaSituacao.tsx`) junta avisos, incêndios, sismos (7 dias), GDACS, vias, radar de chuva e,
+  linha só). Visão geral começa sempre pela **grade de cards por contexto** (um por contexto, na ordem de `VETORES`: nível com forma,
+  resumo, selo de dado velho e link para o card; destaque só em Alerta e Perigo). As linhas vitais (FEMA) foram
+  experimentadas e retiradas a pedido do usuário (11/2026). **Mapa de situação** (`MapaSituacao.tsx`) junta avisos, incêndios, sismos (7 dias), GDACS, vias, radar de chuva e,
   se ligados, aeronaves e navios ao vivo, por chips com contagem (escolha em `sentinela:camadas`; aeronaves e navios
   desligados no começo), aberto fora do modo normal; camada ao vivo só consulta ligada e com o mapa aberto. Radar:
   `/api/radar-chuva` (`app/chuva_radar.py`, RainViewer, gratuito para uso pessoal com crédito) com a lista de quadros em

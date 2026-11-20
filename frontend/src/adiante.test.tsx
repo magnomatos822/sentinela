@@ -67,7 +67,7 @@ describe("adiante · cards do painel", () => {
 
 // --- Visao geral montada pelo momento ---------------------------------------------------------------------------------
 const ordem = (c: HTMLElement) => [...c.querySelectorAll(".visao > :not(h2)")].map((x) => x.className.split(" ").find((k) => k.startsWith("vg-")) ?? x.tagName)
-  .filter((k) => k !== "vg-vitais");   // linhas vitais: sempre no topo
+  .filter((k) => k !== "vg-cards");   // cards por contexto: sempre no topo
 
 describe("Visão geral · adiante", () => {
   beforeEach(() => {
