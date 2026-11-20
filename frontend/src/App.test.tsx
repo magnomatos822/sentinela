@@ -35,7 +35,7 @@ describe("Painel", () => {
     expect(container.querySelector(".vg-dom")).toBeNull();
     expect(container.querySelector(".item.ativo")?.getAttribute("href")).toBe("#sec-07");
     expect(container.querySelector(".mapa")?.getAttribute("aria-label")).toBe("Mapa: 4 aeronave(s) a até 50 km");
-    expect(container.querySelectorAll(".alvos li")).toHaveLength(4);
+    expect(container.querySelectorAll(".alvos .av-lin")).toHaveLength(4);
     expect(container.querySelector(".alvos .sub")?.textContent).toBe("4 no raio de 50 km · foto da coleta das 13:16");
     vi.unstubAllGlobals();
   });

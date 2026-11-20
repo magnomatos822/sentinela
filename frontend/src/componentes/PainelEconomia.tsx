@@ -1,8 +1,10 @@
 // Economia do mundo a sua casa (GET /api/economia): a cadeia mundo -> pais -> cidade -> casa, meios de pagamento,
 // a sua cesta (IPCA por item), o orcamento da casa (valores so no navegador), safra, macro e mundo.
-import { useEffect, useState } from "react";
-import type { Detalhe, EconomiaCard, ItemCesta } from "../tipos";
+import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from "@mui/material";
+import { useEffect, useState, type ReactNode } from "react";
+import type { Detalhe, EconomiaCard, ItemCesta, Nivel } from "../tipos";
 import { Atencao, Bloco, Reserva } from "./blocosAmbiente";
+import { EstadoChip } from "./Estado";
 import { Faisca } from "./Tendencias";
 
 const CLASSE = ["n0", "n1", "n2"];
@@ -10,6 +12,18 @@ const n = (v: number | null | undefined, c = 1) => (v == null ? "—" : v.toFixe
 const pct = (v: number | null | undefined, c = 1) => (v == null ? "—" : `${v > 0 ? "+" : ""}${n(v, c)}%`);
 const reais = (v: number) => `R$ ${v.toFixed(2).replace(".", ",")}`;
 const CAMADAS = ["mundo", "país", "cidade", "casa"];
+
+/** Tabela MUI no padrao dos cards: cabecalho fraco, primeira coluna e o nome da linha. */
+function Tabela({ rotulo, colunas, children }: { rotulo: string; colunas: [string, ("left" | "right")?][]; children: ReactNode }) {
+  return (
+    <TableContainer component={Paper} className="saude-tabela">
+      <Table aria-label={rotulo}>
+        <TableHead><TableRow>{colunas.map(([c, a]) => <TableCell key={c} align={a ?? "left"}>{c}</TableCell>)}</TableRow></TableHead>
+        <TableBody>{children}</TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
 
 export function Cadeia({ e }: { e: EconomiaCard }) {
   const grupos = CAMADAS.map((c) => ({ c, elos: e.cadeia.elos.filter((x) => x.camada === c) })).filter((g) => g.elos.length);
@@ -38,33 +52,45 @@ export function Cadeia({ e }: { e: EconomiaCard }) {
   );
 }
 
+/** Indicador do Statuspage (none/minor/major/critical) no estado do painel; sem leitura = Sem dados. */
+const nivelStatus = (ind: string | null, erro: string | null): Nivel => (erro || !ind ? null : ind === "none" ? 0 : ind === "minor" ? 1 : 2);
+
 function Pagamentos({ p }: { p: NonNullable<EconomiaCard["pagamentos"]> }) {
   const r = p.relatos;
-  const cor = (ind: string | null) => (ind === "none" ? "n0" : ind === "minor" ? "n1" : ind ? "n2" : "nx");
+  const linhas: { nome: string; nivel: Nivel; detalhe: ReactNode }[] = p.status.map((s) => ({
+    nome: s.nome, nivel: nivelStatus(s.indicador, s.erro),
+    detalhe: <>{s.erro ? `status indisponível (${s.erro})` : s.descricao || s.indicador}
+      {!s.conta && <small className="fraco"> · informativo (vive com manutenções regionais)</small>}</>,
+  }));
+  if (p.internet) linhas.push({ nome: "Internet da sua região", nivel: p.internet === "queda" ? 2 : p.internet === "instavel" ? 1 : 0, detalhe: p.internet });
+  if (p.energia) linhas.push({ nome: "Energia (ONS)", nivel: p.energia === "queda" ? 2 : 0, detalhe: p.energia });
   return (
     <>
-      <ul className="saude-recs">
-        {p.status.map((s) => (
-          <li key={s.nome} className={`rec ${cor(s.indicador)}`}><i className="led" />
-            <b>{s.nome}</b>{`: ${s.erro ? `status indisponível (${s.erro})` : s.descricao || s.indicador}`}
-            {!s.conta && <small className="fraco"> · informativo (vive com manutenções regionais)</small>}
-          </li>
+      <Tabela rotulo="Meios de pagamento e o que eles precisam" colunas={[["Serviço"], ["Estado"], ["Detalhe"]]}>
+        {linhas.map((l) => (
+          <TableRow key={l.nome} className="eco-pag">
+            <TableCell component="th" scope="row" className="tab-nome">{l.nome}</TableCell>
+            <TableCell><EstadoChip nivel={l.nivel} /></TableCell>
+            <TableCell className="fonte-det">{l.detalhe}</TableCell>
+          </TableRow>
         ))}
-        {p.internet && <li className={`rec ${p.internet === "queda" ? "n2" : p.internet === "instavel" ? "n1" : "n0"}`}><i className="led" /><b>Internet da sua região</b>{`: ${p.internet}`}</li>}
-        {p.energia && <li className={`rec ${p.energia === "queda" ? "n2" : "n0"}`}><i className="led" /><b>Energia (ONS)</b>{`: ${p.energia}`}</li>}
-      </ul>
+      </Tabela>
       {r && !r.erro && (
         <div className="eco-relatos">
-          <div className={`aqi-cab`}>
+          <div className="aqi-cab">
             <span className={`aqi-num ${(r.veiculos ?? 0) >= 5 ? "var-baixa" : ""}`}>{r.veiculos ?? 0}</span>
             <span className="fraco">veículo(s) relatando falha de Pix, cartão ou app de banco nas últimas 24 h</span>
           </div>
-          {(r.citadas ?? []).length > 0 && <div className="not-filtros">{r.citadas!.map(([nome, q]) => <span key={nome} className="not-chip cat-n-infraestrutura">{`${nome} ${q}`}</span>)}</div>}
+          {(r.citadas ?? []).length > 0 && (
+            <div className="not-filtros" aria-label="Mais citados nos relatos">
+              {r.citadas!.map(([nome, q]) => <Chip key={nome} className="not-chip" label={`${nome} ${q}`} />)}
+            </div>
+          )}
           <ul className="not-lista">
             {(r.itens ?? []).slice(0, 4).map((x, i) => (
               <li key={i} className="not-item"><div className="not-tit">
                 {x.link && /^https?:\/\//.test(x.link) ? <a href={x.link} target="_blank" rel="noopener noreferrer">{x.titulo}</a> : x.titulo}
-              </div><div className="not-meta">{x.fonte}</div></li>
+              </div><div className="not-meta vg-meta"><span>{x.fonte}</span></div></li>
             ))}
           </ul>
         </div>
@@ -76,23 +102,24 @@ function Pagamentos({ p }: { p: NonNullable<EconomiaCard["pagamentos"]> }) {
   );
 }
 
+const COLS_CESTA: [string, ("left" | "right")?][] = [["Item"], ["12 meses", "right"], ["3 meses", "right"], ["Brasil 12 m", "right"]];
+
 function Cesta({ c }: { c: NonNullable<EconomiaCard["cesta"]> }) {
   const linha = (i: ItemCesta) => (
-    <div key={i.codigo} className="tab-comb" role="row">
-      <span role="cell" className="tab-nome">{i.nome}</span>
-      <span role="cell" className={i.acum_12m >= 15 ? "var-queda" : i.acum_12m >= 8 ? "var-baixa" : undefined}>{pct(i.acum_12m)}</span>
-      <span role="cell" className={i.acum_3m >= 3 ? "var-baixa" : "fraco"}>{pct(i.acum_3m)}</span>
-      <span role="cell" className="fraco">{pct(i.brasil_12m)}</span>
-    </div>
+    <TableRow key={i.codigo} className="tab-comb">
+      <TableCell component="th" scope="row" className="tab-nome">{i.nome}</TableCell>
+      <TableCell align="right" className={i.acum_12m >= 15 ? "var-queda" : i.acum_12m >= 8 ? "var-baixa" : undefined}>{pct(i.acum_12m)}</TableCell>
+      <TableCell align="right" className={i.acum_3m >= 3 ? "var-baixa" : "fraco"}>{pct(i.acum_3m)}</TableCell>
+      <TableCell align="right" className="fraco">{pct(i.brasil_12m)}</TableCell>
+    </TableRow>
   );
-  const cab = <div className="tab-comb fraco" role="row"><span>item</span><span>12 meses</span><span>3 meses</span><span>Brasil 12m</span></div>;
   return (
     <>
-      <div className="tab-saude" role="table" aria-label="Itens que mais subiram">{cab}{(c.mais_subiram ?? []).map(linha)}</div>
+      <Tabela rotulo="Itens que mais subiram" colunas={COLS_CESTA}>{(c.mais_subiram ?? []).map(linha)}</Tabela>
       {(c.aceleraram ?? []).length > 0 && <p className="amb-txt">{`Aceleraram nos últimos 3 meses: ${c.aceleraram!.map((i) => i.nome.toLowerCase()).join(", ")}.`}</p>}
-      <details className="amb-mais"><summary className="fraco">{`todos os ${(c.itens ?? []).length} itens`}</summary>
-        <div className="tab-saude" role="table" aria-label="Todos os itens">{cab}{(c.itens ?? []).map(linha)}</div></details>
-      <div className="fraco">{`IPCA do IBGE · ${c.propria ? c.area : "Brasil (seu estado não tem área medida)"} · mensal, ~10 dias de atraso.`}</div>
+      <details className="amb-mais"><summary className="fraco">{`Todos os ${(c.itens ?? []).length} itens`}</summary>
+        <Tabela rotulo="Todos os itens" colunas={COLS_CESTA}>{(c.itens ?? []).map(linha)}</Tabela></details>
+      <div className="fraco">{`IPCA do IBGE: ${c.propria ? c.area : "Brasil (seu estado não tem área medida)"}, mensal, com ~10 dias de atraso.`}</div>
     </>
   );
 }
@@ -114,22 +141,27 @@ export function Orcamento({ itens }: { itens: ItemCesta[] }) {
   const total = linhas.reduce((s, l) => s + l.extra, 0);
   return (
     <>
-      <div className="eco-orc" role="table" aria-label="Orçamento da casa">
+      <Tabela rotulo="Orçamento da casa" colunas={[["Gasto"], ["R$ por mês"], ["12 meses", "right"], ["A mais", "right"]]}>
         {linhas.map((l) => (
-          <label key={l.k} className="eco-orc-lin" role="row">
-            <span role="cell">{l.nome}</span>
-            <input role="cell" type="number" min={0} step={10} inputMode="decimal" placeholder="R$/mês" value={l.g || ""}
-              onChange={(ev) => setGastos({ ...gastos, [l.k]: Math.max(0, Number(ev.target.value) || 0) })} aria-label={`Gasto mensal com ${l.nome}`} />
-            <span role="cell" className="fraco">{pct(l.a)}</span>
-            <span role="cell" className={l.extra > 0 ? "var-baixa" : "fraco"}>{l.extra > 0 ? `+${reais(l.extra)}` : "—"}</span>
-          </label>
+          <TableRow key={l.k} className="eco-orc-lin">
+            <TableCell component="th" scope="row" className="tab-nome">{l.nome}</TableCell>
+            <TableCell className="eco-orc-campo">
+              <TextField type="number" placeholder="R$/mês" value={l.g || ""} fullWidth
+                onChange={(ev) => setGastos({ ...gastos, [l.k]: Math.max(0, Number(ev.target.value) || 0) })}
+                slotProps={{ htmlInput: { min: 0, step: 10, inputMode: "decimal", "aria-label": `Gasto mensal com ${l.nome}` } }} />
+            </TableCell>
+            <TableCell align="right" className="fraco">{pct(l.a)}</TableCell>
+            <TableCell align="right" className={l.extra > 0 ? "var-baixa" : "fraco"}>{l.extra > 0 ? `+${reais(l.extra)}` : "—"}</TableCell>
+          </TableRow>
         ))}
-      </div>
+      </Tabela>
       <p className="amb-txt">{total > 0 ? <><b>{`+${reais(total)}/mês`}</b>{" a mais que há 12 meses pelo mesmo consumo."}</> : "Digite quanto sua casa gasta por mês para ver o impacto da inflação local."}</p>
       <div className="fraco">Os valores ficam só neste navegador: não vão para o servidor nem para ninguém. É aproximado: aplica o índice da categoria na sua cidade.</div>
     </>
   );
 }
+
+const GRUPOS_FAO: [string, string][] = [["cereais", "Cereais"], ["oleos", "Óleos"], ["carnes", "Carnes"], ["lacteos", "Lácteos"], ["acucar", "Açúcar"]];
 
 export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard | null; erro: string | null; detalhes: Detalhe[] }) {
   if (!dados) return <Reserva erro={erro} detalhes={detalhes} oque="economia" />;
@@ -158,16 +190,16 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
         <Bloco titulo="Safra de alimentos (IBGE)" erro={e.safra} fechado>
           {s && (s.cobertura ? (
             <>
-              <div className="tab-saude" role="table" aria-label="Safra frente ao ano anterior">
+              <Tabela rotulo="Safra frente ao ano anterior" colunas={[["Cultura"], ["Variação", "right"], ["Situação"], ["Produção", "right"]]}>
                 {(s.culturas ?? []).map((x) => (
-                  <div key={x.nome} className="tab-comb" role="row">
-                    <span role="cell" className="tab-nome">{x.nome}</span>
-                    <span role="cell" className={x.quebra ? "var-queda" : x.variacao_pct != null && x.variacao_pct < 0 ? "var-baixa" : "fraco"}>{pct(x.variacao_pct)}</span>
-                    <span role="cell" className="fraco">{x.quebra ? "quebra" : x.basica ? "básico" : ""}</span>
-                    <span role="cell" className="fraco">{`${n(x.toneladas / 1e6, 1)} mi t`}</span>
-                  </div>
+                  <TableRow key={x.nome} className="tab-comb">
+                    <TableCell component="th" scope="row" className="tab-nome">{x.nome}</TableCell>
+                    <TableCell align="right" className={x.quebra ? "var-queda" : x.variacao_pct != null && x.variacao_pct < 0 ? "var-baixa" : "fraco"}>{pct(x.variacao_pct)}</TableCell>
+                    <TableCell>{x.quebra ? <Chip label="quebra" color="error" /> : x.basica ? <Chip label="básico" /> : null}</TableCell>
+                    <TableCell align="right" className="fraco">{`${n(x.toneladas / 1e6, 1)} mi t`}</TableCell>
+                  </TableRow>
                 ))}
-              </div>
+              </Tabela>
               <div className="fraco">{`Estimativa de ${s.referencia?.slice(4)}/${s.referencia?.slice(0, 4)} × a safra final do ano anterior. Quebra = queda de 10% ou mais num básico.`}</div>
               <p className="amb-txt">{s.estoques_conab}</p>
             </>
@@ -182,7 +214,7 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
                 <div className="mar-med"><div className="rot">IPCA 12 meses</div><div className="mar-val">{`${n(m.ipca_12m, 2)}%`}</div><div className="fraco">{m.ipca_12m_mes}</div></div>
               </div>
               {m.dolar && <Faisca valores={m.dolar.serie.map((x) => x.v)} rotulo="Dólar nas últimas semanas" />}
-              {m.focus_ipca && <div className="fraco">{`Mercado espera (Focus): IPCA ${Object.entries(m.focus_ipca).slice(0, 3).map(([a, v]) => `${a} ${n(v, 1)}%`).join(" · ")}`}</div>}
+              {m.focus_ipca && <div className="fraco">{`Mercado espera (Focus): IPCA ${Object.entries(m.focus_ipca).slice(0, 3).map(([a, v]) => `${a} ${n(v, 1)}%`).join(", ")}`}</div>}
             </>
           ) : <div className="amb-na">Fonte não cobre sua região (só Brasil).</div>)}
         </Bloco>
@@ -191,23 +223,27 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
             <>
               <div className="aqi-cab">
                 <span className="aqi-num">{n(mu.fao.ultimo.indice as number, 1)}</span>
-                <span className="fraco">{`índice ${mu.fao.ultimo.mes} (2014–16 = 100) · ${pct(mu.fao.variacao_12m.indice)} em 12 meses`}</span>
+                <span className="fraco">{`índice ${mu.fao.ultimo.mes} (2014–16 = 100), ${pct(mu.fao.variacao_12m.indice)} em 12 meses`}</span>
               </div>
               <Faisca valores={mu.fao.serie.map((x) => x.indice as number)} rotulo="Índice FAO em 2 anos" />
-              <div className="tab-saude" role="table" aria-label="Grupos FAO em 12 meses">
-                {[["cereais", "Cereais"], ["oleos", "Óleos"], ["carnes", "Carnes"], ["lacteos", "Lácteos"], ["acucar", "Açúcar"]].map(([k, nome]) => (
-                  <div key={k} className="tab-comb" role="row"><span role="cell" className="tab-nome">{nome}</span>
-                    <span role="cell" className={(mu.fao.variacao_12m[k] ?? 0) >= 10 ? "var-baixa" : "fraco"}>{pct(mu.fao.variacao_12m[k])}</span><span /><span /></div>
+              <Tabela rotulo="Grupos FAO em 12 meses" colunas={[["Grupo"], ["12 meses", "right"]]}>
+                {GRUPOS_FAO.map(([k, nome]) => (
+                  <TableRow key={k} className="tab-comb">
+                    <TableCell component="th" scope="row" className="tab-nome">{nome}</TableCell>
+                    <TableCell align="right" className={(mu.fao.variacao_12m[k] ?? 0) >= 10 ? "var-baixa" : "fraco"}>{pct(mu.fao.variacao_12m[k])}</TableCell>
+                  </TableRow>
                 ))}
-              </div>
+              </Tabela>
               {mu.cambio && mu.cambio.moeda !== "BRL" && <div className="amb-txt">{`Câmbio ${mu.cambio.moeda}/USD: ${n(mu.cambio.valor, 2)} (${pct(mu.cambio.variacao_30d)} em 30 dias)`}</div>}
             </>
           )}
         </Bloco>
-      </div>
-      <div className="sub">
-        FAO (mensal), Banco Central (diário/semanal), IBGE: safra LSPA e IPCA (mensais), páginas de status das maquininhas (ao vivo) e
-        imprensa (24 h). Heurísticas de triagem, não previsão econômica.
+        <Bloco titulo="Fontes e método" fechado>
+          <div className="sub">
+            FAO (mensal), Banco Central (diário/semanal), IBGE: safra LSPA e IPCA (mensais), páginas de status das maquininhas (ao vivo) e
+            imprensa (24 h). Heurísticas de triagem, não previsão econômica.
+          </div>
+        </Bloco>
       </div>
     </div>
   );

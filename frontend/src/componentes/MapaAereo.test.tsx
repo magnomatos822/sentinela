@@ -43,8 +43,9 @@ describe("MapaAereo", () => {
     await act(async () => {});
     expect(fetch).toHaveBeenCalledWith("/api/aeronaves?raio_km=50", expect.anything());
     expect(container.querySelector(".alvos .sub")?.textContent).toBe("3 no raio de 50 km · ao vivo 13:40"); // 16:40 UTC no fuso do navegador (America/Sao_Paulo nos testes)
-    const itens = [...container.querySelectorAll(".alvos li")].map((li) => li.textContent);
+    const itens = [...container.querySelectorAll<HTMLTableRowElement>(".alvos .av-lin")].map((tr) => [...tr.cells].map((c) => c.textContent).join(" · "));
     expect(itens[0]).toBe("TAM3506 · A320 · 43.0 km · 8000 ft · 519 km/h · GRU → FOR");
+    expect(container.querySelector(".av-lin.emerg .av-emerg")?.textContent).toBe("Emergência 7700");
     expect(itens[1]).toContain("FOR → SSA (?)");
     expect(container.querySelectorAll(".av-icone")).toHaveLength(3);
     expect(container.querySelectorAll(".av-icone.emerg")).toHaveLength(1);

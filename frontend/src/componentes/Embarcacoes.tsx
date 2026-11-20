@@ -1,5 +1,6 @@
 // Embarcacoes perto da orla (AIS pelo aisstream.io, GET /api/embarcacoes): mapa e lista, dentro do card Mar e costa.
 // A cor diz o tipo, mas o tipo tambem vai escrito na legenda, no balao e na lista (cor nunca e a unica pista).
+import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import L from "leaflet";
 import { useEffect, useRef } from "react";
 import { useEmbarcacoes } from "../api";
@@ -90,17 +91,24 @@ export function ListaEmbarcacoes({ dados }: { dados: Embarcacoes }) {
         {cats.map(([c, q]) => <span key={c}><i className={`l-emb cat-${c}`} />{`${CATEGORIAS[c] ?? c} (${q})`}</span>)}
         <span>▲ em movimento (aponta o rumo) · ● parado</span>
       </div>
-      <div className="tab-saude" role="table" aria-label="Embarcações mais próximas">
-        {dados.navios.slice(0, MAX_LISTA).map((n) => (
-          <div key={n.mmsi} className={`tab-lin tab-emb${n.socorro ? " emb-socorro" : ""}`} role="row">
-            <span role="cell" className="tab-nome">{nomeNavio(n)}</span>
-            <span role="cell">{n.socorro ? `SOCORRO: ${n.socorro}` : CATEGORIAS[n.categoria ?? "desconhecido"]}</span>
-            <span role="cell" className="fraco">{[n.parado ? "parado" : nos(n.sog), n.status, n.destino && `→ ${n.destino}`].filter(Boolean).join(" · ")}</span>
-            <span role="cell">{`${n.km.toFixed(1).replace(".", ",")} km`}</span>
-          </div>
-        ))}
-      </div>
-      {dados.navios.length > MAX_LISTA && <div className="fraco">{`+${dados.navios.length - MAX_LISTA} no mapa.`}</div>}
+      <TableContainer component={Paper} className="saude-tabela">
+        <Table aria-label="Embarcações mais próximas">
+          <TableHead><TableRow><TableCell>Embarcação</TableCell><TableCell>Tipo</TableCell>
+            <TableCell className="col-larga">Movimento</TableCell><TableCell align="right">Distância</TableCell></TableRow></TableHead>
+          <TableBody>
+            {dados.navios.slice(0, MAX_LISTA).map((n) => (
+              <TableRow key={n.mmsi} className={`tab-emb${n.socorro ? " emb-socorro" : ""}`}>
+                <TableCell component="th" scope="row" className="tab-nome">{nomeNavio(n)}</TableCell>
+                <TableCell>{n.socorro ? <Chip label={`SOCORRO: ${n.socorro}`} color="error" />
+                  : <Chip className="emb-tipo" label={CATEGORIAS[n.categoria ?? "desconhecido"]} />}</TableCell>
+                <TableCell className="col-larga fraco">{[n.parado ? "parado" : nos(n.sog), n.status, n.destino && `→ ${n.destino}`].filter(Boolean).join(" · ")}</TableCell>
+                <TableCell align="right">{`${n.km.toFixed(1).replace(".", ",")} km`}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+      {dados.navios.length > MAX_LISTA && <div className="fraco">{`Mais ${dados.navios.length - MAX_LISTA} embarcação(ões) só no mapa.`}</div>}
     </>
   );
 }

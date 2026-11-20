@@ -1,5 +1,7 @@
+import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import type { Detalhe, MarCosta } from "../tipos";
 import { useJanela } from "../janela";
+import { Atencao, Bloco } from "./blocosAmbiente";
 import { BlocoEmbarcacoes } from "./Embarcacoes";
 import { SerieTempo } from "./SerieTempo";
 
@@ -61,9 +63,7 @@ export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; e
   });
   return (
     <div className="mar">
-      {dados.motivos.length > 0 && (
-        <div className={`diagnostico ${dados.nivel === 2 ? "n2" : "n1"}`}><i className="led" />{`Atenção: ${dados.motivos.join("; ")}.`}</div>
-      )}
+      <Atencao motivos={dados.motivos} nivel={dados.nivel} />
       <div className="mar-agora">
         <Medida rotulo="Ondas" valor={fmt(a?.onda, 1, "m")} detalhe={a?.onda_periodo != null ? `período ${a.onda_periodo.toFixed(0)} s` : undefined} dir={a?.onda_dir} />
         <Medida rotulo="Swell" valor={fmt(a?.swell, 1, "m")} detalhe={a?.swell_periodo != null ? `período ${a.swell_periodo.toFixed(0)} s` : undefined} dir={a?.swell_dir} />
@@ -76,19 +76,32 @@ export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; e
       <div className="mar-mares">
         <div>
           <div className="rot">Próximas marés</div>
-          <ul className="amb-lista">
-            {dados.proximas_mares.map((m) => (
-              <li key={m.t}><b>{m.tipo === "alta" ? "Preamar" : "Baixa-mar"}</b>{` · ${dia(m.t)} ${hora(m.t)} · ${m.altura >= 0 ? "+" : ""}${m.altura.toFixed(2)} m`}</li>
-            ))}
-          </ul>
+          <TableContainer component={Paper} className="saude-tabela">
+            <Table aria-label="Próximas marés">
+              <TableHead><TableRow><TableCell>Maré</TableCell><TableCell>Dia</TableCell><TableCell align="right">Hora</TableCell>
+                <TableCell align="right">Altura</TableCell></TableRow></TableHead>
+              <TableBody>
+                {dados.proximas_mares.map((m) => (
+                  <TableRow key={m.t} className="mare-lin">
+                    <TableCell component="th" scope="row" className="tab-nome">{m.tipo === "alta" ? "Preamar" : "Baixa-mar"}</TableCell>
+                    <TableCell>{dia(m.t)}</TableCell>
+                    <TableCell align="right">{hora(m.t)}</TableCell>
+                    <TableCell align="right">{`${m.altura >= 0 ? "+" : ""}${m.altura.toFixed(2)} m`}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </div>
         <div>
           <div className="rot">Maré de hoje</div>
           <div className="mar-val">{fmt(dados.amplitude_hoje, 2, "m")}</div>
           <div className="fraco">amplitude</div>
           {dados.sizigia && (
-            <div className={`mar-lua${dados.sizigia.ativa ? " sizigia" : ""}`}>
-              {dados.sizigia.ativa ? `${dados.sizigia.fase} · maré de sizígia (mais forte)` : `${dados.sizigia.fase} · maré de quadratura`}
+            <div className="mar-lua">
+              <span>{dados.sizigia.fase}</span>
+              <Chip label={dados.sizigia.ativa ? "Maré de sizígia (mais forte)" : "Maré de quadratura"}
+                color={dados.sizigia.ativa ? "primary" : "default"} />
             </div>
           )}
         </div>
@@ -108,11 +121,13 @@ export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; e
       </>
       )}
 
-      <div className="sub">
-        {`Modelo Open-Meteo Marine (célula a ${dados.celula_km ?? "?"} km; você a ${dados.costa_km ?? "?"} km da costa). `}
-        Horários de maré aproximados (±30 min): para navegação use a tábua oficial (no Brasil, Marinha/DHN).
-        Balneabilidade não tem fonte global; consulte o órgão ambiental local.
-      </div>
+      <Bloco titulo="Fontes e método" fechado>
+        <div className="sub">
+          {`Modelo Open-Meteo Marine (célula a ${dados.celula_km ?? "?"} km; você a ${dados.costa_km ?? "?"} km da costa). `}
+          Horários de maré aproximados (±30 min): para navegação use a tábua oficial (no Brasil, Marinha/DHN).
+          Balneabilidade não tem fonte global; consulte o órgão ambiental local.
+        </div>
+      </Bloco>
     </div>
   );
 }

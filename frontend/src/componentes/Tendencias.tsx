@@ -1,5 +1,6 @@
 // Tendencias de longo prazo (GET /api/tendencias): chuva e temperatura x normal 1991-2020, El Nino/La Nina e pequenos
 // graficos de 2 anos. Um eixo por grafico; legenda escrita; valor de cada barra no title (hover) e tabela acessivel.
+import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import { useLargura } from "../useLargura";
 import type { Enso, MesClima, Tendencias } from "../tipos";
 import { SeloFonte } from "./Estado";
@@ -116,16 +117,22 @@ export function BlocoClima({ t }: { t: Tendencias }) {
           <TempAnomalia meses={c.meses} />
           <details className="amb-mais">
             <summary className="fraco">tabela dos 24 meses</summary>
-            <div className="tab-saude" role="table" aria-label="Chuva e temperatura mensais">
-              {c.meses.map((m) => (
-                <div key={m.mes} className="tab-comb" role="row">
-                  <span role="cell" className="tab-nome">{`${rotMes(m.mes)}${m.parcial ? " (parcial)" : ""}`}</span>
-                  <span role="cell">{`${n(m.chuva)} mm`}</span>
-                  <span role="cell" className="fraco">{m.pct != null ? `${m.pct}% normal` : m.seco ? "seco" : "—"}</span>
-                  <span role="cell">{m.anomalia != null ? `${sinal(m.anomalia)} °C` : "—"}</span>
-                </div>
-              ))}
-            </div>
+            <TableContainer component={Paper} className="saude-tabela">
+              <Table aria-label="Chuva e temperatura mensais">
+                <TableHead><TableRow><TableCell>Mês</TableCell><TableCell align="right">Chuva</TableCell>
+                  <TableCell align="right">Frente à normal</TableCell><TableCell align="right">Temperatura × normal</TableCell></TableRow></TableHead>
+                <TableBody>
+                  {c.meses.map((m) => (
+                    <TableRow key={m.mes} className="tab-comb">
+                      <TableCell component="th" scope="row" className="tab-nome">{`${rotMes(m.mes)}${m.parcial ? " (parcial)" : ""}`}</TableCell>
+                      <TableCell align="right">{`${n(m.chuva)} mm`}</TableCell>
+                      <TableCell align="right" className="fraco">{m.pct != null ? `${m.pct}% normal` : m.seco ? "seco" : "—"}</TableCell>
+                      <TableCell align="right">{m.anomalia != null ? `${sinal(m.anomalia)} °C` : "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           </details>
         </>
       )}

@@ -1,3 +1,4 @@
+import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import L from "leaflet";
 import { useEffect, useMemo, useRef } from "react";
 import { useAeronaves } from "../api";
@@ -164,14 +165,29 @@ export function MapaAereo({ foto }: { foto: Radar }) {
             : `${dados.ac.length} no raio de ${dados.raio_km} km · foto da coleta das ${fmtHora(dados.hora)}` +
               (vivo.erro ? ` · ao vivo indisponível (${vivo.erro})` : "")}
         </div>
-        <ul>
-          {dados.ac.map((a, i) => {
-            const partes = [a.id, a.tipo, `${a.km.toFixed(1)} km`, fmtAlt(a.alt)];
-            if (typeof a.gs === "number") partes.push(`${(a.gs * 1.852).toFixed(0)} km/h`);
-            if (a.rota) partes.push(fmtRota(a.rota) + (a.rota.plausivel ? "" : " (?)"));
-            return <li key={`${a.id}-${i}`} className={a.emerg ? "emerg" : undefined}>{partes.filter(Boolean).join(" · ")}</li>;
-          })}
-        </ul>
+        {dados.ac.length > 0 && (
+          <TableContainer component={Paper} className="saude-tabela">
+            <Table aria-label="Aeronaves no raio">
+              <TableHead><TableRow><TableCell>Voo</TableCell><TableCell className="col-larga">Modelo</TableCell>
+                <TableCell align="right">Distância</TableCell><TableCell align="right">Altitude</TableCell>
+                <TableCell align="right" className="col-larga">Velocidade</TableCell><TableCell>Rota</TableCell></TableRow></TableHead>
+              <TableBody>
+                {dados.ac.map((a, i) => (
+                  <TableRow key={`${a.id}-${i}`} className={`av-lin${a.emerg ? " emerg" : ""}`}>
+                    <TableCell component="th" scope="row" className="tab-nome">
+                      {a.id}{a.emerg && <Chip className="av-emerg" label={`Emergência ${a.squawk}`.trim()} color="error" />}
+                    </TableCell>
+                    <TableCell className="col-larga">{a.tipo || "—"}</TableCell>
+                    <TableCell align="right">{`${a.km.toFixed(1)} km`}</TableCell>
+                    <TableCell align="right">{fmtAlt(a.alt)}</TableCell>
+                    <TableCell align="right" className="col-larga">{typeof a.gs === "number" ? `${(a.gs * 1.852).toFixed(0)} km/h` : "—"}</TableCell>
+                    <TableCell>{a.rota ? fmtRota(a.rota) + (a.rota.plausivel ? "" : " (?)") : <span className="fraco">—</span>}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
       </div>
     </div>
   );

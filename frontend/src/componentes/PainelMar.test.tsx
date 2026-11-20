@@ -15,9 +15,10 @@ describe("PainelMar", () => {
     expect(screen.getByText("para NO (310°)")).toBeTruthy();                    // corrente: "para onde vai"
     const setaOnda = container.querySelector(".mar-med .seta path")!;
     expect(setaOnda.getAttribute("transform")).toBe("rotate(250)");             // vem de 70°: aponta para 250°
-    expect(screen.getByText("Lua nova · maré de sizígia (mais forte)")).toBeTruthy();
+    expect(screen.getByText("Lua nova")).toBeTruthy();
+    expect(screen.getByText("Maré de sizígia (mais forte)")).toBeTruthy();
     expect(screen.getByText("2.36 m")).toBeTruthy();
-    expect(container.querySelectorAll(".mar-mares li")).toHaveLength(2);
+    expect(container.querySelectorAll(".mare-lin")).toHaveLength(2);
     expect(container.querySelectorAll(".serie")).toHaveLength(3);
     expect(container.querySelectorAll(".serie .agora")).toHaveLength(3);
     expect(container.querySelectorAll(".serie .marca")).toHaveLength(2);        // preamar e baixa-mar rotuladas
@@ -83,7 +84,7 @@ describe("mar com janela", () => {
     localStorage.setItem("sentinela.janela", "agora");
     const { container } = render(<ProvedorJanela><PainelMar dados={marCosta()} erro={null} detalhes={[]} /></ProvedorJanela>);
     expect(container.querySelector(".serie")).toBeNull();
-    expect(container.querySelectorAll(".mar-mares li")).toHaveLength(2);
+    expect(container.querySelectorAll(".mare-lin")).toHaveLength(2);
     cleanup();
     localStorage.setItem("sentinela.janela", "7d");
     render(<ProvedorJanela><PainelMar dados={marCosta()} erro={null} detalhes={[]} /></ProvedorJanela>);
