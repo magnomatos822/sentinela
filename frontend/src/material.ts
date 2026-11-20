@@ -67,7 +67,8 @@ export const materialTheme = createTheme({
   components: {
     MuiPaper: {
       defaultProps: { elevation: 0 },
-      styleOverrides: { root: { backgroundImage: "none", border: "1px solid var(--linha)" } },
+      // superficie e borda pelos tokens (claro/grafite e data-tema), nunca pela paleta: MUI e CSS sempre concordam
+      styleOverrides: { root: { backgroundImage: "none", backgroundColor: "var(--sup)", color: "var(--texto)", border: "1px solid var(--linha)" } },
     },
     MuiButton: {
       defaultProps: { disableElevation: true },
@@ -81,11 +82,12 @@ export const materialTheme = createTheme({
     MuiTableCell: {
       defaultProps: { size: "small" },
       styleOverrides: {
-        root: { borderColor: "var(--linha)", fontVariantNumeric: "tabular-nums" },
+        root: { borderColor: "var(--linha)", color: "var(--texto)", fontVariantNumeric: "tabular-nums" },
         head: { color: "var(--fraco)", fontWeight: Number(CLARO["peso-forte"]), fontSize: px(CLARO["fs-1"]) },
       },
     },
     MuiAlert: { defaultProps: { variant: "outlined" } },
+    MuiCssBaseline: { styleOverrides: { body: { backgroundColor: "var(--fundo)", color: "var(--texto)" } } },
     MuiAccordion: { defaultProps: { disableGutters: true, elevation: 0 } },
     MuiTooltip: { defaultProps: { arrow: false } },
   },

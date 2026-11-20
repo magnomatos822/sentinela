@@ -189,3 +189,12 @@ export function escolherDiagnostico(rua, vigia) {
 export function idadeMin(iso, agora = Date.now()) {
   return Math.max(0, Math.round((agora - Date.parse(iso)) / 60000));
 }
+
+// Dado velho marcado no lugar (ISA-101), o mesmo criterio do painel (frontend/src/frescor.ts): o pacote da casa sai a
+// cada 15 min e o vigia a cada 30; mais de 3 intervalos sem novidade = atrasado, mais de 8 = velho.
+export const PACOTE_MIN = 15, VIGIA_MIN = 30;
+export function frescorPacote(gerado, agora = Date.now(), passoMin = PACOTE_MIN) {
+  if (!gerado) return { estado: "sem", idade: null };
+  const idade = idadeMin(gerado, agora);
+  return { estado: idade > 8 * passoMin ? "velho" : idade > 3 * passoMin ? "atrasado" : "vivo", idade };
+}

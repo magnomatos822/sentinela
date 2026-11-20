@@ -58,8 +58,10 @@ function Briefing({ estado, cards, ancora, anterior, lugar }: {
     <Paper component="section" className={`vg-brief ${cls(estado.geral)}`} aria-label="Por que este nível">
       <div className="vg-cab">
         <h3 className="amb-tit">Motivos do nível</h3>
-        {nNovos > 1 && <button type="button" className="vg-ciente" onClick={() => darCiencia(al.filter((a) => a.estado === "novo"), lugar)}>{`Ciente de todos (${nNovos})`}</button>}
-        <EstadoChip nivel={estado.geral} />
+        <span className="vg-cab-acoes">
+          {nNovos > 1 && <button type="button" className="vg-ciente" onClick={() => darCiencia(al.filter((a) => a.estado === "novo"), lugar)}>{`Ciente de todos (${nNovos})`}</button>}
+          <EstadoChip nivel={estado.geral} />
+        </span>
       </div>
       {lista.length ? (
         <ul className="vg-motivos">

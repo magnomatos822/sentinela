@@ -7,7 +7,7 @@ import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
 import { FICHAS, cenario, plano, pontoPreferido } from "./cenarios.js";
 import { JANELA_PREPARO_H, aSeguir, adiante, diaLocal, rotuloDia } from "./adiante.js";
-import { distanciaKm, duracao, escolherDiagnostico, idadeMin, linkSms, luz, minutosAPe, pontoCardeal,
+import { distanciaKm, duracao, escolherDiagnostico, frescorPacote, linkSms, luz, minutosAPe, pontoCardeal, VIGIA_MIN, PACOTE_MIN,
   pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
 
 export const NIVEIS = [
@@ -161,12 +161,22 @@ function detalhesCondicao(c, e, s) {
   return linhas;
 }
 
+/** Selo com a forma e a palavra do nivel (nunca so cor): triangulo Atencao, losango Alerta, octogono Perigo. */
+function seloNivel(nivel) {
+  const n = NIVEIS[nivel] || NIVEIS[0];
+  const s = el("span", `selo-nivel ${n.classe}`);
+  s.appendChild(icone(n.icone, "ic"));
+  s.appendChild(el("span", "", n.palavra));
+  return s;
+}
+
 function cartaoCondicao(c, e, s) {
   const f = FICHAS[c.tipo];
   const card = el("section", `cond n${c.nivel}`);
   const cab = el("div", "cond-cab");
   cab.appendChild(icone(f.icone, "ic"));
   cab.appendChild(el("h2", "cond-tit", f.titulo));
+  cab.appendChild(seloNivel(c.nivel));
   card.appendChild(cab);
   card.appendChild(el("p", "cond-acao", f.acao));
   const det = detalhesCondicao(c, e, s);
@@ -192,6 +202,13 @@ function blocoFaixa(e, s) {
   topo.appendChild(el("span", "faixa-palavra", n.palavra.toUpperCase()));
   faixa.appendChild(topo);
   faixa.appendChild(el("p", "faixa-frase", prep ? `${ad.janela.titulo}.` : s.frase));
+  const fr = frescorPacote(s.gerado, e.agora, s.origem === "vigia" ? VIGIA_MIN : PACOTE_MIN);
+  if (fr.estado === "atrasado" || fr.estado === "velho") {
+    const selo = el("p", `selo-frescor ${fr.estado}`);
+    selo.appendChild(icone("relogio", "ic"));
+    selo.appendChild(el("span", "", `${fr.estado === "velho" ? "Dados velhos" : "Dados atrasados"}: de ${hora(Date.parse(s.gerado))}, há ${duracao(fr.idade)}`));
+    faixa.appendChild(selo);
+  }
   // detalhes e fontes so se pedir
   const por = el("details", "porque");
   por.appendChild(el("summary", "", "Por quê? Motivos e fontes"));
@@ -267,6 +284,7 @@ function cartaoSinal(sn) {
   const cab = el("div", "sinal-cab");
   cab.appendChild(icone(sn.icone || "atencao", "ic"));
   cab.appendChild(el("h3", "sinal-tit", sn.titulo));
+  cab.appendChild(seloNivel(sn.nivel));
   if (sn.correlacoes > 0) cab.appendChild(el("span", "selo-cruzado", "cruzado"));
   card.appendChild(cab);
   card.appendChild(el("p", "sinal-acao", sn.acao));
@@ -398,8 +416,9 @@ function blocoTiles(e, s) {
       grade.appendChild(tile(NOMES_TIPO[p.tipo], v, curto(p.nome, 22) || "mais perto", ICONE_TIPO[p.tipo], "", "ir-perto"));
     } else grade.appendChild(tile("Mais perto", "—", e.pos ? "nenhum ponto guardado aqui" : "esperando localização", "hospital", "", "ir-perto"));
   }
-  const idade = s.gerado ? idadeMin(s.gerado, e.agora) : null;
-  const redeRuim = !e.online || idade == null || idade > 75;
+  const fr = frescorPacote(s.gerado, e.agora, s.origem === "vigia" ? VIGIA_MIN : PACOTE_MIN);
+  const idade = fr.idade;
+  const redeRuim = !e.online || fr.estado !== "vivo";
   if (redeRuim || !s.cen.principal) {
     grade.appendChild(tile(e.online ? "Internet" : "Sem internet", e.online ? "conectado" : "offline",
       idade == null ? "sem dados da casa"

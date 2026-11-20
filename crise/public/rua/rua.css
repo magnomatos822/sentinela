@@ -559,3 +559,15 @@ body.dirigindo-ativo .mapa-vivo:not([hidden]) { display: block; position: fixed;
 .navegacao-info .tile-sub { white-space: normal; }
 .navegacao-norte { font: 800 15px/1 var(--fonte); color: var(--n3); margin-bottom: -6px; }
 .navegacao-seta.sem-bussola { opacity: .35; }
+
+/* Selo do nivel nos cartoes (forma + palavra, nunca so cor) e dado velho na faixa (ISA-101: hachura no proprio lugar) */
+.selo-nivel { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--fraco); flex: none; }
+.selo-nivel .ic { width: 14px; height: 14px; }
+.selo-nivel.n1 { color: var(--n1); } .selo-nivel.n2 { color: var(--n2); } .selo-nivel.n3 { color: var(--n3); }
+.cond-cab .selo-nivel.n0, .sinal-cab .selo-nivel.n0 { display: none; }
+.selo-frescor { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; border-radius: 10px; font-size: 13.5px; font-weight: 600;
+  color: var(--texto); border: 1px solid var(--linha-forte);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--fraco) 16%, transparent) 6px 8px); }
+.selo-frescor.velho { border-style: dashed; border-color: var(--fraco); }
+.selo-frescor .ic { width: 16px; height: 16px; flex: none; }
