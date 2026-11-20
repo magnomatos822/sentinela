@@ -1,7 +1,7 @@
 import { useAvisos, useConectividade, useEstado, useOffline, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
 import { ajustarEstado, deAvisos, deConectividade, deEconomia, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
 import { BarraAbas } from "./componentes/BarraAbas";
-import { FaixaAmeaca } from "./componentes/FaixaAmeaca";
+import { BarraStatus } from "./componentes/BarraStatus";
 import { Lateral, horaLocal } from "./componentes/Lateral";
 import { Setor } from "./componentes/Setor";
 import { ProvedorJanela, SeletorJanela, janelaApi, useJanela } from "./janela";
@@ -81,7 +81,10 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
           </div>
         )}
         <SeletorJanela />
-        <FaixaAmeaca nivel={estado.geral} setores={estado.setores} />
+        <BarraStatus estado={estado} cards={{ avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia }}
+          lugar={loc.lugar ? loc.lugar.nome.split(",")[0] : loc.fonte === "casa" ? (loc.casa?.nome ?? "sua casa")
+            : `${loc.fonte === "navegador" ? "sua posição" : "posição aproximada"}${loc.local?.pais ? ` (${loc.local.pais.nome})` : ""}`}
+          pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} offline={!!offline} />
         {eu?.admin && window.location.hash === "#pessoas" ? <Pessoas eu={eu} />
           : eu && window.location.hash === "#alertas" ? <PaginaAlertas temCasa={!!loc.casa} />
           : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} senhaConta={senhaSessao} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}

@@ -46,5 +46,6 @@ export function Icone({ nome, className = "ic", titulo }: { nome: NomeIcone; cla
   );
 }
 
-export const IconeNivel = ({ nivel, className = "ic ic-nivel" }: { nivel: Nivel; className?: string }) =>
-  <Icone nome={FORMA_NIVEL[String(nivel)]} className={className} />;
+/** O MUI (Chip) clona o icone passando a propria classe: a base "ic ic-nivel" e sempre somada. */
+export const IconeNivel = ({ nivel, className }: { nivel: Nivel; className?: string }) =>
+  <Icone nome={FORMA_NIVEL[String(nivel)]} className={`ic ic-nivel${className ? ` ${className}` : ""}`} />;

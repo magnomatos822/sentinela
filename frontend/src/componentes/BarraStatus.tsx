@@ -1,0 +1,54 @@
+// Barra de status fixa no topo (no lugar da faixa de ameaca): o que um operador olha primeiro, sempre visivel.
+// Nivel geral com forma, alarmes novos, contagem do Prepare-se, lugar e hora, fontes respondendo e conexao.
+import { useEffect, useState } from "react";
+import { adiante, entradaDosCards, idaParaCasa, luzDosCards, duracao, hora } from "../adiante";
+import { Icone } from "../icones";
+import { cls, type Estado, type Ponto } from "../tipos";
+import { fontes, validos, type Cards } from "../visao";
+import { EstadoChip } from "./Estado";
+
+/** Relogio da barra: re-renderiza a cada 30 s (hora local e contagem do prazo). */
+export function useAgora(passoMs = 30_000) {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), passoMs);
+    return () => clearInterval(t);
+  }, [passoMs]);
+  return agora;
+}
+
+export function BarraStatus({ estado, cards = {}, lugar, pos = null, casa = null, offline = false, novos = 0, agora: agoraFixo }: {
+  estado: Estado; cards?: Cards; lugar: string; pos?: Ponto | null; casa?: Ponto | null; offline?: boolean; novos?: number; agora?: number;
+}) {
+  const relogio = useAgora();
+  const agora = agoraFixo ?? relogio;
+  const c = validos(cards);
+  const f = fontes(c);
+  const fora = estado.setores.filter((s) => (s.nivel ?? 0) > 0).sort((a, b) => (b.nivel ?? 0) - (a.nivel ?? 0));
+  // Prepare-se: so quando nao ha Perigo medido (ai a tela ja esta em crise)
+  const ad = (estado.geral ?? 0) < 3
+    ? adiante({ entrada: entradaDosCards(c), agora, luz: luzDosCards(c, agora), ida: idaParaCasa(pos, casa) }) : null;
+  const j = ad?.janela;
+  return (
+    <div className={`geral barra-status ${cls(estado.geral)}`} role="status">
+      <EstadoChip nivel={estado.geral} grande />
+      <span className="geral-resumo">
+        {fora.length ? `${fora.length} fora do normal: ${fora.map((s) => s.titulo).join(", ")}` : "Todos os domínios dentro do normal"}
+      </span>
+      {novos > 0 && <a className="bs-novos" href="#sec-00">{`${novos} novo(s)`}</a>}
+      {j && (
+        <span className="bs-prep" title={j.acao}>
+          <Icone nome="relogio" />
+          {j.prazo != null && j.prazo > agora ? `${j.titulo} · ${duracao((j.prazo - agora) / 60_000)} para agir` : j.titulo}
+        </span>
+      )}
+      <span className="bs-meta">
+        <span className="bs-lugar"><Icone nome="local" />{`${lugar} · ${hora(agora)}`}</span>
+        <span className={`bs-fontes ${f.fora.length ? "n1" : ""}`} title={f.fora.length ? `Fora do ar: ${f.fora.join(", ")}` : undefined}>
+          {`${f.ok}/${f.total} fontes`}
+        </span>
+        {offline && <span className="bs-offline n1"><Icone nome="sinal" />sem conexão</span>}
+      </span>
+    </div>
+  );
+}

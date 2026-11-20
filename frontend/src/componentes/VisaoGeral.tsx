@@ -11,6 +11,8 @@ import { adiante, aSeguir, entradaDosCards, idaParaCasa, luzDosCards, tarefasPre
 import { cadeias, modoVisao, type Cadeia } from "../cascata";
 import { acoes, diaHora, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
 import { ASeguir, ListaPreparo, PrepareSe, Semana, Vantagem } from "./Adiante";
+import { LinhasVitais } from "./LinhasVitais";
+import { linhasVitais } from "../vitais";
 import { EstadoChip } from "./Estado";
 import { FalhasEmCadeia } from "./FalhasEmCadeia";
 import { ha } from "./PainelNoticias";
@@ -286,6 +288,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   return (
     <section className={`visao modo-${modo}`} data-modo={modo} aria-labelledby="tit-visao">
       <h2 id="tit-visao">Visão geral</h2>
+      <LinhasVitais linhas={linhasVitais(estado, cards, agora)} ancora={link} />
       {secoes}
     </section>
   );

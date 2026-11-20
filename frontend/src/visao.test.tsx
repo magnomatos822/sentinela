@@ -106,7 +106,7 @@ describe("visão geral: tela", () => {
     // nivel Atencao: por que o nivel, falhas em cadeia, dominios fora do normal, proximas 48 h, fontes;
     // tendencias e copias so em "ver mais" (recolhido)
     const ordem = [...container.querySelectorAll(".visao > section, .visao > div, .visao > details")].map((n) => n.className.split(" ").find((x) => x.startsWith("vg-")) ?? n.className);
-    expect(ordem.slice(0, 5)).toEqual(["vg-brief", "vg-cadeia-vazia", "vg-matriz", "vg-48", "vg-fontes"]);
+    expect(ordem.slice(0, 6)).toEqual(["vg-vitais", "vg-brief", "vg-cadeia-vazia", "vg-matriz", "vg-48", "vg-fontes"]);   // linhas vitais sempre no topo
     const mais = container.querySelector<HTMLDetailsElement>(".vg-mais");
     if (mais) {
       expect(mais.open).toBe(false);
@@ -123,8 +123,12 @@ describe("visão geral: tela", () => {
 
 describe("visão geral: falhas em cadeia e modos da tela", () => {
   const H = 3_600_000;
-  const ordemDe = (c: HTMLElement) =>
-    [...c.querySelectorAll(".visao > section, .visao > div, .visao > details")].map((n) => n.className.split(" ").find((x) => x.startsWith("vg-")) ?? n.className);
+  // linhas vitais ficam sempre no topo (conferido aqui); a ordem que muda com o modo e a do resto
+  const ordemDe = (c: HTMLElement) => {
+    const todas = [...c.querySelectorAll(".visao > section, .visao > div, .visao > details")].map((n) => n.className.split(" ").find((x) => x.startsWith("vg-")) ?? n.className);
+    expect(todas[0]).toBe("vg-vitais");
+    return todas.slice(1);
+  };
   function energiaEmQueda() {
     const e = infraCard().energia!;
     const serie = Array.from({ length: 13 }, (_, i) => {
