@@ -3,6 +3,7 @@
 import { ajustesContexto, contexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
 import { FICHAS } from "./cenarios.js";
 import { limparFeito } from "./adiante.js";
+import { apagarMapa, avisoRede, baixarMapa, lerMeta, planoDaArea } from "./mapa-offline.js";
 import { anoDecimal, declinacao } from "./wmm.js";
 import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarAcesso, buscarPerto, cabecalho, juntarPontos, carregarVigia, chaveGuardada,
   chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, falhaPacote, gravar, guardarChave, ler, marcarChaveLembrada,
@@ -55,6 +56,7 @@ export async function iniciar(doc = document) {
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
     navegacao, acesso: ler(ARMAZEM.acesso), filtro: null, aberto: null, guia: null, lembrada: false, agora: Date.now(),
     velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null, feito: limparFeito(ler(ARMAZEM.feito)),
+    mapa: { meta: lerMeta(), baixando: null, erro: null },
     ctx: null, ctxAnt: null, ctxServ1: 0, ctxServ3: 0, ctxConf: 0 };
   aplicarTema(estado.tema, doc);
   // voz do modo dirigindo (etapa 3): frases curtas em pt-BR; cancela a anterior para nao enfileirar manobra velha
@@ -359,6 +361,37 @@ export async function iniciar(doc = document) {
     const { acao, valor } = alvo.dataset;
     if (acao === "ir-perto") irPara("perto");
     else if (acao === "ir-ajustes") irPara("ajustes");
+    else if (acao === "mapa-baixar") {
+      // regra R4b: nunca sozinho; sempre pergunta, com o tamanho, e avisa em dados moveis/economia de dados
+      const casa = estado.casaPropria || (estado.r && estado.r.rua && estado.r.rua.casa);
+      if (!casa || estado.mapa.baixando) return;
+      const plano = planoDaArea(casa);
+      const aviso = avisoRede();
+      if (!window.confirm(`${aviso ? `${aviso} ` : ""}Baixar o mapa da área da casa (~${plano.estimativaMB} MB, ${plano.pecas.length} peças)?`)) return;
+      const ctl = new AbortController();
+      estado.mapaCtl = ctl;
+      estado.mapa = { ...estado.mapa, baixando: { feitas: 0, total: plano.pecas.length, bytes: 0 }, erro: null };
+      desenhar(true);
+      let ultimo = 0;
+      try {
+        const meta = await baixarMapa(casa, { sinal: ctl.signal, progresso: (pr) => {
+          estado.mapa.baixando = pr;
+          if (Date.now() - ultimo > 400) { ultimo = Date.now(); desenhar(true); }
+        } });
+        estado.mapa = { meta, baixando: null, erro: null };
+      } catch (err) {
+        estado.mapa = { meta: lerMeta(), baixando: null, erro: err && err.name === "AbortError" ? "cancelado" : (err && err.message) || "falha" };
+      }
+      estado.mapaCtl = null;
+      desenhar(true);
+    }
+    else if (acao === "mapa-cancelar" && estado.mapaCtl) estado.mapaCtl.abort();
+    else if (acao === "mapa-apagar") {
+      if (!window.confirm("Apagar o mapa guardado neste aparelho?")) return;
+      await apagarMapa();
+      estado.mapa = { meta: null, baixando: null, erro: null };
+      desenhar(true);
+    }
     else if (acao === "feito" && valor) {
       const feito = { ...estado.feito };
       if (feito[valor]) delete feito[valor]; else feito[valor] = Date.now();

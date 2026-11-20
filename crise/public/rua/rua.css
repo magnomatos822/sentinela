@@ -571,3 +571,8 @@ body.dirigindo-ativo .mapa-vivo:not([hidden]) { display: block; position: fixed;
   background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--fraco) 16%, transparent) 6px 8px); }
 .selo-frescor.velho { border-style: dashed; border-color: var(--fraco); }
 .selo-frescor .ic { width: 16px; height: 16px; flex: none; }
+
+/* Mapa offline (Ajustes) */
+.mapa-progresso { font-weight: 600; font-variant-numeric: tabular-nums; }
+.grupo progress { width: 100%; height: 10px; accent-color: var(--acento); }
+.aviso-mapa { color: var(--n1); font-weight: 600; font-size: 14.5px; }

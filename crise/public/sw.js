@@ -10,6 +10,31 @@ const E_DADO = /\/(estado\.bin|pontos\.bin|retrato\.json|chave\.json)$/;   // in
 
 const url = (caminho) => new URL(caminho, self.registration.scope).href;
 
+// Mapa offline do Modo Rua (rua/mapa-offline.js): pecas, fontes e sprites da OpenFreeMap guardados a pedido do usuario.
+// Peca guardada vem do aparelho (nao gasta dados nem a cota da OpenFreeMap); estilo e TileJSON tentam a rede primeiro.
+const CACHE_MAPA = "sentinela-mapa";
+const OFM = "https://tiles.openfreemap.org";
+/** Mesma regra de rua/mapa-offline.js (chavePeca): a versao semanal sai da chave das pecas. */
+const chavePeca = (u) => {
+  const m = String(u).match(/^(https:\/\/tiles\.openfreemap\.org\/[^/]+)\/[^/]+\/(\d+)\/(\d+)\/(\d+)\.pbf/);
+  return m ? `${m[1]}/_/${m[2]}/${m[3]}/${m[4]}.pbf` : String(u);
+};
+async function mapa(req) {
+  const cache = await caches.open(CACHE_MAPA);
+  const caminho = new URL(req.url).pathname;
+  const redePrimeiro = caminho.startsWith("/styles/") || !/\.[a-z0-9]+$/i.test(caminho);   // estilo e TileJSON
+  if (!redePrimeiro) {
+    const guardado = await cache.match(chavePeca(req.url));
+    if (guardado) return guardado;
+    return fetch(req);
+  }
+  try {
+    return await fetch(req);
+  } catch {
+    return (await cache.match(req.url)) || Response.error();
+  }
+}
+
 async function manifestoGuardado(cache) {
   const r = await cache.match(CHAVE_MANIFESTO);
   return r ? r.json() : { arquivos: {} };
@@ -80,7 +105,8 @@ self.addEventListener("message", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;   // terceiros: direto
+  if (req.method === "GET" && new URL(req.url).origin === OFM) { e.respondWith(mapa(req)); return; }   // mapa (offline se guardado)
+  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;   // outros terceiros: direto
   const caminho = new URL(req.url).pathname;
   if (caminho.endsWith("/manifesto.json") || caminho.endsWith("/sw.js")) return;
   if (E_DADO.test(caminho)) {

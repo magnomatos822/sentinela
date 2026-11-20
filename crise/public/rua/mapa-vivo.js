@@ -6,7 +6,7 @@
 import { pontoNaLinha } from "./viagem.js";
 
 const BASE = new URL("./vendor/maplibre/", import.meta.url);
-const ESTILO = "https://tiles.openfreemap.org/styles/liberty";   // dia e noite (a noite recolore, ver NOITE)
+import { ESTILO, lerMeta } from "./mapa-offline.js";   // dia e noite (a noite recolore, ver NOITE)
 // risco na linha da rota, mesma escala do painel: 1 Atencao (amarelo), 2 Alerta (laranja), 3 Perigo (vermelho)
 const COR = { claro: { 0: "#1a56db", 1: "#ca8a04", 2: "#ea580c", 3: "#dc2626" }, escuro: { 0: "#5b9bff", 1: "#facc15", 2: "#fb923c", 3: "#f87171" } };
 const COR_PONTO = { posto: "#b26a00", hospital: "#d63a3a", upa: "#d63a3a", policia: "#2559c9", farmacia: "#148a55", estacao: "#6d48c7", terminal: "#6d48c7" };
@@ -106,7 +106,8 @@ export class MapaVivo {
 
   /** Tenta ligar (uma vez): so com internet e WebGL. Devolve se esta usavel agora. */
   ligar(tema) {
-    if (this.falhou || !globalThis.navigator?.onLine || !temWebGL(this.doc)) return false;
+    // sem internet so com o mapa offline guardado (rua/mapa-offline.js); sem WebGL nunca
+    if (this.falhou || (!globalThis.navigator?.onLine && !lerMeta()) || !temWebGL(this.doc)) return false;
     if (!this.el.isConnected) this.doc.body.appendChild(this.el);
     this.el.hidden = false;
     if (this.map) { if (tema !== this.tema) this.trocarTema(tema); return this.usavel; }

@@ -383,7 +383,7 @@ describe("Modo Rua · Guias e Ajustes", () => {
   it("ajustes: casa, contatos, bússola, tema e senha fora da tela de crise", () => {
     const raiz = document.createElement("div");
     renderAjustes(estado({ casaPropria: { lat: 1, lon: 2 }, contatos: ["85 9999"], tema: "escuro" }), raiz);
-    expect([...raiz.querySelectorAll(".grupo .sub")].map((h) => h.textContent)).toEqual(["Residência", "Contatos da família (SMS)", "Bússola", "Tema", "Senha", "Mais"]);
+    expect([...raiz.querySelectorAll(".grupo .sub")].map((h) => h.textContent)).toEqual(["Residência", "Contatos da família (SMS)", "Bússola", "Mapa offline", "Tema", "Senha", "Mais"]);
     expect(raiz.querySelector('[data-acao="casa-padrao"]')).toBeTruthy();
     expect(raiz.querySelector(".form-contatos input").value).toBe("85 9999");
     expect(raiz.querySelector('.chip[aria-pressed="true"]').textContent).toBe("Escuro");

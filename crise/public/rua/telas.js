@@ -7,6 +7,7 @@ import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
 import { FICHAS, cenario, plano, pontoPreferido } from "./cenarios.js";
 import { JANELA_PREPARO_H, aSeguir, adiante, diaLocal, rotuloDia } from "./adiante.js";
+import { avisoRede, mapaVelho, planoDaArea } from "./mapa-offline.js";
 import { distanciaKm, duracao, escolherDiagnostico, frescorPacote, linkSms, luz, minutosAPe, pontoCardeal, VIGIA_MIN, PACOTE_MIN,
   pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
 
@@ -695,6 +696,46 @@ export function renderGuias(e, raiz) {
 }
 
 // --- AJUSTES ----------------------------------------------------------------------------------------------------
+const mb = (b) => `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace(".", ",")} MB`;
+const data = (ms) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+/** Mapa offline (R4b): estado, estimativa antes de baixar, progresso e apagar. Baixar so a pedido (app.js confirma). */
+export function renderMapaOffline(e, g) {
+  const m = e.mapa || {};
+  const meta = m.meta || null;
+  if (m.baixando) {
+    const { feitas, total, bytes } = m.baixando;
+    g.appendChild(el("p", "mapa-progresso", `Baixando: ${feitas} de ${total} peças (${mb(bytes)})`));
+    const barra = el("progress");
+    barra.max = total || 1; barra.value = feitas; barra.setAttribute("aria-label", "Progresso do mapa offline");
+    g.appendChild(barra);
+    g.appendChild(botao("Cancelar", "mapa-cancelar", "bt fraco-bt"));
+    return;
+  }
+  if (meta) {
+    g.appendChild(el("p", "fraco", `Guardado em ${data(meta.em)}: ${meta.pecas} peças (${mb(meta.bytes)}), cerca de ${meta.raioKm} km em volta da casa. `
+      + "O mapa de ruas abre sem internet, dirigindo e a pé."));
+    if (mapaVelho(meta, e.agora)) g.appendChild(el("p", "aviso-mapa", "Tem mais de 3 meses: vale atualizar quando estiver no Wi-Fi."));
+    if (meta.falhas) g.appendChild(el("p", "fraco", `${meta.falhas} peça(s) não vieram; atualizar tenta de novo.`));
+  } else {
+    g.appendChild(el("p", "fraco", "Sem mapa guardado. Com ele, o mapa de ruas da área da casa abre sem internet (dirigindo e a pé)."));
+  }
+  const casa = casaDe(e);
+  if (!casa) { g.appendChild(el("p", "fraco", "Defina a residência para baixar o mapa da área dela.")); return; }
+  const plano = planoDaArea(casa);
+  g.appendChild(el("p", "fraco", `Área: ~${plano.raioKm} km em volta da casa, ${plano.pecas.length} peças (estimativa de ${plano.estimativaMB} MB). Fonte: OpenFreeMap.`));
+  const aviso = avisoRede();
+  if (aviso) g.appendChild(el("p", "aviso-mapa", `${aviso} Prefira baixar no Wi-Fi.`));
+  if (m.erro) g.appendChild(el("p", "aviso-mapa", `Não foi possível baixar: ${m.erro}`));
+  const ac = el("div", "acoes");
+  const b = botao(meta ? "Atualizar mapa" : "Baixar mapa da casa", "mapa-baixar", meta ? "bt fraco-bt" : "bt");
+  b.disabled = e.online === false;
+  if (e.online === false) b.title = "Precisa de internet para baixar";
+  ac.appendChild(b);
+  if (meta) ac.appendChild(botao("Apagar mapa", "mapa-apagar", "bt fraco-bt"));
+  g.appendChild(ac);
+}
+
 function grupo(raiz, titulo) {
   const g = el("section", "grupo");
   g.appendChild(el("h2", "sub", titulo));
@@ -731,6 +772,8 @@ export function renderAjustes(e, raiz) {
 
   const b = grupo(raiz, "Bússola");
   b.appendChild(el("p", "fraco", e.direcao == null ? "Será ativada automaticamente ao escolher um objetivo em Perto." : `Ligada: as setas apontam para a frente do celular (${e.bussolaFonte || "sensor"}${e.declinacao != null ? `; declinação magnética de ${Math.round(e.declinacao)}° corrigida` : ""}).`));
+
+  renderMapaOffline(e, grupo(raiz, "Mapa offline"));
 
   const t = grupo(raiz, "Tema");
   const tem = el("div", "chips");
