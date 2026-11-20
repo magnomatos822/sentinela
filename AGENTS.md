@@ -78,7 +78,12 @@ Regras:
   `cache._migrar_escala`, marca `meta.escala`); o pacote do celular leva `"escala": 4` e pacote antigo é convertido na
   leitura (`crise/public/escala.js`, chamado em `cofre.abrir`).
 - Visual: cores, fontes e níveis em `crise/public/tokens.css` (cópia idêntica em `frontend/src/tokens.css`, conferida
-  em teste); claro/grafite seguindo o sistema; cor só para estado, sempre com palavra ou ícone.
+  em teste, com contraste ≥ 4,5:1 dos níveis); claro/grafite seguindo o sistema; cor só para estado, sempre com palavra e
+  forma (círculo, triângulo, losango, octógono: `FORMA_NIVEL` em `frontend/src/icones.tsx`, mesmos desenhos de
+  `rua/icones.js`, paridade testada). MUI pinta superfícies, chips e células pelos tokens, nunca pela paleta. Referências
+  de sala de controle (ISA-101, ISA-18.2, FEMA Lifelines): só o anormal ganha cor; posição fixa (linhas vitais em
+  `vitais.ts`); dado velho marcado no lugar (`frescor.ts` / `frescorPacote` no Modo Rua); alarme novo até dar ciência
+  (`ciencia.ts`). Mapa novo desenha com `frontend/src/camadas.ts`, não com código próprio.
 - Toda rota da API nasce protegida por login (varredura em `tests/test_contas.py`); `ADMIN` e `INTERNOS` em `api.py`.
 - Nos testes não há rede: o `conftest` desliga o login, limpa a memória do cache, usa um banco novo, corta a rede do
   Observatório e bloqueia envio ao ntfy.

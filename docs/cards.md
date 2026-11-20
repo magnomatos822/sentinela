@@ -63,6 +63,17 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,
   avaliar)` (blocos em paralelo, falha isolada, cache por ponto) e, no frontend, `componentes/blocosAmbiente.tsx`.
 - Visão geral (`componentes/VisaoGeral.tsx`, lógica pura em `frontend/src/visao.ts`): monta-se no navegador a partir dos cards já calculados para a posição — briefing "por que este nível" com o que fazer, próximas 48 h (chuva forte, rajadas, calor, pico do ar, ressaca, maior preamar, avisos), matriz de domínios ordenada pela atenção, saúde das fontes e "desde sua última visita" (localStorage). Histórico de 7 dias em `/api/historico` (blocos de 3 h, leituras da coleta de 15 min): só existe para o ponto do `.env` e some com o usuário a > 25 km dele. Card novo que tenha motivos, eventos futuros ou fontes deve entrar em `visao.ts`.
+  **Visibilidade de sala de controle (11/2026):** barra de status fixa no topo de todas as telas (`BarraStatus.tsx`: nível
+  com forma, alarmes novos, Prepare-se com o tempo para agir, lugar e hora, fontes respondendo, conexão; no celular uma
+  linha só). Visão geral começa sempre pelas **linhas vitais** (`vitais.ts`, FEMA Community Lifelines): Segurança, Alimento
+  e abrigo, Saúde, Energia, Comunicações, Transporte, Água e Produtos perigosos (sem fonte pública, dito), em grade fixa,
+  cada uma com o pior sinal das suas fontes (níveis dos setores, `servicosEmCrise`, raízes da cadeia) e o selo de dado
+  velho. **Mapa de situação** (`MapaSituacao.tsx`) junta avisos, incêndios, sismos (7 dias), GDACS e vias, ligáveis por
+  chips com contagem (escolha em `sentinela:camadas`), aberto fora do modo normal; aeronaves e navios ficam nos cards
+  (ao vivo). **Ciência** (`ciencia.ts`, ISA-18.2): motivo novo até "Ciente", subir de nível reabre, normalizado some em
+  24 h, 3+ do mesmo card viram grupo, por lugar; a barra conta os novos. **Diário** de mudanças de nível (7 dias) na
+  Visão geral e em `#alertas`. Selo de dado velho (`frescor.ts`): atrasado com > 3 intervalos do card sem novidade ou
+  erro na última tentativa, velho com > 8 ou memória de crise.
   **Adiante (11/2026):** `frontend/src/adiante.ts` é o mesmo motor do Modo Rua (`crise/public/rua/adiante.js`) em TypeScript
   — o build do frontend só enxerga `frontend/` — com entrada normalizada (`entradaDosCards` / `entradaDoPacote`);
   `adianteParidade.test.js` roda os dois com a mesma entrada e exige o mesmo resultado (mudou um, mude o outro). Na Visão

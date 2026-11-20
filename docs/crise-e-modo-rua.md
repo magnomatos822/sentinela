@@ -99,6 +99,11 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
     indicadores e 7 dias; normal: plano, indicadores, "Vantagem de hoje" (até 3 tarefas das tendências: abastecer, água
     para 3 dias, lanterna, repelente, remédios de uso contínuo) e 7 dias. Deduzido nunca muda o nível. Tarefa marcada
     como feita fica só no aparelho (`rua-feito`, 7 dias; ação `feito`).
+  - **Escala de 4 níveis e dado velho (11/2026):** faixa, cartões e sinais com Normal/Atenção/Alerta/Perigo, cada um com
+    forma e palavra (`NIVEIS` e `seloNivel` em `telas.js`; losango `alerta` em `icones.js`); pacote antigo (sem
+    `escala`) convertido em `cofre.abrir` (`crise/public/escala.js`); risco da rota na Viagem com Perigo para Grande Perigo
+    do INMET (`nivelAvisoRota`, cor 3 em `mapa-vivo.js`). Selo hachurado na faixa quando o pacote está atrasado (> 45 min;
+    vigia > 90 min) ou velho (> 2 h; vigia > 4 h) (`frescorPacote` em `logica.js`), e o indicador de internet acompanha.
 
 ## Economia de dados e kit do pendrive
 
