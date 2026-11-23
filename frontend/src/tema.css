@@ -33,7 +33,7 @@ border:1px solid var(--linha);border-radius:var(--raio);transition:border-color 
 .mini .cab{display:flex;align-items:center;gap:8px;font:600 var(--fs-2) var(--fonte)}
 .mini .cab .tit{flex:1;min-width:0}.mini .res{margin:0;font-size:var(--fs-2)}
 .status{font-size:var(--fs-2);color:var(--c)}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:8px}
 .geral{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px;margin-bottom:16px;background:var(--sup);
 border:1px solid var(--linha);border-radius:var(--raio);font-family:var(--fonte)}
 .geral.n3{border-color:var(--n3)}.geral.n2{border-color:var(--n2)}
@@ -42,12 +42,23 @@ border:1px solid var(--linha);border-radius:var(--raio);font-family:var(--fonte)
 .card{position:relative;background:var(--sup);border:1px solid var(--linha);padding:18px 20px;min-width:0;border-radius:var(--raio)}
 .card h2{margin:0 0 8px;display:flex;align-items:center;gap:10px;font:600 var(--fs-3)/1.3 var(--fonte);letter-spacing:-.01em}
 .sec{color:var(--acento);font-size:var(--fs-2);opacity:.8}.tit{flex:1;min-width:0}
-.led{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.led{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
 .res{margin:0 0 8px;font-family:var(--fonte);font-size:var(--fs-3);color:var(--texto)}
 ul{margin:0;padding:8px 0 0;list-style:none;color:var(--fraco);font-size:var(--fs-2)}
 li{margin:4px 0;position:relative;overflow-wrap:anywhere}
 a{color:var(--acento);text-decoration:none}a:hover{color:var(--acento);text-decoration:underline}
 .n0{--c:var(--n0)}.n1{--c:var(--n1)}.n3{--c:var(--n3)}.n2{--c:var(--n2)}.nx{--c:var(--fraco)}
+/* forma do nivel nas marcas pequenas (WCAG 1.4.1: cor nunca sozinha), mesmos desenhos de FORMA_NIVEL: circulo, triangulo,
+   losango, octogono; sem dados = circulo vazado. --f/--ft = preenchimento ordenado por claridade e tinta sobre ele */
+.n0{--forma:circle(50%);--f:var(--n0);--ft:var(--sobre-cor)}
+.n1{--forma:polygon(50% 0,100% 100%,0 100%);--f:var(--n1-f);--ft:var(--n1-t)}
+.n2{--forma:polygon(50% 0,100% 50%,50% 100%,0 50%);--f:var(--n2-f);--ft:var(--n2-t)}
+.n3{--forma:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);--f:var(--n3-f);--ft:var(--n3-t)}
+.nx{--forma:circle(50%);--f:transparent}
+.led,.dot{clip-path:var(--forma,circle(50%));border-radius:0} /* cor de texto (>= 4,5:1): marca de 10 px precisa de contraste */
+/* tamanho tambem sobe com o nivel: o octogono de Perigo nao se confunde com o circulo de Normal */
+.n0 .led,.n0 .dot,.led.n0,.dot.n0{width:7px;height:7px}.n3 .led,.n3 .dot,.led.n3,.dot.n3{width:13px;height:13px}
+.nx .led,.nx .dot,.led.nx,.dot.nx{background:transparent;box-shadow:inset 0 0 0 2px var(--c)}
 footer{color:var(--fraco);font:var(--fs-2)/1.6 var(--fonte);margin-top:22px;padding-top:12px;max-width:900px;
 border-top:1px solid var(--linha)}
 .mapa-bloco{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
@@ -394,10 +405,10 @@ ul.not-lista li.not-item::before{content:none}
 .vg-ev{position:absolute;display:flex;align-items:center;gap:6px;height:22px;white-space:nowrap;color:var(--texto);text-decoration:none;font-size:var(--fs-1);font-weight:var(--peso-forte);max-width:60%}
 .vg-ev:hover{color:var(--c);text-decoration:none}
 .vg-ev-hora{font-weight:var(--peso);color:var(--fraco)}
-.vg-ev .vg-ponto{width:8px;height:8px;transform:rotate(45deg);background:var(--c);flex:none}
 .vg-ev.faixa{flex-direction:column;align-items:flex-start;gap:1px;width:100%}
-.vg-ev .vg-barra{display:block;height:4px;background:var(--c)}
-.vg-ev.n0,.vg-ev.nx{--c:var(--acento)}
+.vg-ev .vg-barra{display:block;height:6px;background:var(--f,var(--c));box-shadow:inset 0 0 0 1px var(--c);border-radius:1px}
+.vg-ev-rot{display:inline-flex;align-items:center;gap:4px}.vg-ev-rot .ic{width:14px;height:14px;color:var(--c)}
+.vg-ev.n0,.vg-ev.nx{--c:var(--acento);--f:var(--acento)}
 .vg-lista-ev{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .vg-lista-ev.visivel{position:static;width:auto;height:auto;overflow:visible;clip:auto;padding:0;margin:0}
 .vg-lista-ev.visivel li{padding:6px 0;border-bottom:1px solid var(--linha);color:var(--texto)}
@@ -410,8 +421,11 @@ ul.not-lista li.not-item::before{content:none}
 .vg-tend{margin-left:6px;font-size:var(--fs-1);color:var(--fraco)}.vg-tend.sobe{color:var(--n1)}.vg-tend.desce{color:var(--acento)}
 .vg-quando{color:var(--fraco);white-space:nowrap}
 .vg-hist{width:160px}
-.vg-tira{display:flex;gap:1px;height:12px;align-items:stretch}
-.vg-tira i{flex:1;min-width:1px;background:var(--c);opacity:.85}.vg-tira i.nx{opacity:.15}.vg-tira i.n0{opacity:.45}
+/* historico de 7 dias: a altura sobe com o nivel (le-se sem cor) e o preenchimento segue a escala de claridade */
+.vg-tira{display:flex;gap:1px;height:20px;align-items:flex-end;border-bottom:1px solid var(--linha-forte)}
+.vg-tira i{flex:1;min-width:1px;height:100%;background:var(--f,var(--c))}
+.vg-tira i.nx{height:2px;background:var(--linha-forte)}.vg-tira i.n0{height:25%;opacity:.5}
+.vg-tira i.n1{height:50%;box-shadow:inset 0 0 0 1px var(--n1)}.vg-tira i.n2{height:75%}.vg-tira i.n3{height:100%}
 .vg-mostrar{margin-top:4px}
 .vg-fontes{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-1);color:var(--fraco);padding:0 2px}
 .vg-fontes .vg-fora{font-weight:var(--peso-forte)}
@@ -432,7 +446,7 @@ ul.not-lista li.not-item::before{content:none}
 .vg-cadeia-vazia{display:flex;align-items:center;gap:8px;font-size:var(--fs-1);color:var(--fraco);padding:0 2px}
 .vg-matriz-recolhida .vg-matriz{margin-bottom:0}
 @media (max-width:820px){.vg-matriz .col-larga,.saude-tabela .col-larga{display:none}.vg-quando-ef{white-space:normal}.vg-ev{max-width:75%}}
-@media (max-width:600px){.vg-marca.impar{display:none}.vg-matriz .MuiTableCell-root{padding:8px 6px}.vg-matriz .MuiTableCell-root:first-child{padding-left:12px}}
+@media (max-width:600px){.vg-marca.impar{display:none}.vg-matriz .MuiTableCell-root{padding:8px 6px}.vg-valor,.vg-quando{white-space:normal}.vg-matriz .MuiTableCell-root:first-child{padding-left:12px}}
 /* Alimentos (IPCA mensal) e abastecimento perto */
 .ipca-barras{display:flex;align-items:flex-end;gap:6px;height:64px;margin:8px 0 4px}
 .ipca-barras span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px}
@@ -442,9 +456,17 @@ ul.not-lista li.not-item::before{content:none}
 @media (max-width:620px){.serv-cont{grid-template-columns:repeat(2,1fr)}}
 /* Vias (TomTom): alagamento e interdicao nova em destaque; antiga e congestionamento discretos */
 .via-alag{--c:var(--acento)}.via-nova{--c:var(--n3)}.via-antiga{--c:var(--k-cinza)}.via-acid{--c:var(--laranja)}.via-cong{--c:var(--n1)}.via-outra{--c:var(--k-cinza2)}
+/* tipo de via tambem pelo traco (le-se sem cor): nova continua, alagamento pontilhado, acidente traco-ponto,
+   antiga tracejada, congestionamento traco longo; a legenda repete o mesmo traco */
 path.via{stroke:var(--c);fill:var(--c);stroke-linecap:round;opacity:.9}
-path.via.via-cong{opacity:.55}path.via.via-antiga{opacity:.6;stroke-dasharray:6 5}
-.emb-legenda i.l-via{display:inline-block;width:14px;height:4px;margin-right:6px;vertical-align:middle;background:var(--c);border:0}
+path.via.via-alag{stroke-dasharray:0.1 8}path.via.via-acid{stroke-dasharray:12 4 2 4}
+path.via.via-cong{opacity:.55;stroke-dasharray:14 4}path.via.via-antiga{opacity:.6;stroke-dasharray:6 5}
+.emb-legenda i.l-via{display:inline-block;width:22px;height:4px;margin-right:6px;vertical-align:middle;border:0;
+background:var(--traco,var(--c))}
+.l-via.via-alag{--traco:radial-gradient(circle,var(--c) 1.8px,transparent 2px) 0 50%/7px 4px repeat-x}
+.l-via.via-acid{--traco:repeating-linear-gradient(90deg,var(--c) 0 8px,transparent 8px 10px,var(--c) 10px 12px,transparent 12px 14px)}
+.l-via.via-antiga{--traco:repeating-linear-gradient(90deg,var(--c) 0 5px,transparent 5px 9px)}
+.l-via.via-cong{--traco:repeating-linear-gradient(90deg,var(--c) 0 9px,transparent 9px 12px)}
 .tab-emb.via-nova .tab-nome,.tab-emb.via-alag .tab-nome{color:var(--c)}
 .vg-copias{border-radius:var(--raio-p);display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:6px;font:var(--fs-2) var(--fonte);color:var(--texto);padding:8px 12px;
 border:1px dashed var(--linha)}
@@ -590,8 +612,9 @@ border:1px solid var(--n1);background:var(--n1-bg);color:var(--n1);font:600 var(
 .vg-sinal.n1 .vg-sinal-cab b{color:var(--n1)}.vg-sinal.n3 .vg-sinal-cab b{color:var(--n3)}.vg-sinal.n2 .vg-sinal-cab b{color:var(--n2)}
 .vg-sinal-cab{display:flex;align-items:center;flex-wrap:wrap;color:var(--texto)}
 .vg-sinal-acao{font-size:var(--fs-2);color:var(--texto);line-height:1.4}
-.vg-semana-dias{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(92px,1fr);gap:1px;background:var(--linha);border:1px solid var(--linha);
-border-radius:var(--raio-p);overflow-x:auto;scrollbar-width:thin;min-width:0}
+/* dias quebram em linhas no celular em vez de rolar para o lado (WCAG 1.4.10: 320 px sem rolagem horizontal) */
+.vg-semana-dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:1px;background:var(--linha);border:1px solid var(--linha);
+border-radius:var(--raio-p);min-width:0}
 .vg-sem-dia{background:var(--sup);padding:10px;display:flex;flex-direction:column;gap:2px;border-top:3px solid transparent;font-variant-numeric:tabular-nums}
 .vg-sem-dia.n1{border-top-color:var(--n1)}.vg-sem-dia.n3{border-top-color:var(--n3)}.vg-sem-dia.n2{border-top-color:var(--n2)}
 .vg-sem-rot{font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-transform:capitalize}
@@ -621,9 +644,10 @@ background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,
 color:var(--acento);background:var(--acento-bg);border:1px solid color-mix(in srgb,var(--acento) 40%,transparent)}
 .bs-novos{white-space:nowrap;font-size:var(--fs-1);font-weight:var(--peso-forte);padding:2px 10px;border-radius:var(--raio-p);color:var(--sobre-cor);background:var(--acento)}
 .bs-novos:hover{color:var(--sobre-cor);text-decoration:none;filter:brightness(1.1)}
-@media (max-width:620px){.geral.barra-status{flex-wrap:nowrap;overflow:hidden;gap:8px;padding:8px 12px}
+/* celular: a barra quebra em duas linhas em vez de cortar o texto (1.4.10: nada some com reticencias) */
+@media (max-width:620px){.geral.barra-status{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
 .barra-status .geral-resumo,.barra-status .bs-meta>.bs-fontes,.barra-status .bs-meta>.bs-lugar{display:none}
-.bs-prep{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+.bs-prep{min-width:0;white-space:normal}}
 
 /* Cards por contexto no topo da Visao geral: ordem fixa; so o anormal ganha faixa (ISA-101) */
 .vg-cards{margin-bottom:12px}
@@ -663,9 +687,11 @@ border:1px solid color-mix(in srgb,var(--acento) 40%,transparent);border-radius:
 .MuiChip-root.MuiChip-colorDefault .MuiChip-icon{color:var(--fraco)}
 /* selos de nivel pelos tokens (mesma razao do chip neutro): verde, amarelo, laranja e vermelho do tema ativo */
 .MuiChip-outlined.MuiChip-colorSuccess{color:var(--n0);border-color:var(--n0)}.MuiChip-outlined.MuiChip-colorSuccess .MuiChip-icon{color:var(--n0)}
-.MuiChip-outlined.MuiChip-colorWarning{color:var(--n1);border-color:var(--n1)}.MuiChip-outlined.MuiChip-colorWarning .MuiChip-icon{color:var(--n1)}
-.MuiChip-outlined.MuiChip-colorAlerta{color:var(--n2);border-color:var(--n2)}.MuiChip-outlined.MuiChip-colorAlerta .MuiChip-icon{color:var(--n2)}
-.MuiChip-outlined.MuiChip-colorError{color:var(--n3);border-color:var(--n3)}.MuiChip-outlined.MuiChip-colorError .MuiChip-icon{color:var(--n3)}
+/* Atencao, Alerta e Perigo: selo preenchido claro -> medio -> escuro (como MeteoAlarm/INMET), tinta de alto contraste;
+   a borda escura do amarelo garante 3:1 contra a superficie (WCAG 1.4.11). Normal segue discreto (so contorno). */
+.MuiChip-outlined.MuiChip-colorWarning{background:var(--n1-f);color:var(--n1-t);border-color:var(--n1)}.MuiChip-outlined.MuiChip-colorWarning .MuiChip-icon{color:var(--n1-t)}
+.MuiChip-outlined.MuiChip-colorAlerta{background:var(--n2-f);color:var(--n2-t);border-color:var(--n2-f)}.MuiChip-outlined.MuiChip-colorAlerta .MuiChip-icon{color:var(--n2-t)}
+.MuiChip-outlined.MuiChip-colorError{background:var(--n3-f);color:var(--n3-t);border-color:var(--n3-f)}.MuiChip-outlined.MuiChip-colorError .MuiChip-icon{color:var(--n3-t)}
 
 /* Mapas (M1): marcador com a forma do nivel, igual aos selos; legenda padrao (LegendaMapa.tsx) */
 .icone-nivel{background:none;border:0}
@@ -708,7 +734,7 @@ font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--c);border:1px so
 .celula-trilha{stroke:var(--texto);stroke-width:1.5;stroke-dasharray:3 4;fill:none;opacity:.7}
 .celula-cone{fill:var(--n2);fill-opacity:.08;stroke:var(--n2);stroke-width:1;stroke-dasharray:5 5}.celula-cone.chega{fill-opacity:.16}
 .leg-simbolo.l-tempestade{background:color-mix(in srgb,var(--n2) 25%,transparent);border:1.5px solid var(--n2)}
-@media (max-width:620px){.bs-tempestade{min-width:0;overflow:hidden;text-overflow:ellipsis}}
+@media (max-width:620px){.bs-tempestade{min-width:0;white-space:normal}}
 /* onde ja alagou: historico, nao estado (azul do acento, nunca cor de nivel); maior/mais opaco = mais vezes */
 .alagou{fill:var(--acento);fill-opacity:.35;stroke:var(--acento);stroke-width:1.5}
 .alagou.frequente{fill-opacity:.65;stroke-width:2}
@@ -723,3 +749,39 @@ font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--c);border:1px so
 .estacao-tempo.aprox{stroke-dasharray:2 2}
 .tempestade-confirma{margin:4px 0;font-weight:var(--peso-forte)}
 .tempestade-estacoes ul{margin:4px 0;padding-left:18px}
+
+/* Acessibilidade visual (WCAG 2.2 AA). Alto contraste pedido pelo sistema: texto fraco vira texto, linhas mais fortes. */
+@media (prefers-contrast:more){
+  :root{--fraco:var(--texto);--linha:var(--linha-forte)}
+  .card,.mini,.MuiPaper-root{border-color:var(--texto)!important}
+  .vg-tira i.n0{opacity:1}
+}
+/* Modo de alto contraste do Windows (forced-colors): o sistema troca as cores, entao forma, borda e traco carregam tudo */
+@media (forced-colors:active){
+  .led,.dot,.vg-tira i,.vg-ev .vg-barra,.emb-legenda i.l-via{forced-color-adjust:none;background:CanvasText}
+  .vg-tira i.nx{background:GrayText}
+  .MuiChip-root{border:1px solid CanvasText!important}
+  .MuiChip-outlined.MuiChip-colorAlerta,.MuiChip-outlined.MuiChip-colorError{border-width:2px!important}
+  .card.n2,.card.n3,.mini.n2,.mini.n3{border:2px solid CanvasText;box-shadow:none}
+  .icone-nivel svg,.ic{forced-color-adjust:auto}
+  path.via{stroke:CanvasText}
+}
+
+/* Cabine da Visao geral (fase.ts): tres colunas fixas. No celular empilha na ordem do DOM: Alertas e acoes, Agora,
+   O que vem; no computador, Agora | Alertas e acoes | O que vem. A fase so marca a coluna em foco, nunca move nada. */
+.vg-cabine{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);grid-template-areas:"alertas" "agora" "vem"}
+.vg-col-alertas{grid-area:alertas}.vg-col-agora{grid-area:agora}.vg-col-vem{grid-area:vem}
+.vg-col{min-width:0;display:flex;flex-direction:column;gap:12px}
+.vg-col>*{margin:0!important}
+.vg-col-tit{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:0;padding-top:6px;border-top:2px solid var(--linha-forte);
+font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-transform:uppercase;letter-spacing:.04em}
+.vg-col.foco .vg-col-tit{color:var(--texto);border-top-color:var(--texto)}
+.vg-col-foco{text-transform:none;letter-spacing:0;font-weight:var(--peso)}
+@media (min-width:1280px){
+  .vg-cabine{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"agora alertas vem";align-items:start}
+  .vg-col-agora .vg-cards.resumo{grid-template-columns:minmax(0,1fr);gap:8px}
+  .vg-col-agora .mini{padding:10px 12px}
+}
+/* fase da operacao na faixa mestre: palavra, sem cor (a cor fica com o nivel ao lado) */
+.bs-fase{white-space:nowrap;font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--texto);padding:2px 8px;
+border:1px solid var(--linha-forte);border-radius:var(--raio-p)}

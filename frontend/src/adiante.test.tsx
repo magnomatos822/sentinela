@@ -10,6 +10,7 @@ import { infraCard, riscosCard, saudeCard } from "./teste/blocos";
 import { estadoTeste } from "./teste/dados";
 import { marCosta } from "./teste/mar";
 import { tempoCard } from "./teste/tempo";
+import { posicoes } from "./teste/cabine";
 import type { Cards } from "./visao";
 
 const H = 3_600_000;
@@ -64,10 +65,7 @@ describe("adiante · cards do painel", () => {
     expect([...ativasDaCadeia(c(["energia"]))]).toEqual(["energia", "queda_energia"]);
   });
 });
-
-// --- Visao geral montada pelo momento ---------------------------------------------------------------------------------
-const ordem = (c: HTMLElement) => [...c.querySelectorAll(".visao > :not(h2)")].map((x) => x.className.split(" ").find((k) => k.startsWith("vg-")) ?? x.tagName)
-  .filter((k) => k !== "vg-cards");   // cards por contexto: sempre no topo
+// --- Visao geral montada pelo momento (posicao fixa: teste/cabine.ts) -------------------------------------------------------
 
 describe("Visão geral · adiante", () => {
   beforeEach(() => {
@@ -82,7 +80,8 @@ describe("Visão geral · adiante", () => {
     const sem = cards({ tempo: p(comChuva(33, 15)), saude: p(saudeCard({ mosquitos: null })) });
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={sem} ponto={POS} pos={POS} casa={CASA} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("preparar");
-    expect(ordem(container).slice(0, 5)).toEqual(["vg-prep", "vg-48", "vg-situacao", "vg-semana", "vg-brief"]);
+    expect(posicoes(container)).toMatchObject({ vem: ["vg-prep", "vg-48", "vg-semana"], foco: "vg-col-vem" });   // Prepare-se no topo de O que vem
+    expect(container.querySelector(".visao")?.getAttribute("data-fase")).toBe("preparacao");
     expect(container.querySelector(".vg-prep-tit")?.textContent).toBe("Chuva forte às 21:00");
     expect(container.querySelector(".vg-prep-prazo")?.textContent).toMatch(/^Você tem \d h \d\d, até 19:\d\d\.$/);
     expect(container.querySelector(".vg-prep .vg-porque summary")?.textContent).toBe("Por quê? 2 fontes cruzadas");   // vai chover no escuro
@@ -96,7 +95,9 @@ describe("Visão geral · adiante", () => {
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={sem} ponto={CASA} pos={CASA} casa={CASA} />);
     expect(container.querySelector(".vg-prep-acao")?.textContent).toBe("Você está em casa: recolha o que está do lado de fora e evite sair a partir das 21:00.");
     const textos = () => [...container.querySelectorAll(".vg-preparo .vg-tarefa-o-que")].map((x) => x.textContent);
-    expect(textos()[0]).toBe("Recolha roupa, objetos soltos e o que pode molhar do lado de fora");
+    // lista unica: o que a condicao medida pede agora vem antes das tarefas do Prepare-se
+    expect(textos().slice(0, 3)).toEqual(["Água (reservatórios): 12% do volume a até 100 km: risco de racionamento",
+      "Surto recente no seu país: Dengue - Brazil. Veja o boletim da OMS.", "Recolha roupa, objetos soltos e o que pode molhar do lado de fora"]);
     fireEvent.click(screen.getByRole("checkbox", { name: "Recolha roupa, objetos soltos e o que pode molhar do lado de fora" }));
     expect(textos().at(-1)).toBe("Recolha roupa, objetos soltos e o que pode molhar do lado de fora");
     expect(Object.keys(JSON.parse(localStorage.getItem("sentinela:feito")!))).toEqual(["recolher-2026-11-10"]);
@@ -106,7 +107,7 @@ describe("Visão geral · adiante", () => {
     const sem = cards({ tempo: p(comChuva(27, 15)), saude: p(saudeCard({ mosquitos: null })) });
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={sem} ponto={POS} pos={POS} casa={CASA} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("atencao");
-    expect(ordem(container).slice(0, 4)).toEqual(["vg-brief", "vg-prep", "vg-situacao", "vg-cadeia"]);
+    expect(posicoes(container)).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia"], vem: ["vg-prep", "vg-48", "vg-semana"], foco: "vg-col-alertas" });
     expect(container.querySelector(".vg-prep-tit")?.textContent).toBe("Chuva forte às 15:00");
   });
 
@@ -114,7 +115,7 @@ describe("Visão geral · adiante", () => {
     const sem = cards({ infra: p(infraCard({ agua: { ...infraCard().agua!, agregado_pct: 12 } })), saude: p(saudeCard({ mosquitos: null })) });
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={sem} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("normal");
-    expect(ordem(container).slice(0, 3)).toEqual(["vg-brief", "vg-vantagem", "vg-matriz"]);
+    expect(posicoes(container)).toMatchObject({ vem: ["vg-48", "vg-semana", "vg-vantagem"], foco: null });
     expect(container.querySelector(".vantagem .amb-tit")?.textContent).toBe("Vantagem de hoje");
     expect(screen.getByText("Guarde água potável para 3 dias (cerca de 4 L por pessoa por dia)")).toBeTruthy();
   });

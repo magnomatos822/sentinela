@@ -1,5 +1,6 @@
 // Visao geral estrategica: briefing (por que o nivel), proximas 48 h, matriz de dominios, saude das fontes e
 // "desde sua ultima visita". Tudo a partir dos cards ja calculados para a posicao do usuario.
+import type { TarefaAdiante } from "./adiante";
 import type { Periodico } from "./api";
 import { servicosEmCrise } from "./servicos";
 import type { Alagamentos, Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, Tempestade, TempoCard, Tendencias } from "./tipos";
@@ -83,6 +84,18 @@ export function acoes(c: Cards): Acao[] {
     .map((l) => ({ texto: `${l.servico}: ${l.texto}`, card: l.card ?? "conectividade", nivel: Number(l.estado.slice(1)) }));
   return [...serv, ...recs].sort((a, b) => b.nivel - a.nivel).slice(0, 3);
 }
+
+/** Uma lista so de acoes (coluna Alertas e acoes): primeiro o que a condicao medida pede agora (servicos e
+ *  recomendacoes, do mais grave), depois as tarefas do Prepare-se. Mesmo texto nunca aparece duas vezes. As acoes da
+ *  falha em cadeia ficam junto do efeito que as explica (FalhasEmCadeia) e nao se repetem aqui. */
+export function planoDeAcao(c: Cards, preparo: TarefaAdiante[], max = 6): TarefaAdiante[] {
+  const agir: TarefaAdiante[] = acoes(c).map((a) => ({ id: `agir:${a.card}:${a.texto}`, texto: a.texto, card: a.card,
+    de: `Agir agora · ${ROTULO_NIVEL[a.nivel] ?? "Atenção"}`, horizonte: "agora", ate: null }));
+  const vistos = new Set<string>();
+  const chave = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+  return [...agir, ...preparo].filter((t) => !vistos.has(chave(t.texto)) && !!vistos.add(chave(t.texto))).slice(0, max);
+}
+const ROTULO_NIVEL: Record<number, string> = { 1: "Atenção", 2: "Alerta", 3: "Perigo" };
 
 // --- V2: proximas 48 h -----------------------------------------------------------------------
 export interface Evento { ini: number; fim: number | null; nivel: number; rotulo: string; detalhe: string; card: string }

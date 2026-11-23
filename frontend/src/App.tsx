@@ -88,7 +88,7 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
           </div>
         )}
         <SeletorJanela />
-        <BarraStatus estado={estado} cards={cards} novos={novos(motivos(estado, validos(cards)), lugarChave)}
+        <BarraStatus estado={estado} cards={cards} novos={novos(motivos(estado, validos(cards)), lugarChave)} lugarChave={lugarChave}
           lugar={loc.lugar ? loc.lugar.nome.split(",")[0] : loc.fonte === "casa" ? (loc.casa?.nome ?? "sua casa")
             : `${loc.fonte === "navegador" ? "sua posição" : "posição aproximada"}${loc.local?.pais ? ` (${loc.local.pais.nome})` : ""}`}
           pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} offline={!!offline} />

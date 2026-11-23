@@ -1,20 +1,21 @@
-// Visao geral estrategica: por que o nivel (briefing + o que fazer), falhas em cadeia por criticidade, o que vem nas
-// proximas 48 h, matriz de dominios ordenada pela atencao (com historico de 7 dias), saude das fontes e o que mudou
-// desde a ultima visita. A ordem das secoes muda com o modo (normal, prepare-se, atencao, crise: cascata.ts, modoVisao, e
-// adiante.ts, que cruza previsao, mares, avisos futuros e tendencias com a posicao e a casa).
+// Visao geral em cabine (fase.ts): faixa mestre na barra de status e tres colunas fixas, Alertas e acoes (motivos do
+// nivel, uma lista so do que fazer, falhas em cadeia), Agora (cards por contexto e mapa) e O que vem (Prepare-se,
+// 48 h, semana, vantagem); embaixo, matriz de dominios, diario, fontes e ver mais. A fase so muda a enfase, nunca a
+// posicao (FAA AC 25.1322-1, ISA-101). A cadeia nunca muda o nivel.
 import { Button, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBackup, useHistorico } from "../api";
 import { distKm } from "../geo";
 import { ROTULO, cls, type Backup, type Estado, type HistoricoNiveis, type Nivel, type Ponto } from "../tipos";
 import { adiante, aSeguir, entradaDosCards, idaParaCasa, luzDosCards, tarefasPreparo } from "../adiante";
 import { agrupar, alarmes, darCiencia, lerDiario, registrarDiario, useVersaoCiencia, type Alarme, type Entrada } from "../ciencia";
 import { cadeias, modoVisao, type Cadeia } from "../cascata";
-import { acoes, diaHora, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
+import { COLUNAS, FOCO, ROTULO_FASE, faseOperacao, type Coluna } from "../fase";
+import { diaHora, planoDeAcao, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
 import { ASeguir, ListaPreparo, PrepareSe, Semana, Vantagem } from "./Adiante";
 import { MapaSituacao } from "./MapaSituacao";
 import { INTERVALO_CARD, frescor } from "../frescor";
-import { ICONE_DOMINIO, Icone } from "../icones";
+import { ICONE_DOMINIO, Icone, IconeNivel } from "../icones";
 import { SeloFrescor } from "./Estado";
 import { EstadoChip } from "./Estado";
 import { FalhasEmCadeia } from "./FalhasEmCadeia";
@@ -52,7 +53,6 @@ function Briefing({ estado, cards, ancora, anterior, lugar }: {
   const al = alarmes(lista, lugar);
   const nNovos = al.filter((a) => a.estado === "novo").length;
   const grupos = agrupar(al);
-  const fazer = acoes(cards);
   const mud = mudancas(anterior, estado);
   const nome = (k: string) => estado.setores.find((s) => s.chave === k)?.titulo ?? k;
   return (
@@ -82,12 +82,6 @@ function Briefing({ estado, cards, ancora, anterior, lugar }: {
           {grupos.length > 6 && <li className="vg-motivo vg-meta">{`Mais ${grupos.length - 6} motivo(s) nos cards.`}</li>}
         </ul>
       ) : <div className="amb-txt">{`Nada fora do normal nas fontes monitoradas para a sua posição (${estado.setores.length} domínios checados).`}</div>}
-      {fazer.length > 0 && (
-        <div className="vg-fazer">
-          <h4>O que fazer agora</h4>
-          <ol>{fazer.map((a, i) => <li key={i}>{a.texto}{ancora(a.card) && <> <a href={ancora(a.card)!}>Abrir</a></>}</li>)}</ol>
-        </div>
-      )}
       {anterior && Date.now() - anterior.ts > 10 * 60_000 && (
         <div className="vg-mudou">
           {`Desde sua última visita (${new Date(anterior.ts).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "")}): `}
@@ -180,9 +174,11 @@ function Proximas48({ cards, agora, ancora, compacta = false }: { cards: Cards; 
             const largura = e.fim ? Math.max(0.6, (x1 - x0) * 100) : 0;
             return (
               <a key={i} className={`vg-ev ${cls(e.nivel as Nivel)}${e.fim ? " faixa" : ""}`} href={link ?? undefined}
-                style={{ left: `${Math.min(x0 * 100, 99)}%`, top: `${r * 26}px` }} title={`${e.rotulo}, ${diaHora(e.ini)}: ${e.detalhe}`}>
-                {e.fim ? <i className="vg-barra" style={{ width: `${largura}%` }} /> : <i className="vg-ponto" />}
-                <span>{e.rotulo} <span className="vg-ev-hora">{hora(e.ini)}</span></span>
+                style={{ left: `${Math.min(x0 * 100, 99)}%`, top: `${r * 26}px` }}
+                title={`${e.nivel ? `${ROTULO[String(e.nivel)]}: ` : ""}${e.rotulo}, ${diaHora(e.ini)}: ${e.detalhe}`}>
+                {e.fim && <i className="vg-barra" style={{ width: `${largura}%` }} />}
+                {/* forma do nivel no lugar do ponto: a gravidade le-se sem cor (o losango antigo confundia com Alerta) */}
+                <span className="vg-ev-rot"><IconeNivel nivel={e.nivel as Nivel} />{e.rotulo} <span className="vg-ev-hora">{hora(e.ini)}</span></span>
               </a>
             );
           })}
@@ -334,11 +330,14 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const ad = adiante({ entrada: entradaDosCards(cards), agora, luz: luzDosCards(cards, agora), ida: idaParaCasa(pos, casa),
     ativas, crise: modoBase === "crise", pos: pos ?? ponto });
   const modo: ModoTela = modoBase === "normal" && ad.modo === "preparar" ? "preparar" : modoBase;
+  const fase = faseOperacao({ geral: estado.geral, modo: modoBase, preparar: ad.modo === "preparar", diario, agora });
   const lista = dominios(estado, cards);
   const brief = <Briefing key="brief" estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} lugar={lugar} />;
   const cad = <FalhasEmCadeia key="cadeia" cadeia={cadeia} modo={modoBase} agora={agora} ancora={link} />;
-  const matriz = <Matriz key="matriz" lista={lista} agora={agora} ancora={link} hist={perto} soAtencao={modo === "atencao"} />;
-  const prox = <Proximas48 key="prox" cards={cards} agora={agora} ancora={link} compacta={modo === "crise"} />;
+  // fora do normal, a matriz mostra so o que saiu do normal (o resto atras do botao); a posicao nao muda
+  const matriz = <Matriz key="matriz" lista={lista} agora={agora} ancora={link} hist={perto} soAtencao={modo !== "normal"} />;
+  // coluna estreita: as 48 h em lista (a trilha precisa de largura para nao sobrepor rotulos)
+  const prox = <Proximas48 key="prox" cards={cards} agora={agora} ancora={link} compacta />;
   const fon = (
     <div key="fontes" className={`vg-fontes ${f.fora.length ? "n1" : "n0"}`}>
       <span>{`${f.ok} de ${f.total} fontes respondendo.`}</span>
@@ -355,23 +354,35 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
     </details>
   ) : null;
   const prep = ad.janela ? <PrepareSe key="prep" ad={ad} agora={agora} ancora={link} /> : null;
-  const preparo = <ListaPreparo key="preparo" tarefas={tarefasPreparo(ad, agora)} titulo="Faça agora" agora={agora} ancora={link} max={5} />;
-  const seguir = <ASeguir key="seguir" lista={aSeguir(ad, ativas, agora)} ancora={link} />;
-  const vant = <Vantagem key="vant" ad={ad} agora={agora} ancora={link} />;
+  // uma lista so de acoes: o que a condicao medida pede agora + as tarefas do Prepare-se, sem repetir
+  const plano = planoDeAcao(cards, ad.janela ? tarefasPreparo(ad, agora) : []);
+  const acoesLista = <ListaPreparo key="acoes" tarefas={plano} titulo="O que fazer" agora={agora} ancora={link} max={6} classe="vg-acoes" />;
+  const seguir = modo === "crise" ? <ASeguir key="seguir" lista={aSeguir(ad, ativas, agora)} ancora={link} /> : null;
+  const vant = ad.janela ? null : <Vantagem key="vant" ad={ad} agora={agora} ancora={link} />;
   const semana = <Semana key="semana" dias={ad.semana} ancora={link} />;
   const centro = ponto ?? (cards.tempo?.dados ? { lat: cards.tempo.dados.lat, lon: cards.tempo.dados.lon } : null);
   const mapaSit = <MapaSituacao key="situacao" cards={cards} centro={centro} casa={casa} abertoInicial={modo !== "normal"} />;
-  const secoes = modo === "crise"
-    ? [cad, brief, seguir, mapaSit, fon, prox, diar,
-      <details key="matriz" className="vg-mais vg-matriz-recolhida"><summary>{`Domínios: todos os ${lista.length}`}</summary>{matriz}</details>, mais]
-    : modo === "atencao" ? [brief, prep, prep && preparo, mapaSit, cad, matriz, prox, semana, fon, diar, mais]
-      : modo === "preparar" ? [prep, preparo, prox, mapaSit, semana, brief, matriz, cad, fon, diar, mais]
-        : [brief, vant, matriz, prox, semana, mapaSit, cad, fon, diar, mais];
+  // posicao fixa em qualquer fase (so a enfase muda): cabine de 3 colunas e, embaixo, matriz, diario, fontes e mais
+  const conteudo: Record<Coluna, ReactNode[]> = {
+    alertas: [brief, acoesLista, cad],
+    agora: [<CardsContexto key="cards" estado={estado} cards={cards} agora={agora} />, mapaSit],
+    vem: [prep, seguir, prox, semana, vant],
+  };
+  const foco = FOCO[fase];
   return (
-    <section className={`visao modo-${modo}`} data-modo={modo} aria-labelledby="tit-visao">
+    <section className={`visao modo-${modo} fase-${fase}`} data-modo={modo} data-fase={fase} aria-labelledby="tit-visao">
       <h2 id="tit-visao">Visão geral</h2>
-      <CardsContexto estado={estado} cards={cards} agora={agora} />
-      {secoes}
+      <div className="vg-cabine">
+        {COLUNAS.map((col) => (
+          <section key={col.chave} className={`vg-col vg-col-${col.chave}${foco === col.chave ? " foco" : ""}`} aria-labelledby={`vg-col-${col.chave}`}>
+            <h3 className="vg-col-tit" id={`vg-col-${col.chave}`}>
+              {col.titulo}{foco === col.chave && <span className="vg-col-foco">{`em foco · ${ROTULO_FASE[fase]}`}</span>}
+            </h3>
+            {conteudo[col.chave]}
+          </section>
+        ))}
+      </div>
+      {matriz}{diar}{fon}{mais}
     </section>
   );
 }

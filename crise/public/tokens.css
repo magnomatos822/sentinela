@@ -11,6 +11,8 @@
   --texto: #0f141a; --fraco: #5b6573; --acento: #1a56db; --acento-bg: #e8effd;
   --n0: #15803d; --n1: #8a6200; --n2: #c2410c; --n3: #b91c1c;
   --n0-bg: #ecf8f0; --n1-bg: #fff8db; --n2-bg: #fff0e6; --n3-bg: #fdecec;
+  /* selo preenchido: claro -> medio -> escuro (quem nao distingue matiz le a escala pela claridade); -t = tinta sobre ele */
+  --n1-f: #fde047; --n2-f: #f97316; --n3-f: #991b1b; --n1-t: #0f141a; --n2-t: #0f141a; --n3-t: #ffffff;
   --sos: #d11f1f; --laranja: #c2410c; --sobre-cor: #ffffff; --sombra: none; --sombra-alta: 0 4px 16px rgba(15, 20, 26, .12);
   --raio: 8px; --raio-p: 6px; /* superficies planas: sombra so em menu ou janela que flutua (--sombra-alta) */
   /* categorias de ponto */
@@ -23,6 +25,7 @@
     --texto: #eef1f5; --fraco: #98a2b0; --acento: #7aa7ff; --acento-bg: #1a2741;
     --n0: #4ccb7f; --n1: #f5d04a; --n2: #ff9a3d; --n3: #ff6262;
     --n0-bg: #11241a; --n1-bg: #29250f; --n2-bg: #2d1d10; --n3-bg: #2f1617;
+    --n1-f: #facc15; --n2-f: #f97316; --n3-f: #991b1b; --n1-t: #0d1015; --n2-t: #0d1015; --n3-t: #ffffff;
     --sos: #e03131; --laranja: #ff8a3d; --sobre-cor: #0d1015; --sombra: none; --sombra-alta: 0 8px 24px rgba(0, 0, 0, .45);
     --c-saude: #ff7a7a; --c-policia: #7aa7ff; --c-farmacia: #4ccb8f; --c-posto: #f0b33f; --c-transp: #b49bff; --c-bomb: #ff9a63;
     color-scheme: dark;
@@ -33,6 +36,7 @@
   --texto: #eef1f5; --fraco: #98a2b0; --acento: #7aa7ff; --acento-bg: #1a2741;
   --n0: #4ccb7f; --n1: #f5d04a; --n2: #ff9a3d; --n3: #ff6262;
   --n0-bg: #11241a; --n1-bg: #29250f; --n2-bg: #2d1d10; --n3-bg: #2f1617;
+  --n1-f: #facc15; --n2-f: #f97316; --n3-f: #991b1b; --n1-t: #0d1015; --n2-t: #0d1015; --n3-t: #ffffff;
   --sos: #e03131; --laranja: #ff8a3d; --sobre-cor: #0d1015; --sombra: none; --sombra-alta: 0 8px 24px rgba(0, 0, 0, .45);
   --c-saude: #ff7a7a; --c-policia: #7aa7ff; --c-farmacia: #4ccb8f; --c-posto: #f0b33f; --c-transp: #b49bff; --c-bomb: #ff9a63;
   color-scheme: dark;

@@ -8,6 +8,7 @@ import { infraCard, riscosCard, saudeCard } from "./teste/blocos";
 import { estadoTeste } from "./teste/dados";
 import { marCosta } from "./teste/mar";
 import { tempoCard } from "./teste/tempo";
+import { posicoes } from "./teste/cabine";
 import { acoes, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, validos, type Cards } from "./visao";
 
 const AGORA = Date.parse("2026-11-10T15:00:00Z");
@@ -103,14 +104,15 @@ describe("visão geral: tela", () => {
     expect(container.querySelector(".vg-fontes")?.textContent).toMatch(/fontes respondendo/);
     await waitFor(() => expect(container.querySelectorAll(".vg-tira").length).toBe(2));
     expect(container.querySelector(".vg-dom a")?.getAttribute("href")).toMatch(/^#sec-\d\d$/);
-    // nivel Atencao: por que o nivel, falhas em cadeia, dominios fora do normal, proximas 48 h, fontes;
-    // tendencias e copias so em "ver mais" (recolhido)
-    const ordem = [...container.querySelectorAll(".visao > section, .visao > div, .visao > details")].map((n) => n.className.split(" ").find((x) => x.startsWith("vg-")) ?? n.className);
-    expect(ordem.slice(0, 7)).toEqual(["vg-cards", "vg-brief", "vg-situacao", "vg-cadeia-vazia", "vg-matriz", "vg-48", "vg-fontes"]);   // linhas vitais sempre no topo
+    // cabine: tres colunas fixas e, embaixo, matriz, fontes; tendencias e copias so em "ver mais" (recolhido, por ultimo)
+    const pos = posicoes(container);
+    expect(pos.colunas).toEqual(["vg-col-alertas", "vg-col-agora", "vg-col-vem"]);
+    expect(pos.agora[0]).toBe("vg-cards");   // linhas vitais sempre no topo da coluna Agora
+    expect(pos.baixo.slice(0, 2)).toEqual(["vg-matriz", "vg-fontes"]);
     const mais = container.querySelector<HTMLDetailsElement>(".vg-mais");
     if (mais) {
       expect(mais.open).toBe(false);
-      expect(ordem.at(-1)).toBe("vg-mais");
+      expect(pos.baixo.at(-1)).toBe("vg-mais");
     }
   });
 
@@ -123,12 +125,8 @@ describe("visão geral: tela", () => {
 
 describe("visão geral: falhas em cadeia e modos da tela", () => {
   const H = 3_600_000;
-  // cards por contexto ficam sempre no topo (conferido aqui); a ordem que muda com o modo e a do resto
-  const ordemDe = (c: HTMLElement) => {
-    const todas = [...c.querySelectorAll(".visao > section, .visao > div, .visao > details")].map((n) => n.className.split(" ").find((x) => x.startsWith("vg-")) ?? n.className);
-    expect(todas[0]).toBe("vg-cards");
-    return todas.slice(1);
-  };
+  // posicao fixa em qualquer fase (cabine, fase.ts): so a coluna em foco muda; secoes opcionais aparecem no proprio lugar
+  const FIXAS = { agora: ["vg-cards", "vg-situacao"], vem: ["vg-48", "vg-semana"] };
   function energiaEmQueda() {
     const e = infraCard().energia!;
     const serie = Array.from({ length: 13 }, (_, i) => {
@@ -145,14 +143,21 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
   it("normal: layout de sempre e uma linha dizendo que não há falha em cadeia", () => {
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={cards({ avisos: p(avisos({ ativos: [] })) })} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("normal");
-    expect(ordemDe(container).slice(0, 7)).toEqual(["vg-brief", "vg-matriz", "vg-48", "vg-semana", "vg-situacao", "vg-cadeia-vazia", "vg-fontes"]);
+    const pos = posicoes(container);
+    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia-vazia"], ...FIXAS, foco: null });
+    expect(pos.baixo.slice(0, 2)).toEqual(["vg-matriz", "vg-fontes"]);
+    expect(container.querySelector(".visao")?.getAttribute("data-fase")).toBe("normal");
     expect(screen.getByText("Nenhuma falha em cadeia detectada nas fontes monitoradas.")).toBeTruthy();
   });
 
   it("atenção: aviso do INMET vira origem, cadeia logo abaixo do briefing e matriz só com o que está fora do normal", () => {
     const { container } = render(<VisaoGeral estado={estadoTeste()} cards={cards()} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("atencao");
-    expect(ordemDe(container).slice(0, 4)).toEqual(["vg-brief", "vg-situacao", "vg-cadeia", "vg-matriz"]);
+    const pos = posicoes(container);
+    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia"], ...FIXAS, foco: "vg-col-alertas" });
+    expect(pos.baixo[0]).toBe("vg-matriz");
+    expect(container.querySelector(".visao")?.getAttribute("data-fase")).toBe("resposta");
+    expect(container.querySelector(".vg-col.foco .vg-col-foco")?.textContent).toBe("em foco · Resposta");
     expect(container.querySelector(".vg-origem")?.textContent).toContain("Aviso do INMET: Acumulado de Chuva (Perigo Potencial)");
     expect(container.querySelector(".vg-ef .vg-estado")?.textContent).toBe("Provável");
     expect(container.querySelector(".vg-matriz .amb-tit")?.textContent).toBe("Domínios fora do normal");
@@ -164,7 +169,10 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
     const c = cards({ avisos: p(avisos({ ativos: [] })), infra: p(infraCard({ energia: energiaEmQueda() })), conectividade: ioda });
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={c} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("crise");
-    expect(ordemDe(container).slice(0, 6)).toEqual(["vg-cadeia", "vg-brief", "vg-situacao", "vg-fontes", "vg-48", "vg-mais"]);
+    // mesma posicao do modo normal: a crise so poe o foco em Alertas e acoes
+    const pos = posicoes(container);
+    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia"], ...FIXAS, foco: "vg-col-alertas" });
+    expect(pos.baixo.slice(0, 2)).toEqual(["vg-matriz", "vg-fontes"]);
     expect(screen.getByText("Energia e internet caíram juntas na região: apagão regional provável.")).toBeTruthy();
     expect(container.querySelector(".vg-origem")?.textContent).toContain("Há ~2 h (estimado pela série do ONS)");
     // faixas na ordem de criticidade; Vida primeiro
@@ -172,18 +180,16 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
       .toEqual(["Vida e segurança", "Comunicação e serviços", "Mobilidade", "Comida e abastecimento"]);
     expect(container.querySelector(".vg-ef.n1 .vg-estado")?.textContent).toBe("Confirmado");   // celular: internet caiu
     expect(screen.getByText(/^4 h após a queda: faltam ~2 h/)).toBeTruthy();                    // geladeira
-    // as acoes de Vida ficam na cadeia e nao se repetem em "O que fazer agora"
+    // as acoes de Vida ficam na cadeia e nao se repetem em "O que fazer"
     expect(screen.getAllByText(/^Confira a bateria do aparelho/)).toHaveLength(1);
-    expect([...container.querySelectorAll(".vg-fazer li")].some((li) => li.textContent?.startsWith("Confira a bateria"))).toBe(false);
+    expect([...container.querySelectorAll(".vg-acoes li")].some((li) => li.textContent?.includes("Confira a bateria"))).toBe(false);
     // em crise: 2 efeitos por faixa a mostra (o resto atras do botao) e a nota recolhida em "Como ler"
     expect(container.querySelectorAll(".vg-faixa-vida > ul:not([hidden]) > li")).toHaveLength(2);
     expect(container.querySelector<HTMLDetailsElement>("details.vg-cadeia-nota")?.open).toBe(false);
     expect([...container.querySelectorAll(".vg-lista-ev li")].every((li) => !li.textContent?.includes("·"))).toBe(true);
     expect(container.querySelector(".vg-lista-ev")?.classList.contains("visivel")).toBe(true);
     expect(container.querySelector(".vg-trilha")).toBeNull();
-    const matriz = container.querySelector<HTMLDetailsElement>(".vg-matriz-recolhida");
-    expect(matriz?.open).toBe(false);
-    expect(matriz?.querySelector(".vg-matriz")).toBeTruthy();
+    expect(container.querySelector(".vg-matriz .amb-tit")?.textContent).toBe("Domínios fora do normal");   // no lugar, so o anormal
     // a cadeia nao muda o nivel exibido
     expect(container.querySelector(".vg-brief .vg-cab .vg-estado")?.textContent).toBe("Normal");
   });

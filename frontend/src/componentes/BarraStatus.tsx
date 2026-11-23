@@ -1,7 +1,10 @@
 // Barra de status fixa no topo (no lugar da faixa de ameaca): o que um operador olha primeiro, sempre visivel.
-// Nivel geral com forma, alarmes novos, contagem do Prepare-se, lugar e hora, fontes respondendo e conexao.
+// Nivel geral com forma, fase da operacao (fase.ts), alarmes novos, contagem do Prepare-se, lugar e hora, fontes respondendo e conexao.
 import { useEffect, useState } from "react";
 import { adiante, entradaDosCards, idaParaCasa, luzDosCards, duracao, hora } from "../adiante";
+import { cadeias, modoVisao } from "../cascata";
+import { lerDiario } from "../ciencia";
+import { ROTULO_FASE, faseOperacao } from "../fase";
 import { Icone } from "../icones";
 import { cls, type Estado, type Ponto } from "../tipos";
 import { fontes, validos, type Cards } from "../visao";
@@ -17,8 +20,8 @@ export function useAgora(passoMs = 30_000) {
   return agora;
 }
 
-export function BarraStatus({ estado, cards = {}, lugar, pos = null, casa = null, offline = false, novos = 0, agora: agoraFixo }: {
-  estado: Estado; cards?: Cards; lugar: string; pos?: Ponto | null; casa?: Ponto | null; offline?: boolean; novos?: number; agora?: number;
+export function BarraStatus({ estado, cards = {}, lugar, lugarChave = "minha", pos = null, casa = null, offline = false, novos = 0, agora: agoraFixo }: {
+  estado: Estado; cards?: Cards; lugar: string; lugarChave?: string; pos?: Ponto | null; casa?: Ponto | null; offline?: boolean; novos?: number; agora?: number;
 }) {
   const relogio = useAgora();
   const agora = agoraFixo ?? relogio;
@@ -29,12 +32,18 @@ export function BarraStatus({ estado, cards = {}, lugar, pos = null, casa = null
   const ad = (estado.geral ?? 0) < 3
     ? adiante({ entrada: entradaDosCards(c), agora, luz: luzDosCards(c, agora), ida: idaParaCasa(pos, casa) }) : null;
   const j = ad?.janela;
+  // fase da operacao (faixa mestre): o mesmo calculo da Visao geral (fase.ts)
+  const fase = faseOperacao({ geral: estado.geral, modo: modoVisao(estado, cadeias(c, agora)), preparar: ad?.modo === "preparar",
+    diario: lerDiario(lugarChave, agora), agora });
   // tempestade com raios a caminho (observada) vem antes do Prepare-se (previsao)
   const tp = c.tempestade?.dados;
   const cel = tp?.cobertura ? tp.celulas.find((x) => x.chega) : null;
   return (
     <div className={`geral barra-status ${cls(estado.geral)}`} role="status">
       <EstadoChip nivel={estado.geral} grande />
+      <span className={`bs-fase fase-${fase}`} title="Fase da operação: muda a ênfase da tela, nunca a posição das seções">
+        {`Fase: ${ROTULO_FASE[fase]}`}
+      </span>
       <span className="geral-resumo">
         {fora.length ? `${fora.length} fora do normal: ${fora.map((s) => s.titulo).join(", ")}` : "Todos os domínios dentro do normal"}
       </span>

@@ -31,6 +31,19 @@ describe("barra de status", () => {
     expect(barra.querySelector(".bs-offline")?.textContent).toBe("sem conexão");
   });
 
+  it("faixa mestre: fase da operação em palavra, ao lado do nível", () => {
+    const um = render(<BarraStatus estado={estadoTeste()} cards={cards()} lugar="x" agora={AGORA} />);
+    expect(um.container.querySelector(".bs-fase")?.textContent).toBe("Fase: Resposta");   // Atencao medido
+    cleanup();
+    const dois = render(<BarraStatus estado={{ ...estadoTeste(), geral: 0 }} cards={cards()} lugar="x" agora={AGORA} />);
+    expect(dois.container.querySelector(".bs-fase")?.textContent).toBe("Fase: Normal");
+    cleanup();
+    // o nivel caiu de Perigo ha 2 h (diario deste lugar): recuperacao
+    localStorage.setItem("sentinela:diario:minha", JSON.stringify({ niveis: {}, entradas: [{ t: AGORA - 2 * 3_600_000, chave: "saude", titulo: "Saúde", de: 3, para: 0 }] }));
+    const tres = render(<BarraStatus estado={{ ...estadoTeste(), geral: 0 }} cards={cards()} lugar="x" agora={AGORA} />);
+    expect(tres.container.querySelector(".bs-fase")?.textContent).toBe("Fase: Recuperação");
+  });
+
   it("prepare-se com o tempo que falta para agir", () => {
     const t = tempoCard();
     t.serie = t.serie.map((h, i) => (i === 33 ? { ...h, chuva: 15 } : h));   // chuva forte daqui a 9 h
