@@ -83,8 +83,11 @@ Regras:
   em teste, com contraste ≥ 4,5:1 dos níveis); claro/grafite seguindo o sistema; cor só para estado, sempre com palavra e
   forma (círculo, triângulo, losango, octógono: `FORMA_NIVEL` em `frontend/src/icones.tsx`, mesmos desenhos de
   `rua/icones.js`, paridade testada). MUI pinta superfícies, chips e células pelos tokens, nunca pela paleta. Referências
-  de sala de controle (ISA-101, ISA-18.2, FEMA Lifelines como referência): só o anormal ganha cor; posição fixa (cards por contexto no
-  topo da Visão geral, na ordem dos contextos); dado velho marcado no lugar (`frescor.ts` / `frescorPacote` no Modo Rua); alarme novo até dar ciência
+  de sala de controle (ISA-101, ISA-18.2, FEMA Lifelines como referência): só o anormal ganha cor; posição fixa (Visão geral em cabine,
+  `frontend/src/fase.ts`: fase da operação na barra e três colunas fixas, Alertas e ações / Agora / O que vem; a fase só
+  muda a ênfase, nunca a posição; cards por contexto no topo de Agora, na ordem dos contextos); acessibilidade visual
+  (WCAG 2.2 AA): selo de Atenção/Alerta/Perigo preenchido do claro ao escuro (`--n1-f..--n3-f`, separação sob daltonismo
+  conferida em `material.test.ts`), marca pequena com forma e tamanho por nível, nada cortado a 320 px; dado velho marcado no lugar (`frescor.ts` / `frescorPacote` no Modo Rua); alarme novo até dar ciência
   (`ciencia.ts`). Mapa novo desenha com `frontend/src/camadas.ts`, não com código próprio.
 - Tempestade e alagamento (11/2026): raios do GOES-19 GLM em `app/raios.py` (thread `Vigia`, leitura por faixas com
   `pyfive`; banda baixa em vigilância, todos os arquivos só no modo ativo) e onde já alagou em `app/alagamentos.py`
