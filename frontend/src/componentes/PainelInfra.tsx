@@ -7,7 +7,7 @@ import { useJanela } from "../janela";
 import { servicosEmCrise } from "../servicos";
 import type { Agua, Alimentos, Combustivel, Conectividade, Energia, InfraCard, Ponto, RadarTrafego, SaudeCard, Vias } from "../tipos";
 import { MapaVias, classeVia } from "./MapaVias";
-import { Atencao, Bloco } from "./blocosAmbiente";
+import { Atencao, Bloco, idBloco } from "./blocosAmbiente";
 import { nomeProprio } from "./PainelSaude";
 import { SerieTempo } from "./SerieTempo";
 import { SeloFonte } from "./Estado";
@@ -301,9 +301,9 @@ export function BlocoRadar({ r, agora }: { r: RadarTrafego; agora: number }) {
   );
 }
 
-type Peca = { nivel: number; el: ReactNode };
+type Peca = { chave: string; el: ReactNode };   // chave = bloco do backend (niveis, motivos_bloco)
 
-/** Blocos do card, o que esta fora do normal primeiro (empate: ordem fixa). `internet` vem do PainelConectividade. */
+/** Blocos do card em posicao fixa (ISA-101); o anormal ganha selo e abre sozinho. `internet` vem do PainelConectividade. */
 export function PainelInfra({ dados, erro, internet }: { dados: InfraCard | null; erro: string | null; internet?: Peca }) {
   if (!dados) {
     return (
@@ -316,29 +316,29 @@ export function PainelInfra({ dados, erro, internet }: { dados: InfraCard | null
   const e = dados.erros;
   const agora = Date.parse(dados.atualizado);
   const en = dados.energia;
-  const radarQueda = !!dados.radar?.ativo && (!!dados.radar.estado_trafego?.queda || (dados.radar.operadoras ?? []).some((o) => o.queda));
   const vi = dados.vias;
+  // nivel de cada bloco pela regua do backend (niveis): o painel nao recalcula limiar
+  const nv = (b: string) => dados.niveis?.[b] ?? undefined;
+  const id = (b: string) => idBloco("infra", b);
   const pecas: Peca[] = [
     ...(internet ? [internet] : []),
-    { nivel: Math.max(en?.queda ?? 0, en?.ear && en.ear.pct < 25 ? 1 : 0), el: <Bloco key="energia" titulo="Energia elétrica (ONS)" erro={e.energia} classe="largo">{en && <BlocoEnergia e={en} agora={agora} />}</Bloco> },
-    { nivel: (dados.agua?.agregado_pct ?? 100) < 20 ? 1 : 0, el: <Bloco key="agua" titulo="Água: reservatórios (ANA)" erro={e.agua} classe="largo">{dados.agua && <BlocoAgua a={dados.agua} />}</Bloco> },
-    { nivel: (dados.combustivel?.produtos ?? []).some((x) => x.alerta && (x.variacao_pct ?? 0) >= 10) ? 1 : 0,
-      el: <Bloco key="combustivel" titulo="Combustível (ANP)" erro={e.combustivel}>{dados.combustivel && <BlocoCombustivel c={dados.combustivel} />}</Bloco> },
-    { nivel: 0, el: <Bloco key="alimentos" titulo="Preço dos alimentos (IBGE)" erro={e.alimentos} fechado>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco> },
-    ...(dados.radar && (dados.radar.cobertura || e.radar) ? [{ nivel: radarQueda ? 1 : 0,
-      el: <Bloco key="radar" titulo="Quedas de internet (Cloudflare Radar)" erro={e.radar} classe="largo"><BlocoRadar r={dados.radar} agora={agora} /></Bloco> }] : []),
-    { nivel: vi?.ativo && ((vi.alagamentos ?? 0) > 0 || (vi.interdicoes_novas ?? 0) >= 3) ? 1 : 0,
-      el: <Bloco key="vias" titulo="Vias e trânsito (TomTom)" erro={e.vias} classe="largo">{vi && <BlocoVias v={vi} centro={{ lat: dados.lat, lon: dados.lon }} />}</Bloco> },
-    { nivel: 0, el: <Bloco key="servicos" titulo="Abastecimento perto de você" classe="largo"><BlocoServicos centro={{ lat: dados.lat, lon: dados.lon }} /></Bloco> },
+    { chave: "energia", el: <Bloco key="energia" titulo="Energia elétrica (ONS)" erro={e.energia} classe="largo" nivel={nv("energia")} id={id("energia")}>{en && <BlocoEnergia e={en} agora={agora} />}</Bloco> },
+    { chave: "agua", el: <Bloco key="agua" titulo="Água: reservatórios (ANA)" erro={e.agua} classe="largo" nivel={nv("agua")} id={id("agua")}>{dados.agua && <BlocoAgua a={dados.agua} />}</Bloco> },
+    { chave: "combustivel", el: <Bloco key="combustivel" titulo="Combustível (ANP)" erro={e.combustivel} nivel={nv("combustivel")} id={id("combustivel")}>{dados.combustivel && <BlocoCombustivel c={dados.combustivel} />}</Bloco> },
+    { chave: "alimentos", el: <Bloco key="alimentos" titulo="Preço dos alimentos (IBGE)" erro={e.alimentos} fechado>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco> },
+    ...(dados.radar && (dados.radar.cobertura || e.radar) ? [{ chave: "radar",
+      el: <Bloco key="radar" titulo="Quedas de internet (Cloudflare Radar)" erro={e.radar} classe="largo" nivel={nv("radar")} id={id("radar")}><BlocoRadar r={dados.radar} agora={agora} /></Bloco> }] : []),
+    { chave: "vias", el: <Bloco key="vias" titulo="Vias e trânsito (TomTom)" erro={e.vias} classe="largo" nivel={nv("vias")} id={id("vias")}>{vi && <BlocoVias v={vi} centro={{ lat: dados.lat, lon: dados.lon }} />}</Bloco> },
+    { chave: "servicos", el: <Bloco key="servicos" titulo="Abastecimento perto de você" classe="largo"><BlocoServicos centro={{ lat: dados.lat, lon: dados.lon }} /></Bloco> },
   ];
-  const ordenadas = pecas.map((p, i) => ({ p, i })).sort((a, b) => b.p.nivel - a.p.nivel || a.i - b.i).map((x) => x.p);
   return (
     <div className="ambiente">
-      <Atencao motivos={dados.motivos} nivel={dados.nivel} />
+      <Atencao motivos={dados.motivos} nivel={dados.nivel} porBloco={dados.motivos_bloco} card="infra" alvos={pecas.map((p) => p.chave)} />
       <div className="amb-grade">
-        {ordenadas.map((p) => p.el)}
+        {pecas.map((p) => p.el)}
         <Bloco titulo="Fontes e método" fechado>
           <div className="sub">
+            {internet && "Internet: medida própria da rede do servidor, visão regional pela IODA, Cinturão Digital (ETICE, só no Ceará) e clima espacial da NOAA. "}
             Carga verificada e programada pelo ONS (a cada 30 min, ~1 min de atraso) e energia armazenada diária do subsistema;
             reservatórios pelo SAR da ANA (medição diária, data em cada linha); combustível pelo levantamento semanal da ANP;
             alimentos pelo IPCA mensal do IBGE; trânsito pelo TomTom; estabelecimentos pelo OpenStreetMap.

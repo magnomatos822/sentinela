@@ -1,7 +1,7 @@
 import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import type { Detalhe, MarCosta } from "../tipos";
 import { useJanela } from "../janela";
-import { Atencao, Bloco } from "./blocosAmbiente";
+import { Atencao, Bloco, Reserva } from "./blocosAmbiente";
 import { BlocoMaregrafo, BlocoTsunami } from "./CostaMedida";
 import { BlocoEmbarcacoes } from "./Embarcacoes";
 import { SerieTempo } from "./SerieTempo";
@@ -41,19 +41,12 @@ export function Medida({ rotulo, valor, detalhe, dir, deOndeVem = true }: {
 const fmt = (v: number | null | undefined, casas: number, u: string) => (v == null ? "—" : `${v.toFixed(casas)} ${u}`);
 
 export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; erro: string | null; detalhes: Detalhe[] }) {
-  if (!dados) {
-    return (
-      <>
-        <div className="sub">{erro ? `mar para sua localização indisponível (${erro}) · mostrando a última coleta` : "buscando condições do mar…"}</div>
-        <ul>{detalhes.map((d, i) => <li key={i}>{d.t}</li>)}</ul>
-      </>
-    );
-  }
+  const { janela } = useJanela();   // hook antes de qualquer return (regra dos hooks do React)
+  if (!dados) return <Reserva erro={erro} detalhes={detalhes} oque="mar" />;
   if (!dados.litoral) return <div className="amb-na">Longe do mar: este card não se aplica à sua localização.</div>;
 
   const a = dados.agora;
   const agora = Date.parse(dados.atualizado);
-  const { janela } = useJanela();
   const titulo = janela === "7d" ? "7 dias atrás até 7 à frente (limite da previsão)" : "24 h atrás até 72 h à frente";
   const pts = (k: "mare" | "onda" | "swell" | "vento" | "rajada") => dados.serie.map((p) => ({ t: Date.parse(p.t), v: p[k] }));
   // em 7 dias sao ~50 extremos: todos ganham o ponto, so os das proximas 72 h ganham horario (o que se planeja)
@@ -64,7 +57,7 @@ export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; e
   });
   return (
     <div className="mar">
-      <Atencao motivos={dados.motivos} nivel={dados.nivel} />
+      <Atencao motivos={dados.motivos} nivel={dados.nivel} porBloco={dados.motivos_bloco} />
       <div className="mar-agora">
         <Medida rotulo="Ondas" valor={fmt(a?.onda, 1, "m")} detalhe={a?.onda_periodo != null ? `período ${a.onda_periodo.toFixed(0)} s` : undefined} dir={a?.onda_dir} />
         <Medida rotulo="Swell" valor={fmt(a?.swell, 1, "m")} detalhe={a?.swell_periodo != null ? `período ${a.swell_periodo.toFixed(0)} s` : undefined} dir={a?.swell_dir} />

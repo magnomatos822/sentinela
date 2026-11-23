@@ -142,10 +142,15 @@ def motivos_chuva(c):
     return []
 
 
+def motivos_por_bloco(r):
+    """Fonte unica dos motivos, por bloco (a mesma chave de BLOCOS); `avaliar` so junta."""
+    return {"sismos": ambiente.motivos_sismos(r.get("sismos")), "fogo": ambiente.motivos_fogo(r.get("fogo")),
+            "rios": ambiente.motivos_rios(r.get("rios")), "desastres": motivos_desastres(r.get("desastres")),
+            "chuva": motivos_chuva(r.get("chuva")), "chuva_municipal": observatorio.motivos_chuva(r.get("chuva_municipal"))}
+
+
 def avaliar(r):
-    return ambiente.consolidar(ambiente.motivos_sismos(r.get("sismos")) + ambiente.motivos_fogo(r.get("fogo"))
-                               + ambiente.motivos_rios(r.get("rios")) + motivos_desastres(r.get("desastres"))
-                               + motivos_chuva(r.get("chuva")) + observatorio.motivos_chuva(r.get("chuva_municipal")))
+    return ambiente.consolidar(ambiente.juntar(motivos_por_bloco(r)))
 
 
 BLOCOS = {"sismos": lambda la, lo, j: ambiente.sismos(la, lo), "fogo": lambda la, lo, j: ambiente.fogo(la, lo),
@@ -159,7 +164,7 @@ OPCIONAIS = ("fogo", "chuva_municipal", "ocorrencias", "recursos")
 
 
 def para_ponto(lat, lon, janela="24h"):
-    return ambiente.consultar("riscos", lat, lon, janela, BLOCOS, avaliar, opcionais=OPCIONAIS)
+    return ambiente.consultar("riscos", lat, lon, janela, BLOCOS, avaliar, opcionais=OPCIONAIS, por_bloco=motivos_por_bloco)
 
 
 def resumo(r):

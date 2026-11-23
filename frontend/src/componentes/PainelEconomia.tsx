@@ -3,7 +3,7 @@
 import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from "@mui/material";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Detalhe, EconomiaCard, ItemCesta, Nivel } from "../tipos";
-import { Atencao, Bloco, Reserva } from "./blocosAmbiente";
+import { Atencao, Bloco, Reserva, idBloco } from "./blocosAmbiente";
 import { EstadoChip } from "./Estado";
 import { Faisca } from "./Tendencias";
 
@@ -169,7 +169,7 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
   const { safra: s, macro: m, mundo: mu, cesta: c, pagamentos: p } = dados;
   return (
     <div className="ambiente economia">
-      <Atencao motivos={dados.motivos} nivel={dados.nivel} />
+      <Atencao motivos={dados.motivos} nivel={dados.nivel} porBloco={dados.motivos_bloco} card="economia" alvos={["pagamentos", "safra", "macro"]} />
       <Cadeia e={dados} />
       {dados.recomendacoes.length > 0 && (
         <section className="saude-hoje" aria-label="O que fazer">
@@ -180,14 +180,14 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
         </section>
       )}
       <div className="amb-grade">
-        <Bloco titulo="Conseguir pagar: Pix, cartão e maquininhas" erro={e.pagamentos} classe="largo">{p && <Pagamentos p={p} />}</Bloco>
+        <Bloco titulo="Conseguir pagar: Pix, cartão e maquininhas" erro={e.pagamentos} classe="largo" nivel={dados.niveis?.pagamentos} id={idBloco("economia", "pagamentos")}>{p && <Pagamentos p={p} />}</Bloco>
         <Bloco titulo="Sua cesta (IPCA por item)" erro={e.cesta} classe="largo">
           {c && (c.cobertura ? <Cesta c={c} /> : <div className="amb-na">Fonte não cobre sua região: o IPCA é só do Brasil.</div>)}
         </Bloco>
         <Bloco titulo="Orçamento da sua casa" classe="largo">
           {c?.cobertura && c.itens ? <Orcamento itens={c.itens} /> : <div className="amb-na">Precisa do IPCA da sua cidade (só Brasil).</div>}
         </Bloco>
-        <Bloco titulo="Safra de alimentos (IBGE)" erro={e.safra} fechado>
+        <Bloco titulo="Safra de alimentos (IBGE)" erro={e.safra} fechado nivel={dados.niveis?.safra} id={idBloco("economia", "safra")}>
           {s && (s.cobertura ? (
             <>
               <Tabela rotulo="Safra frente ao ano anterior" colunas={[["Cultura"], ["Variação", "right"], ["Situação"], ["Produção", "right"]]}>
@@ -205,7 +205,7 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
             </>
           ) : <div className="amb-na">Fonte não cobre sua região (só Brasil).</div>)}
         </Bloco>
-        <Bloco titulo="Juros, dólar e inflação (Banco Central)" erro={e.macro} fechado>
+        <Bloco titulo="Juros, dólar e inflação (Banco Central)" erro={e.macro} fechado nivel={dados.niveis?.macro} id={idBloco("economia", "macro")}>
           {m && (m.cobertura ? (
             <>
               <div className="mar-agora">

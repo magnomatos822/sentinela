@@ -825,3 +825,16 @@ color:var(--texto);font:var(--peso-forte) var(--fs-1) var(--fonte);cursor:pointe
 .mar-dif{margin:6px 0;font-size:var(--fs-3);font-weight:var(--peso-forte);color:var(--texto)}
 .mar-tsu-msgs{padding:0}.mar-tsu-msgs li{color:var(--texto)}
 .mar-tsu-evento{color:var(--texto);font-weight:var(--peso-forte)}
+.mar-corrigidas{padding:0;margin:0 0 6px}.mar-corrigidas li{color:var(--texto)}
+
+/* Anatomia do card (blocosAmbiente.tsx): "Por que este nivel" em lista, com a forma de cada motivo e link para o bloco;
+   bloco anormal no proprio lugar (posicao fixa), com selo de nivel no titulo e borda de estado. So o anormal ganha cor. */
+.diagnostico.porque{display:block;padding:12px 14px;border:1px solid var(--c);border-radius:var(--raio-p);background:var(--sup)}
+.porque-cab{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--texto);font-weight:var(--peso-forte)}
+.porque-lista{margin:6px 0 0;padding:0;list-style:none;color:var(--texto);font-weight:var(--peso)}
+.porque-lista li{display:flex;align-items:flex-start;gap:6px;margin:4px 0;line-height:1.45}
+.porque-lista li .ic{width:16px;height:16px;margin-top:2px;color:var(--c)}
+.porque-ver{margin-left:auto;padding-left:8px;white-space:nowrap;font-size:var(--fs-1)}
+.amb-bloco.bloco-anormal{padding:12px 14px;margin:8px 0;border:1px solid var(--c);border-radius:var(--raio-p);box-shadow:inset 3px 0 0 var(--c)}
+.amb-bloco summary .bloco-selo{margin-left:8px;vertical-align:middle}
+@media (forced-colors:active){.amb-bloco.bloco-anormal{border:2px solid CanvasText;box-shadow:none}}

@@ -2,7 +2,7 @@ import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, Ta
 import type { ReactNode } from "react";
 import { useJanela } from "../janela";
 import type { Alagamentos, Chuva, Desastre, Detalhe, RiscosCard } from "../tipos";
-import { Atencao, Bloco, BlocoFogo, BlocoRios, BlocoSismos, Reserva } from "./blocosAmbiente";
+import { Atencao, Bloco, idBloco, BlocoFogo, BlocoRios, BlocoSismos, Reserva } from "./blocosAmbiente";
 import { MapaRiscos } from "./MapaRiscos";
 import { BlocoChuvaMunicipal, BlocoOcorrencias, BlocoRecursos } from "./Observatorio";
 import { nomeProprio } from "./PainelSaude";
@@ -121,17 +121,12 @@ export function PainelRiscos({ dados, erro, detalhes, alagamentos = null }: { da
   const vazios = semOcorrencia(dados);
   const vazio = (trecho: string) => vazios.some((v) => v.startsWith(trecho));
   // nivel de cada bloco pelos mesmos limiares do backend (config.py): o que tem ocorrencia sobe
-  const inc = dados.fogo?.incendios ?? [];
-  const nFogo = inc.some((i) => i.km <= 10) || inc.length >= 5 ? 1 : 0;
-  const nSismo = Math.max(0, ...(dados.sismos ?? []).filter((s) => s.horas <= 24).map((s) => (s.mag >= 6 && s.km <= 300 ? 3 : s.mag >= 4.5 && s.km <= 100 ? 1 : 0)));
-  const r = dados.rios;
-  const nRio = r?.relevante && (r.fator ?? 0) >= 3 && r.pico_m3s >= 100 ? 1 : 0;
-  const nChuva = (dados.chuva?.max_24h ?? 0) >= 100 ? 3 : (dados.chuva?.max_24h ?? 0) >= 60 ? 1 : 0;
-  const nMun = (dados.chuva_municipal?.max_24h ?? 0) >= 100 ? 3 : (dados.chuva_municipal?.max_24h ?? 0) >= 60 ? 1 : 0;
-  const nGdacs = Math.max(0, ...(d?.perto ?? []).map((x) => (x.grau >= 2 ? 3 : x.grau === 1 ? 2 : 0)));   // GDACS laranja = Alerta, vermelho = Perigo
-  const pecas: { nivel: number; el: ReactNode }[] = [];
-  if (e.desastres || !vazio("alertas GDACS")) pecas.push({ nivel: nGdacs, el: (
-    <Bloco key="gdacs" titulo="Desastres perto de você (GDACS)" erro={e.desastres} classe="largo">
+  // nivel de cada bloco pela regua do backend (niveis); posicao fixa: nada muda de lugar com a gravidade (ISA-101)
+  const nv = (b: string) => dados.niveis?.[b] ?? undefined;
+  const id = (b: string) => idBloco("riscos", b);
+  const pecas: { chave: string; el: ReactNode }[] = [];
+  if (e.desastres || !vazio("alertas GDACS")) pecas.push({ chave: "desastres", el: (
+    <Bloco key="gdacs" titulo="Desastres perto de você (GDACS)" erro={e.desastres} classe="largo" nivel={nv("desastres")} id={id("desastres")}>
       {d && (
         <>
           {d.perto.length ? <TabelaDesastres lista={d.perto} rotulo="Desastres perto de você" />
@@ -146,20 +141,19 @@ export function PainelRiscos({ dados, erro, detalhes, alagamentos = null }: { da
       )}
     </Bloco>
   ) });
-  if (e.fogo || !vazio("incêndios")) pecas.push({ nivel: nFogo, el: <Bloco key="fogo" titulo="Incêndios" erro={e.fogo}><BlocoFogo fogo={dados.fogo} janela={janela} /></Bloco> });
-  if (e.sismos || !vazio("sismos")) pecas.push({ nivel: nSismo, el: <Bloco key="sismos" titulo="Sismos" erro={e.sismos}>{dados.sismos && <BlocoSismos sismos={dados.sismos} agora={agora} janela={janela} />}</Bloco> });
-  if (e.chuva || (dados.chuva && !vazio("chuva"))) pecas.push({ nivel: nChuva, el: <Bloco key="cemaden" titulo="Chuva observada (Cemaden)" erro={e.chuva}>{dados.chuva && <BlocoChuva c={dados.chuva} />}</Bloco> });
-  if (e.chuva_municipal || dados.chuva_municipal?.cobertura) pecas.push({ nivel: nMun, el: (
-    <Bloco key="chuvamun" titulo="Chuva nas estações municipais" erro={e.chuva_municipal}>{dados.chuva_municipal?.cobertura && <BlocoChuvaMunicipal c={dados.chuva_municipal} />}</Bloco>
+  if (e.fogo || !vazio("incêndios")) pecas.push({ chave: "fogo", el: <Bloco key="fogo" titulo="Incêndios" erro={e.fogo} nivel={nv("fogo")} id={id("fogo")}><BlocoFogo fogo={dados.fogo} janela={janela} /></Bloco> });
+  if (e.sismos || !vazio("sismos")) pecas.push({ chave: "sismos", el: <Bloco key="sismos" titulo="Sismos" erro={e.sismos} nivel={nv("sismos")} id={id("sismos")}>{dados.sismos && <BlocoSismos sismos={dados.sismos} agora={agora} janela={janela} />}</Bloco> });
+  if (e.chuva || (dados.chuva && !vazio("chuva"))) pecas.push({ chave: "chuva", el: <Bloco key="cemaden" titulo="Chuva observada (Cemaden)" erro={e.chuva} nivel={nv("chuva")} id={id("chuva")}>{dados.chuva && <BlocoChuva c={dados.chuva} />}</Bloco> });
+  if (e.chuva_municipal || dados.chuva_municipal?.cobertura) pecas.push({ chave: "chuva_municipal", el: (
+    <Bloco key="chuvamun" titulo="Chuva nas estações municipais" erro={e.chuva_municipal} nivel={nv("chuva_municipal")} id={id("chuva_municipal")}>{dados.chuva_municipal?.cobertura && <BlocoChuvaMunicipal c={dados.chuva_municipal} />}</Bloco>
   ) });
-  if (e.rios || !vazio("rios")) pecas.push({ nivel: nRio, el: <Bloco key="rios" titulo="Rios e cheias" erro={e.rios}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco> });
-  const ordenadas = pecas.map((p, i) => ({ p, i })).sort((a, b) => b.p.nivel - a.p.nivel || a.i - b.i).map((x) => x.p);
+  if (e.rios || !vazio("rios")) pecas.push({ chave: "rios", el: <Bloco key="rios" titulo="Rios e cheias" erro={e.rios} nivel={nv("rios")} id={id("rios")}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco> });
   return (
     <div className="ambiente">
-      <Atencao motivos={dados.motivos} nivel={dados.nivel} />
+      <Atencao motivos={dados.motivos} nivel={dados.nivel} porBloco={dados.motivos_bloco} card="riscos" alvos={pecas.map((p) => p.chave)} />
       <div className="amb-grade">
         <section className="amb-bloco largo"><MapaRiscos dados={dados} /></section>
-        {ordenadas.map((p) => p.el)}
+        {pecas.map((p) => p.el)}
         {(e.ocorrencias || dados.ocorrencias?.cobertura) && (
           <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias} fechado>
             {dados.ocorrencias?.cobertura && <BlocoOcorrencias o={dados.ocorrencias} />}

@@ -12,7 +12,8 @@ afterEach(() => {
 describe("PainelTempo", () => {
   it("agora, motivos, graficos da janela, 7 dias e UV", () => {
     const { container } = render(<PainelTempo dados={tempoCard()} erro={null} detalhes={[]} />);
-    expect(container.querySelector(".diagnostico")?.textContent).toBe("Atenção: chuva de até 60 mm prevista (amanhã).");
+    expect(container.querySelector(".porque-cab .vg-estado")?.textContent).toBe("Atenção");
+    expect([...container.querySelectorAll(".porque-lista li")].map((li) => li.textContent)).toEqual(["Chuva de até 60 mm prevista (amanhã)"]);
     expect(container.querySelector(".tempo-temp")?.textContent).toBe("29 °C");
     expect(screen.getByText("Parcialmente nublado", { selector: ".tempo-cond" })).toBeTruthy();
     expect(screen.getByText("sensação 33 °C")).toBeTruthy();

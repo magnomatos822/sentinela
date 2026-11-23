@@ -12,9 +12,9 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import cache, local, maregrafos, tsunami
+from . import ambiente, cache, local, maregrafos, tsunami
 from .config import (AMARELO, JANELAS, MAR_AVANCO_MARE_FRACAO, MAR_AVANCO_ONDA_M, MAR_CACHE_S, MAR_LITORAL_KM,
-                     MAR_MAX_FUTURO_H, MAR_RESSACA_M, MAR_SIZIGIA_DIAS, VERDE, VERMELHO)
+                     MAR_MAX_FUTURO_H, MAR_RESSACA_M, MAR_SIZIGIA_DIAS, VERMELHO)
 from .util import dist_km, get_json, previsao, reidratar_datas
 
 MARINHO = "https://marine-api.open-meteo.com/v1/marine"
@@ -136,17 +136,18 @@ def montar(lat, lon, d_mar, d_vento, agora, janela="24h"):
     }
 
 
-def avaliar(m, agora):
-    """(nivel, motivos): ressaca nas proximas 24 h; avanco do mar (onda alta + mare alta + sizigia)."""
+def motivos_por_bloco(m, agora):
+    """Fonte unica dos motivos, por bloco: ondas (ressaca nas proximas 24 h) e avanco do mar (onda alta + mare alta +
+    sizigia). `avaliar` so junta."""
     if not m.get("litoral"):
-        return VERDE, []
-    motivos = []
+        return {}
+    ondas, avanco = [], []
     prox24 = [p for p in m["serie"] if agora <= p["t"] <= agora + timedelta(hours=24)]
     onda24 = max((p["onda"] for p in prox24 if isinstance(p["onda"], (int, float))), default=None)
     if onda24 is not None and onda24 >= MAR_RESSACA_M[1]:
-        motivos.append((previsao(VERMELHO), f"ondas de até {onda24:.1f} m nas próximas 24 h"))   # previsao: no maximo Alerta
+        ondas.append((previsao(VERMELHO), f"ondas de até {onda24:.1f} m nas próximas 24 h"))   # previsao: no maximo Alerta
     elif onda24 is not None and onda24 >= MAR_RESSACA_M[0]:
-        motivos.append((AMARELO, f"ressaca: ondas de até {onda24:.1f} m nas próximas 24 h"))
+        ondas.append((AMARELO, f"ressaca: ondas de até {onda24:.1f} m nas próximas 24 h"))
     futuras = [p for p in m["serie"] if p["t"] >= agora]
     preamar_max = max((p["mare"] for p in futuras if isinstance(p["mare"], (int, float))), default=None)
     if m["sizigia"]["ativa"] and preamar_max and preamar_max > 0:
@@ -155,11 +156,15 @@ def avaliar(m, agora):
             hora = next((p for p in futuras if isinstance(p["onda"], (int, float)) and isinstance(p["mare"], (int, float))
                          and p["onda"] >= onda_min and p["mare"] >= limite), None)
             if hora:
-                motivos.append((niv, f"risco de avanço do mar: ondas de {hora['onda']:.1f} m com maré alta de sizígia "
-                                     f"({hora['t'].strftime('%d/%m %H:%M')})"))
+                avanco.append((niv, f"risco de avanço do mar: ondas de {hora['onda']:.1f} m com maré alta de sizígia "
+                                    f"({hora['t'].strftime('%d/%m %H:%M')})"))
                 break
-    nivel = max((n for n, _ in motivos), default=VERDE)
-    return nivel, [t for _, t in sorted(motivos, key=lambda x: -x[0])]
+    return {"ondas": ondas, "avanco": avanco}
+
+
+def avaliar(m, agora):
+    """(nivel, motivos): a juncao de `motivos_por_bloco`, do mais grave para o menos."""
+    return ambiente.consolidar(ambiente.juntar(motivos_por_bloco(m, agora)))
 
 
 def para_ponto(lat, lon, agora=None, janela="24h"):
@@ -183,14 +188,17 @@ def medicao(v, lat, lon, agora):
     tsunami (mensagens oficiais e DART). So no litoral e so contexto: o nivel do card continua o de `avaliar`."""
     if not v.get("litoral"):
         return v
-    return {**v, "maregrafo": maregrafos.para_ponto(lat, lon, v.get("serie") or [], agora), "tsunami": tsunami.para_ponto(lat, lon, agora)}
+    return {**v, "maregrafo": maregrafos.para_ponto(lat, lon, v.get("serie") or [], agora, v.get("proximas_mares")), "tsunami": tsunami.para_ponto(lat, lon, agora)}
 
 
 def _calcular(lat, lon, janela, agora):
     d_mar, d_vento = buscar(lat, lon, janela)
     m = montar(lat, lon, d_mar, d_vento, agora, janela)
-    nivel, motivos = avaliar(m, agora)
-    saida = {"lat": lat, "lon": lon, "janela": janela, **m, "nivel": nivel, "motivos": motivos, "atualizado": agora}
+    grupos = motivos_por_bloco(m, agora)
+    nivel, motivos = ambiente.consolidar(ambiente.juntar(grupos))
+    niveis, motivos_bloco = ambiente.detalhar(grupos)
+    saida = {"lat": lat, "lon": lon, "janela": janela, **m, "nivel": nivel, "motivos": motivos, "atualizado": agora,
+             "niveis": niveis, "motivos_bloco": motivos_bloco}
     return saida
 
 

@@ -20,7 +20,17 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   `app/tempo.py`: Open-Meteo Forecast com `timezone=auto`, agora + séries + 7 dias + UV; nível nas próximas 48 h
   com chuva, neve, rajada, calor, frio extremo e granizo), riscos naturais
   (`/api/riscos?lat&lon`, `app/riscos.py`), saúde (`/api/saude-local?lat&lon`, `app/saude.py`; `/api/saude` é o
-  healthcheck), mar e costa (`/api/mar?lat&lon`, `app/mar.py`; embarcações AIS em `/api/embarcacoes?lat&lon`, `app/embarcacoes.py`: aisstream.io com `AISSTREAM_KEY`, uma conexão WebSocket contínua assina retângulos em volta dos pontos pedidos nos últimos 30 min — centro arredondado a 0,1° —, navios em memória por MMSI; informativo, socorro AIS 970/972/974 só destacado; cobertura de antenas voluntárias: em 11/2026 zero navios no Ceará, 35 em Santos em 3 min, e o painel diz "nenhum receptor cobre esta orla" em vez de lista vazia) e conectividade (`/api/conectividade?lat&lon`: a
+  healthcheck), mar e costa (`/api/mar?lat&lon`, `app/mar.py`; só no litoral, dois blocos medidos que nunca mudam o nível:
+  **nível do mar medido** no marégrafo da IOC/UNESCO mais próximo (`app/maregrafos.py`: até 50 km, estação sem leitura há
+  mais de 6 h é pulada; a lista global é baixada e a mais perto escolhida no servidor; uso não comercial), com o
+  deslocamento de horário que melhor encaixa a curva medida na do modelo (±2 h, em torno da média de cada uma; só com
+  encaixe bom — erro ≤ 15% da amplitude — e diferença ≥ 10 min), as próximas marés no horário provável e a amplitude
+  medida x prevista. Comparar hora a hora foi descartado: o erro de horário do modelo (35 min em Fortaleza, 11/2026)
+  virava "50 cm abaixo" num dia calmo (fixture de regressão em `tests/fixtures/costa`); elevação persistente do nível
+  médio não aparece. **Tsunami** (`app/tsunami.py`): mensagens do NTWC e do PTWC (NOAA) das últimas 24 h, com tipo e
+  distância (nunca "afeta você" pelo nome do país), e as 3 estações DART mais próximas **do mesmo oceano** (`bacia`,
+  aproximada por faixas ao longo das Américas, África e Ásia/Austrália, testada com cidades dos três oceanos), com modo
+  evento (medida de 1 min ou 15 s); o nível de tsunami continua vindo do GDACS em Riscos. embarcações AIS em `/api/embarcacoes?lat&lon`, `app/embarcacoes.py`: aisstream.io com `AISSTREAM_KEY`, uma conexão WebSocket contínua assina retângulos em volta dos pontos pedidos nos últimos 30 min — centro arredondado a 0,1° —, navios em memória por MMSI; informativo, socorro AIS 970/972/974 só destacado; cobertura de antenas voluntárias: em 11/2026 zero navios no Ceará, 35 em Santos em 3 min, e o painel diz "nenhum receptor cobre esta orla" em vez de lista vazia) e conectividade (`/api/conectividade?lat&lon`: a
   rede medida é a do servidor; a visão regional da IODA é o estado/província do usuário — polígono em
   `app/dados/regioes.json`, Natural Earth admin-1 com ISO 3166-2, casado com a IODA pelo `ne_region_id` = `diss_me`
   — e o país; o Cinturão Digital/ETICE só aparece com o ponto em `ETICE_COBERTURA` = `BR-CE`). `local.regiao(lat, lon)`

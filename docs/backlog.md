@@ -45,3 +45,19 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   - Não testado: **Fogo Cruzado** (tiroteios georreferenciados em tempo real, API com cadastro gratuito; cobertura
     conhecida Grande Rio, Recife, Salvador e Belém, sem Fortaleza).
   Reavaliar se surgir licença do ACLED, cobertura do Fogo Cruzado onde há usuários, ou fonte oficial aberta.
+- **Mar e costa: redes de observação oceânica (avaliadas em 23/11/2026).** Entraram no card: marégrafos da **IOC/UNESCO**
+  (`app/maregrafos.py`, global, uso não comercial) e tsunami da **NOAA** (feeds NTWC/PTWC e DART do NDBC, `app/tsunami.py`).
+  Ficaram de fora:
+  - **PNBOIA** (boias costeiras da Marinha: ondas medidas em Fortaleza, Recife, Santos, Rio Grande...): **não está no
+    NDBC** (a lista `activestations.xml` não tem nenhuma boia costeira brasileira) e o site da Marinha responde 403
+    com verificação anti-robô. Sem acesso aberto automatizado; reavaliar se a Marinha publicar API ou ERDDAP.
+  - **PIRATA** (boias do Atlântico Tropical): no NDBC só 31001–31005, e só a 31003 com dado (vento e ar, sem água);
+    na NOAA PMEL (ERDDAP `pmelTaoDySst`, via CoastWatch) a temperatura do mar diária chega com ~3 semanas de atraso
+    e só 5 das 18 boias transmitindo. Não serve para monitorar; o El Niño já está em Tendências (ONI).
+  - **Índices do Atlântico** (TNA/TSA, NOAA PSL, mensais; o "dipolo" que pesa na chuva do Nordeste): respondem
+    (`psl.noaa.gov/data/correlation/tna.data`). Candidato a acréscimo no bloco ENSO de Tendências (parte separada).
+  - **Boias de onda do NDBC** perto do usuário: muitas nos EUA e no Canadá, nenhuma no Brasil. Não entrou por decisão
+    do usuário; o código do DART (mesmo arquivo `realtime2`) serve de base se um dia houver uso nessas costas.
+  - **Sobre-elevação do nível médio** (ressaca persistente medida): pediria a média de ~30 dias do próprio marégrafo
+    (um mês de leituras de minuto). Parte futura, se o usuário quiser.
+

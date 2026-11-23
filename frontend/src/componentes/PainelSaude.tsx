@@ -3,7 +3,7 @@ import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow
 import type { ReactNode } from "react";
 import { useJanela } from "../janela";
 import type { Detalhe, Recomendacao, SaudeCard } from "../tipos";
-import { Atencao, Bloco, BlocoAr, BlocoPolen, Reserva } from "./blocosAmbiente";
+import { Atencao, Bloco, BlocoAr, BlocoPolen, Reserva, idBloco } from "./blocosAmbiente";
 import { BlocoCalorOficial } from "./Observatorio";
 import { SerieTempo } from "./SerieTempo";
 import { SeloFonte } from "./Estado";
@@ -19,7 +19,7 @@ export const nomeProprio = (s: string) => s.toLowerCase().replace(/(^|[\s-])(\S)
 const NOME_CARD: Record<string, string> = { clima: "Tempo", riscos: "Riscos naturais" };
 
 /** Nivel de um bloco para ordenar o card: o que esta fora do normal sobe. Sem dado seguro, 0 (fica na ordem atual). */
-type Peca = { chave: string; nivel: number; el: ReactNode };
+type Peca = { chave: string; el: ReactNode };   // chave = bloco do backend (niveis, motivos_bloco)
 
 /** Celula de variacao de estoque com a cor so quando cai (palavra junto: o sinal e o numero). */
 const classeVar = (v: number | null) => (v === null ? "fraco" : v <= -20 ? "var-queda" : v < 0 ? "var-baixa" : "var-alta");
@@ -69,11 +69,13 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
   const dengue = m?.doencas.find((d) => d.chave === "dengue") ?? m?.doencas[0];
   const semanasOk = g?.semanas.filter((s) => s.completa) ?? [];
   const nomeMun = (x: { nome: string; codigo: string }) => nomeProprio(x.nome) || x.codigo;
+  // nivel de cada bloco pela regua do backend (niveis); posicao fixa: nada muda de lugar com a gravidade (ISA-101)
+  const nv = (b: string) => dados.niveis?.[b] ?? undefined;
+  const id = (b: string) => idBloco("saude", b);
   const pecas: Peca[] = [];
 
-  const aqi = dados.ar?.aqi ?? 0;
-  pecas.push({ chave: "ar", nivel: Math.max(f?.provavel ? 1 : 0, aqi >= 201 ? 3 : aqi >= 151 ? 2 : aqi >= 101 ? 1 : 0), el: (   // categorias da EPA
-    <Bloco key="ar" titulo="Qualidade do ar" erro={e.ar} classe="largo">
+  pecas.push({ chave: "ar", el: (
+    <Bloco key="ar" titulo="Qualidade do ar" erro={e.ar} classe="largo" nivel={nv("ar")} id={id("ar")}>
       {f?.provavel && (
         <div className="diagnostico n1"><i className="led" />{`Fumaça provável: incêndio a ${f.incendio_km?.toFixed(0)} km e PM2.5 ${f.pm25?.toFixed(0)} µg/m³.`}</div>
       )}
@@ -82,16 +84,15 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
   ) });
 
   if (e.calor_oficial || dados.calor_oficial?.cobertura) {
-    const n = dados.calor_oficial?.nivel ?? 0;
-    pecas.push({ chave: "protocolo", nivel: n >= 5 ? 3 : n >= 4 ? 2 : n >= 3 ? 1 : 0, el: (   // OBS_CALOR_NIVEL
-      <Bloco key="protocolo" titulo="Protocolo municipal de calor" erro={e.calor_oficial} classe="largo">
+    pecas.push({ chave: "calor_oficial", el: (
+      <Bloco key="protocolo" titulo="Protocolo municipal de calor" erro={e.calor_oficial} classe="largo" nivel={nv("calor_oficial")} id={id("calor_oficial")}>
         {dados.calor_oficial?.cobertura && <BlocoCalorOficial c={dados.calor_oficial} janela={janela} />}
       </Bloco>
     ) });
   }
 
-  pecas.push({ chave: "calor", nivel: c ? [0, 0, 1, 2][c.risco] ?? 0 : 0, el: (
-    <Bloco key="calor" titulo="Calor e frio" erro={e.calor}>
+  pecas.push({ chave: "calor", el: (
+    <Bloco key="calor" titulo="Calor e frio" erro={e.calor} nivel={nv("calor")} id={id("calor")}>
       {c && (
         <>
           {dados.calor_oficial?.cobertura && dados.calor_oficial.nivel && (
@@ -115,9 +116,8 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
     </Bloco>
   ) });
 
-  const nMosq = Math.max(0, ...(m?.doencas ?? []).map((d) => (d.nivel >= 4 ? 3 : d.nivel >= 3 ? 2 : d.nivel >= 2 ? 1 : 0)));   // cores do InfoDengue
-  pecas.push({ chave: "mosquitos", nivel: nMosq, el: (
-    <Bloco key="mosquitos" titulo="Doenças por mosquito" erro={e.mosquitos} classe={m?.cobertura ? "largo" : ""}>
+  pecas.push({ chave: "mosquitos", el: (
+    <Bloco key="mosquitos" titulo="Doenças por mosquito" erro={e.mosquitos} classe={m?.cobertura ? "largo" : ""} nivel={nv("mosquitos")} id={id("mosquitos")}>
       {m && (!m.cobertura ? <div className="amb-na">Fonte (InfoDengue) não cobre sua região: só municípios do Brasil.</div>
         : !m.municipio ? <div className="amb-na">Município não identificado para este ponto.</div> : (
           <>
@@ -154,7 +154,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
     </Bloco>
   ) });
 
-  pecas.push({ chave: "respiratorios", nivel: 0, el: (
+  pecas.push({ chave: "respiratorios", el: (
     <Bloco key="respiratorios" titulo="Vírus respiratórios" erro={e.respiratorios}>
       {g && (!g.cobertura ? <div className="amb-na">{`A FluNet (OMS) não tem dados recentes para ${g.pais ?? "o seu país"}.`}</div> : (
         <>
@@ -176,9 +176,8 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
     </Bloco>
   ) });
 
-  const quedaMed = med?.reporta && ((med.variacao_pct ?? 0) <= -20 || med.programas.some((p) => (p.variacao_pct ?? 0) <= -20));
-  pecas.push({ chave: "medicamentos", nivel: quedaMed ? 1 : 0, el: (
-    <Bloco key="medicamentos" titulo="Medicamentos na rede municipal (SUS)" erro={e.medicamentos} classe={med?.reporta ? "largo" : ""}>
+  pecas.push({ chave: "medicamentos", el: (
+    <Bloco key="medicamentos" titulo="Medicamentos na rede municipal (SUS)" erro={e.medicamentos} classe={med?.reporta ? "largo" : ""} nivel={nv("medicamentos")} id={id("medicamentos")}>
       {med && (!med.cobertura ? <div className="amb-na">Fonte (BNAFAR/Hórus) não cobre sua região: só municípios do Brasil.</div>
         : !med.municipio ? <div className="amb-na">Município não identificado para este ponto.</div>
         : !med.reporta ? (
@@ -235,8 +234,8 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
     </Bloco>
   ) });
 
-  pecas.push({ chave: "surtos", nivel: 0, el: (
-    <Bloco key="surtos" titulo="Surtos de doenças (OMS)" erro={e.surtos} classe="largo" fechado>
+  pecas.push({ chave: "surtos", el: (
+    <Bloco key="surtos" titulo="Surtos de doenças (OMS)" erro={e.surtos} classe="largo" fechado nivel={nv("surtos")} id={id("surtos")}>
       {surtos && (
         <>
           <div className="amb-txt">
@@ -259,14 +258,12 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
     </Bloco>
   ) });
 
-  // o que esta fora do normal sobe; empate mantem a ordem acima (sort estavel)
-  const ordenadas = pecas.map((p, i) => ({ p, i })).sort((a, b) => b.p.nivel - a.p.nivel || a.i - b.i).map((x) => x.p);
   return (
     <div className="ambiente saude">
-      <Atencao motivos={dados.motivos} nivel={dados.nivel} />
+      <Atencao motivos={dados.motivos} nivel={dados.nivel} porBloco={dados.motivos_bloco} card="saude" alvos={pecas.map((p) => p.chave)} />
       <HojeSaude recs={dados.recomendacoes ?? []} ancora={ancora} />
       <div className="amb-grade">
-        {ordenadas.map((p) => p.el)}
+        {pecas.map((p) => p.el)}
         {dados.ar && dados.ar.polen.length > 0 && <Bloco titulo="Pólen" fechado><BlocoPolen polen={dados.ar.polen} /></Bloco>}
         <Bloco titulo="Fontes e método" fechado>
           <div className="sub">

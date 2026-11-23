@@ -409,12 +409,21 @@ class Desastres(BaseModel):
     atualizado: datetime
 
 
+class MotivoBloco(BaseModel):
+    """Um motivo do nivel com o bloco que o explica (regua unica: ambiente.detalhar)."""
+    bloco: str
+    nivel: Nivel
+    texto: str
+
+
 class CardBlocos(BaseModel):
     lat: float
     lon: float
     janela: str = "24h"
     nivel: Nivel
     motivos: list[str]
+    niveis: dict[str, Nivel] = {}          # nivel de cada bloco (o painel nao recalcula limiar)
+    motivos_bloco: list[MotivoBloco] = []  # os motivos com o bloco de cada um, do mais grave ao menos
     erros: dict[str, str]          # bloco -> mensagem, quando a fonte falhou
     atualizado: datetime
     velho_de: Optional[datetime] = None  # todas as fontes cairam: este e o ultimo card bom guardado (memoria de crise)
@@ -774,6 +783,13 @@ class LeituraNivel(BaseModel):
     nivel: float
 
 
+class MareCorrigida(BaseModel):
+    tipo: str
+    modelo: datetime                      # horario do modelo
+    provavel: datetime                    # horario provavel pelo marégrafo
+    altura: Optional[float] = None
+
+
 class Maregrafo(BaseModel):
     """Nivel do mar medido no marégrafo da IOC mais proximo (app/maregrafos.py). So contexto: nunca muda o nivel."""
     fonte: str
@@ -784,8 +800,13 @@ class Maregrafo(BaseModel):
     sensor: Optional[str] = None
     ultimo: Optional[LeituraNivel] = None
     serie: list[LeituraNivel] = []
-    diferenca_m: Optional[float] = None   # medido - previsto, cada um em torno da propria media (m)
     comparadas_h: Optional[int] = None
+    atraso_min: Optional[int] = None      # positivo: a mare medida chega depois do horario do modelo
+    erro_medio_m: Optional[float] = None  # erro medio do encaixe das curvas (m)
+    encaixe_bom: Optional[bool] = None
+    amplitude_medida: Optional[float] = None
+    amplitude_prevista: Optional[float] = None
+    mares_corrigidas: list[MareCorrigida] = []
 
 
 class MensagemTsunami(BaseModel):
@@ -839,6 +860,8 @@ class MarCosta(BaseModel):
     motivos: list[str]
     atualizado: datetime
     velho_de: Optional[datetime] = None  # fonte fora: ultimo dado bom guardado no disco (memoria de crise)
+    niveis: dict[str, Nivel] = {}          # ondas, avanco (regua unica)
+    motivos_bloco: list[MotivoBloco] = []
     maregrafo: Optional[Maregrafo] = None  # so no litoral
     tsunami: Optional[TsunamiCosta] = None  # so no litoral
 

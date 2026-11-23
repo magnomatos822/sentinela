@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { saudeCard } from "../teste/blocos";
@@ -15,7 +15,8 @@ const ancora = (chave: string) => ({ clima: "#sec-02", riscos: "#sec-04" })[chav
 describe("PainelSaude", () => {
   it("recomendações por grupo com link para o card de origem, e blocos integrados", () => {
     const { container } = render(<PainelSaude dados={saudeCard()} erro={null} detalhes={[]} ancora={ancora} />);
-    expect(container.querySelector(".diagnostico")?.textContent).toBe("Atenção: surto recente no seu país (OMS): Dengue - Brazil.");
+    expect(container.querySelector(".porque-cab .vg-estado")?.textContent).toBe("Atenção");
+    expect([...container.querySelectorAll(".porque-lista li")].map((li) => li.textContent)).toEqual(["Surto recente no seu país (OMS): Dengue - Brazil"]);
     const grupos = [...container.querySelectorAll(".saude-grupos > div")];
     expect(grupos.map((g) => g.querySelector(".rot")?.textContent)).toEqual(
       ["Todos", "Grupos sensíveis (crianças, idosos, gestantes, doença respiratória ou cardíaca)"]);
@@ -25,9 +26,9 @@ describe("PainelSaude", () => {
     expect(recs[1].querySelector("a")?.getAttribute("href")).toBe("#sec-02");
     expect(recs[0].querySelector("a")).toBeNull();                                   // recomendacao do proprio card: sem link
     expect([...container.querySelectorAll(".amb-tit")].map((t) => t.textContent)).toEqual(
-      // fora do normal sobe (chikungunya em atencao; farmacia basica -25%), na ordem fixa entre si; o resto segue a ordem fixa
-      ["Hoje para sua saúde", "Doenças por mosquito", "Medicamentos na rede municipal (SUS)", "Qualidade do ar", "Calor e frio",
-        "Vírus respiratórios", "Surtos de doenças (OMS)", "Fontes e método"]);
+      // posicao fixa (ISA-101): nada muda de lugar com a gravidade; o anormal so ganha selo (teste abaixo)
+      ["Hoje para sua saúde", "Qualidade do ar", "Calor e frio", "Doenças por mosquito", "Vírus respiratórios",
+        "Medicamentos na rede municipal (SUS)", "Surtos de doenças (OMS)", "Fontes e método"]);
     const metaMed = [...container.querySelectorAll(".vg-meta")].find((x) => x.textContent?.includes("unidade(s) reportando"));
     expect([...metaMed!.children].map((x) => x.textContent)).toEqual(["Fortaleza", "Posição de 08/11 (há 3 dia(s))", "7 unidade(s) reportando",
       "1 parada(s)", "420 produtos em estoque (-16% desde 18/10)"]);
@@ -104,5 +105,27 @@ describe("PainelSaude", () => {
     expect(posicaoAqi(50)).toBeCloseTo(1 / 6, 5);
     expect(posicaoAqi(125)).toBeCloseTo((2 + 24 / 49) / 6, 5);
     expect(posicaoAqi(900)).toBe(1);
+  });
+
+  it("posição fixa com um bloco anormal: selo no título, aberto, e o motivo leva ao bloco", () => {
+    const titulos = (c: HTMLElement) => [...c.querySelectorAll(".amb-bloco > summary")].map((t) => t.firstChild?.textContent);
+    const normal = render(<PainelSaude dados={saudeCard()} erro={null} detalhes={[]} ancora={ancora} />);
+    const ordem = titulos(normal.container);
+    cleanup();
+    const dados = saudeCard({ nivel: 2, motivos: ["surto recente no seu país (OMS): Dengue - Brazil"], niveis: { surtos: 2, ar: 0 },
+      motivos_bloco: [{ bloco: "surtos", nivel: 2, texto: "surto recente no seu país (OMS): Dengue - Brazil" }] });
+    const { container } = render(<PainelSaude dados={dados} erro={null} detalhes={[]} ancora={ancora} />);
+    expect(titulos(container)).toEqual(ordem);                                      // mesma ordem com o bloco em Alerta
+    const surtos = container.querySelector<HTMLDetailsElement>("#bloco-saude-surtos")!;
+    expect(surtos.open).toBe(true);                                                  // era fechado; anormal abre sozinho
+    expect(surtos.classList.contains("bloco-anormal") && surtos.classList.contains("n2")).toBe(true);
+    expect(surtos.querySelector("summary .bloco-selo")?.textContent).toBe("Alerta");
+    expect(container.querySelector("#bloco-saude-ar summary .bloco-selo")).toBeNull();   // normal: sem selo
+    const ver = container.querySelector<HTMLAnchorElement>(".porque-lista li a.porque-ver")!;
+    expect(ver.getAttribute("href")).toBe("#bloco-saude-surtos");
+    surtos.open = false;
+    fireEvent.click(ver);
+    expect(surtos.open).toBe(true);                                                  // "ver" abre o bloco, sem trocar o hash
+    expect(window.location.hash).not.toBe("#bloco-saude-surtos");
   });
 });

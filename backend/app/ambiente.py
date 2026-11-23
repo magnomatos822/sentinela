@@ -352,6 +352,20 @@ def consolidar(motivos):
     return nivel, [t for _, t in sorted(motivos, key=lambda x: -x[0])]
 
 
+def juntar(grupos):
+    """{bloco: [(nivel, texto)]} -> a lista na ordem dos blocos (o que `consolidar` recebe)."""
+    return [m for ms in grupos.values() for m in ms]
+
+
+def detalhar(grupos):
+    """Regua unica por bloco: {bloco: [(nivel, texto)]} -> (niveis {bloco: nivel}, motivos_bloco [{bloco, nivel, texto}]
+    do mais grave para o menos, na mesma ordem de `consolidar`). O painel mostra o nivel de cada bloco daqui, sem
+    recalcular limiar."""
+    niveis = {b: max((n for n, _ in ms), default=VERDE) for b, ms in grupos.items()}
+    todos = [(n, t, b) for b, ms in grupos.items() for n, t in ms]
+    return niveis, [{"bloco": b, "nivel": n, "texto": t} for n, t, b in sorted(todos, key=lambda x: -x[0])]
+
+
 # --- consulta de um card feito de blocos ---------------------------------------------------------
 class _TudoFalhou(Exception):
     def __init__(self, saida):
@@ -359,11 +373,12 @@ class _TudoFalhou(Exception):
         self.saida = saida
 
 
-def consultar(card, lat, lon, janela, blocos, avaliar, opcionais=()):
+def consultar(card, lat, lon, janela, blocos, avaliar, opcionais=(), por_bloco=None):
     """Roda os blocos {nome: fn(lat, lon, janela)} em paralelo; uma fonte fora so desliga o proprio bloco.
     `opcionais`: blocos que podem nao consultar nada (ex.: incendio sem chave) e nao contam como "tudo falhou".
     Cache por card, ponto arredondado (~1 km, AGENTS.md regra 7) e janela (app/cache.py). O card bom tambem vai para
-    o disco: se todas as fontes cairem (internet fora, crise), devolve o ultimo card guardado com `velho_de`."""
+    o disco: se todas as fontes cairem (internet fora, crise), devolve o ultimo card guardado com `velho_de`.
+    `por_bloco(r)` -> {bloco: [(nivel, texto)]}: acrescenta `niveis` e `motivos_bloco` (regua unica, `detalhar`)."""
     lat, lon = round(lat, 2), round(lon, 2)
 
     def calcular():
@@ -378,6 +393,8 @@ def consultar(card, lat, lon, janela, blocos, avaliar, opcionais=()):
         nivel, motivos = avaliar(r)
         saida = {**r, "lat": lat, "lon": lon, "janela": janela, "nivel": nivel, "motivos": motivos, "erros": erros,
                  "atualizado": datetime.now(timezone.utc).isoformat(), "velho_de": None}
+        if por_bloco:
+            saida["niveis"], saida["motivos_bloco"] = detalhar(por_bloco(r))
         consultados = [b for b in blocos if b not in opcionais]
         saida["tudo_falhou"] = bool(consultados) and all(b in erros for b in consultados)
         if saida["tudo_falhou"]:

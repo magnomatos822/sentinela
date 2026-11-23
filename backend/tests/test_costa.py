@@ -39,29 +39,56 @@ def test_estacao_mais_proxima_pula_parada_e_respeita_o_raio():
     assert maregrafos.mais_proxima(-15.79, -47.88, lista, AGORA) is None        # Brasilia: nenhum a ate 50 km
 
 
-def test_serie_horaria_usa_o_sensor_de_nivel_e_compara_com_o_modelo():
+def _dt(iso):
+    return datetime.fromisoformat(iso.replace("Z", "+00:00"))
+
+
+def test_serie_horaria_usa_o_sensor_de_nivel():
     sensor, obs, ultimo = maregrafos.horaria(json.loads(ler("ioc_fort.json")))
     assert sensor == "rad"                                                       # radar, nunca a bateria
     assert ultimo[0] == datetime(2026, 11, 23, 14, 30, tzinfo=timezone.utc) and 4 < ultimo[1] < 7
     assert len(obs) >= 24
-    # modelo com outro zero (nivel medio) mas a mesma forma: medido = previsto
-    modelo = [{"t": h, "mare": v - 5.1} for h, v in obs]
-    dif, n = maregrafos.comparar(obs, modelo, AGORA)
-    assert dif == 0 and n >= MAR_MAREGRAFO_MIN_H
-    # o mar medido 30 cm acima do previsto na ultima hora
-    i = max(k for k, (h, _) in enumerate(obs) if h <= AGORA)                    # ultima hora que ja passou
-    modelo[i] = {**modelo[i], "mare": modelo[i]["mare"] - 0.3}
-    assert 0.25 <= maregrafos.comparar(obs, modelo, AGORA)[0] <= 0.3
-    # poucas horas em comum: nao compara
-    dif, n = maregrafos.comparar(obs, modelo[-5:], AGORA)
-    assert dif is None and n < MAR_MAREGRAFO_MIN_H
+
+
+def test_encaixe_acha_o_atraso_com_o_sentido_certo():
+    _, obs, _ = maregrafos.horaria(json.loads(ler("ioc_fort.json")))
+    def medido(t):   # interpolacao linear da serie horaria medida
+        for (a, va), (b, vb) in zip(obs, obs[1:]):
+            if a <= t <= b:
+                return va + (vb - va) * ((t - a) / (b - a))
+        return None
+    # modelo adiantado 35 min (outro zero): a mare medida chega 35 min DEPOIS do horario do modelo
+    horas = [obs[0][0] + timedelta(hours=k) for k in range(40)]
+    modelo = [{"t": h, "mare": medido(h + timedelta(minutes=35)) - 5.1} for h in horas if medido(h + timedelta(minutes=35)) is not None]
+    e = maregrafos.encaixe(obs, modelo, AGORA)
+    assert 30 <= e["atraso_min"] <= 40 and e["encaixe_bom"] and e["comparadas_h"] >= MAR_MAREGRAFO_MIN_H
+    assert abs(e["amplitude_medida"] - e["amplitude_prevista"]) < 0.3
+    # pouca serie: nao encaixa
+    assert maregrafos.encaixe(obs[-5:], modelo, AGORA) == {"comparadas_h": 4}
+
+
+def test_regressao_fortaleza_23_11_2026_medido_35_min_depois_do_modelo():
+    """O caso real que mostrou o problema: hora a hora dava '50 cm abaixo'; o encaixe acha ~35 min de atraso."""
+    f = json.loads(ler("fortaleza_medido_modelo.json"))
+    obs = [(_dt(p["t"]), p["nivel"]) for p in f["medido"]]
+    modelo = [{"t": _dt(p["t"]), "mare": p["mare"]} for p in f["modelo"]]
+    e = maregrafos.encaixe(obs, modelo, _dt(f["agora"]))
+    assert 30 <= e["atraso_min"] <= 40 and e["encaixe_bom"] and e["erro_medio_m"] < 0.1
+    corr = maregrafos.mares_corrigidas([{**m, "t": _dt(m["t"])} for m in f["proximas_mares"]], e["atraso_min"])
+    assert all(_dt(c["provavel"]) - _dt(c["modelo"]) == timedelta(minutes=e["atraso_min"]) for c in corr) and corr
+
+
+def test_microare_ou_encaixe_ruim_nao_corrige_horario():
+    obs = [(AGORA - timedelta(hours=24 - k), 1.0 + 0.05 * (k % 2)) for k in range(25)]   # 5 cm: micromare/ruido
+    modelo = [{"t": AGORA - timedelta(hours=26 - k), "mare": 0.0} for k in range(30)]
+    assert maregrafos.encaixe(obs, modelo, AGORA)["encaixe_bom"] is False
 
 
 def test_bloco_do_marégrafo_cobertura_e_falha(monkeypatch):
     monkeypatch.setattr(maregrafos, "get_json", ioc_fake)
     b = maregrafos.para_ponto(*FORTALEZA, [], AGORA)
     assert b["cobertura"] and b["estacao"]["codigo"] == "fort" and b["estacao"]["km"] < 10
-    assert b["diferenca_m"] is None and b["serie"] and b["fonte"].startswith("IOC")
+    assert b["serie"] and b["fonte"].startswith("IOC") and b["mares_corrigidas"] == []   # sem modelo: nao corrige
     assert maregrafos.para_ponto(-15.79, -47.88, [], AGORA) == {"fonte": maregrafos.FONTE, "cobertura": False, "raio_km": 50}
     cache.limpar(disco=True)
     monkeypatch.setattr(maregrafos, "get_json", lambda u: (_ for _ in ()).throw(ConnectionError("fora")))

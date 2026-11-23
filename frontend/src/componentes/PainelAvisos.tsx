@@ -6,6 +6,7 @@ import { useLocal } from "../localizacao";
 import { desenharAvisos, desenharVoce } from "../camadas";
 import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { Aviso, Avisos, Detalhe } from "../tipos";
+import { Bloco } from "./blocosAmbiente";
 
 const RAIO_CONTEXTO_KM = 300; // igual a AVISOS_RAIO_CONTEXTO_KM do backend
 
@@ -148,6 +149,13 @@ export function PainelAvisos({ dados, erro, detalhes }: { dados: Avisos | null; 
       {dados.longe_no_pais > 0 && (
         <div className="sub">{`${dados.longe_no_pais} aviso(s) em outras regiões do país, longe de você (não mostrados).`}</div>
       )}
+      <Bloco titulo="Fontes e método" fechado>
+        <div className="sub">
+          Serviço meteorológico oficial pelo país: INMET no Brasil, NWS nos EUA e, nos demais, o agregador da Organização
+          Meteorológica Mundial (WMO SWIC, ~50 serviços nacionais em CAP). &quot;Atinge você&quot; é geométrico: sua posição dentro
+          da área desenhada do aviso; aviso sem área fica só como contexto do país.
+        </div>
+      </Bloco>
     </div>
   );
 }

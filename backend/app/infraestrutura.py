@@ -508,10 +508,15 @@ def motivos_vias(v):
 
 
 # --- card ----------------------------------------------------------------------------------------
+def motivos_por_bloco(r):
+    """Fonte unica dos motivos, por bloco (a mesma chave de BLOCOS); `avaliar` so junta."""
+    return {"energia": motivos_energia(r.get("energia")), "agua": motivos_agua(r.get("agua")),
+            "combustivel": motivos_combustivel(r.get("combustivel")), "vias": motivos_vias(r.get("vias")),
+            "radar": radar.motivos(r.get("radar"))}
+
+
 def avaliar(r):
-    return ambiente.consolidar(motivos_energia(r.get("energia")) + motivos_agua(r.get("agua"))
-                               + motivos_combustivel(r.get("combustivel")) + motivos_vias(r.get("vias"))
-                               + radar.motivos(r.get("radar")))
+    return ambiente.consolidar(ambiente.juntar(motivos_por_bloco(r)))
 
 
 BLOCOS = {"energia": energia, "agua": agua, "combustivel": combustivel, "alimentos": alimentos, "vias": vias,
@@ -519,7 +524,7 @@ BLOCOS = {"energia": energia, "agua": agua, "combustivel": combustivel, "aliment
 
 
 def para_ponto(lat, lon, janela="24h"):
-    return ambiente.consultar("infra", lat, lon, janela, BLOCOS, avaliar, opcionais=("vias", "radar"))
+    return ambiente.consultar("infra", lat, lon, janela, BLOCOS, avaliar, opcionais=("vias", "radar"), por_bloco=motivos_por_bloco)
 
 
 def resumo(r):

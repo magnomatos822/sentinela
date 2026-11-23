@@ -9,7 +9,9 @@ import { PainelMar } from "./PainelMar";
 afterEach(cleanup);
 const AGORA = Date.parse("2026-11-23T14:35:00Z");
 const M: Maregrafo = { fonte: "IOC/UNESCO (marégrafos)", cobertura: true, estacao: { codigo: "fort", nome: "Fortaleza", km: 7.9 },
-  sensor: "rad", ultimo: { t: "2026-11-23T14:30:00+00:00", nivel: 5.258 }, serie: [], diferenca_m: 0.12, comparadas_h: 24 };
+  sensor: "rad", ultimo: { t: "2026-11-23T14:30:00+00:00", nivel: 5.258 }, serie: [], comparadas_h: 24, atraso_min: 35, erro_medio_m: 0.05,
+  encaixe_bom: true, amplitude_medida: 2.45, amplitude_prevista: 2.4,
+  mares_corrigidas: [{ tipo: "alta", modelo: "2026-11-23T18:50:00+00:00", provavel: "2026-11-23T19:25:00+00:00", altura: 1.1 }] };
 const T: TsunamiBloco = { fonte: "NOAA", bacia: "Atlântico", erros: {},
   mensagens: [{ centro: "PTWC", boletim: "TSUNAMI INFORMATION STATEMENT NUMBER 1", regiao: "Vanuatu Region", t: "2026-11-23T02:49:16Z",
     lat: -13.5, lon: 172.3, categoria: "Informação", magnitude: 6.5, link: "https://www.tsunami.gov/x.txt", km: 15812 }],
@@ -17,14 +19,23 @@ const T: TsunamiBloco = { fonte: "NOAA", bacia: "Atlântico", erros: {},
     { id: "41421", nome: "NORTH ST THOMAS", km: 4006, ultima: "2026-11-23T12:00:00+00:00", evento: false }] };
 
 describe("marégrafo", () => {
-  it("estação, última leitura e a diferença em palavras; nunca muda nível", () => {
+  it("estação, atraso da maré com o sentido, marés corrigidas e amplitude; nunca muda nível", () => {
     const { container } = render(<BlocoMaregrafo m={M} serie={[]} agora={AGORA} />);
     expect(container.querySelector(".sub")?.textContent).toMatch(/^Marégrafo Fortaleza, a 7,9 km · última leitura \d\d:30$/);
-    expect(container.querySelector(".mar-dif")?.textContent).toBe("O mar está 12 cm acima do que a maré previa.");
+    expect(container.querySelector(".mar-dif")?.textContent).toBe("Pelo marégrafo, a maré está chegando ~35 min depois do horário previsto.");
+    expect(container.querySelector(".mar-corrigidas li")?.textContent).toMatch(/^Preamar provável às \d\d:25 \(modelo: \d\d:50\)$/);
+    expect(screen.getByText("Amplitude nas últimas 24 h: medida 2,45 m · prevista 2,40 m")).toBeTruthy();
     expect(screen.getByText(/não muda o nível/)).toBeTruthy();
+    expect(container.textContent).not.toMatch(/cm (acima|abaixo)/);           // nada de diferenca hora a hora
   });
-  it("sem horas para comparar, fora da cobertura e fonte fora", () => {
-    render(<BlocoMaregrafo m={{ ...M, diferenca_m: null, comparadas_h: 6 }} serie={[]} agora={AGORA} />);
+  it("no horário, encaixe ruim, sem horas, fora da cobertura e fonte fora", () => {
+    render(<BlocoMaregrafo m={{ ...M, atraso_min: 5 }} serie={[]} agora={AGORA} />);
+    expect(screen.getByText("A maré medida está no horário previsto (diferença menor que 10 min).")).toBeTruthy();
+    cleanup();
+    render(<BlocoMaregrafo m={{ ...M, encaixe_bom: false, mares_corrigidas: [] }} serie={[]} agora={AGORA} />);
+    expect(screen.getByText(/não se encaixam bem hoje/)).toBeTruthy();
+    cleanup();
+    render(<BlocoMaregrafo m={{ ...M, atraso_min: undefined, comparadas_h: 6 }} serie={[]} agora={AGORA} />);
     expect(screen.getByText("Ainda sem horas suficientes para comparar com a maré prevista (6 de 18).")).toBeTruthy();
     cleanup();
     render(<BlocoMaregrafo m={{ fonte: "IOC", cobertura: false, raio_km: 50 }} serie={[]} agora={AGORA} />);

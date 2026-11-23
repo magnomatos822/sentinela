@@ -7,7 +7,30 @@ import { SerieTempo } from "./SerieTempo";
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const diaHora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
 const km = (v: number) => `${v.toLocaleString("pt-BR")} km`;
-const cm = (m: number) => `${Math.round(Math.abs(m) * 100)} cm`;
+const metros = (v: number) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
+const ATRASO_MIN = 10; // espelha MAR_ATRASO_MIN_MIN (backend/app/config.py)
+
+/** Horario da mare medida x modelo: so medidas que resistem ao erro de horario do modelo (app/maregrafos.py). */
+function Horario({ m }: { m: Maregrafo }) {
+  if (m.atraso_min == null) {
+    return <div className="fraco">{`Ainda sem horas suficientes para comparar com a maré prevista (${m.comparadas_h ?? 0} de 18).`}</div>;
+  }
+  if (!m.encaixe_bom) return <div className="fraco">As curvas medida e prevista não se encaixam bem hoje: os horários do modelo ficam sem correção.</div>;
+  if (Math.abs(m.atraso_min) < ATRASO_MIN) return <p className="mar-dif">{`A maré medida está no horário previsto (diferença menor que ${ATRASO_MIN} min).`}</p>;
+  return (
+    <>
+      <p className="mar-dif">{`Pelo marégrafo, a maré está chegando ~${Math.abs(m.atraso_min)} min ${m.atraso_min > 0 ? "depois" : "antes"} do horário previsto.`}</p>
+      {m.mares_corrigidas && m.mares_corrigidas.length > 0 && (
+        <ul className="mar-corrigidas">
+          {m.mares_corrigidas.map((c) => (
+            <li key={c.modelo}>{`${c.tipo === "alta" ? "Preamar" : "Baixa-mar"} provável às ${hora(c.provavel)}`}
+              <span className="fraco">{` (modelo: ${hora(c.modelo)})`}</span></li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 /** Medido x previsto como variacao em torno da media de cada serie nas horas em comum (os zeros sao diferentes). */
 export function emTornoDaMedia(medido: { t: number; v: number }[], previsto: { t: number; v: number | null }[]) {
@@ -18,7 +41,8 @@ export function emTornoDaMedia(medido: { t: number; v: number }[], previsto: { t
   const mp = comuns.reduce((s, p) => s + prev.get(p.t)!, 0) / comuns.length;
   return {
     medido: medido.map((p) => ({ t: p.t, v: p.v - mo })),
-    previsto: previsto.filter((p) => p.v != null && p.t >= comuns[0].t).map((p) => ({ t: p.t, v: (p.v as number) - mp })),
+    // so o periodo com medicao: o futuro do modelo ja esta no grafico de mare do card
+    previsto: previsto.filter((p) => p.v != null && p.t >= comuns[0].t && p.t <= medido[medido.length - 1].t).map((p) => ({ t: p.t, v: (p.v as number) - mp })),
   };
 }
 
@@ -40,17 +64,16 @@ export function BlocoMaregrafo({ m, serie, agora }: { m: Maregrafo; serie: HoraM
       <div className="sub">
         {`Marégrafo ${e.nome}, a ${km(e.km)}`}{m.ultimo && ` · última leitura ${hora(m.ultimo.t)}`}
       </div>
-      {m.erro ? <div className="amb-fora">{`Leitura indisponível (${m.erro}).`}</div>
-        : m.diferenca_m != null ? (
-          <p className="mar-dif">
-            {m.diferenca_m === 0 ? "O mar está como a maré previa." : `O mar está ${cm(m.diferenca_m)} ${m.diferenca_m > 0 ? "acima" : "abaixo"} do que a maré previa.`}
-          </p>
-        ) : <div className="fraco">{`Ainda sem horas suficientes para comparar com a maré prevista (${m.comparadas_h ?? 0} de 18).`}</div>}
+      {m.erro ? <div className="amb-fora">{`Leitura indisponível (${m.erro}).`}</div> : <Horario m={m} />}
+      {m.amplitude_medida != null && (
+        <div className="fraco">{`Amplitude nas últimas 24 h: medida ${metros(m.amplitude_medida)}`}
+          {m.amplitude_prevista != null && ` · prevista ${metros(m.amplitude_prevista)}`}</div>
+      )}
       {curva && (
         <SerieTempo titulo="Medido x previsto (variação em torno da média, m)" agora={agora} unidade="m" altura={150}
           series={[{ nome: "Medido", classe: "s-principal", pontos: curva.medido }, { nome: "Previsto", classe: "s-secundaria", pontos: curva.previsto }]} />
       )}
-      <div className="fraco">Só contexto: não há limiar oficial para a diferença entre medido e previsto, então ela não muda o nível.</div>
+      <div className="fraco">Só contexto: medido x previsto não muda o nível (não há limiar oficial). Elevação persistente do nível médio não aparece aqui.</div>
     </Bloco>
   );
 }

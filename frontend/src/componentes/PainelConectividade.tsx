@@ -4,7 +4,7 @@ import { agregar, caminho, tetoRedondo, type PontoSerie } from "../serie";
 import { useJanela } from "../janela";
 import { useLargura } from "../useLargura";
 import type { Cinturao, Conectividade, Detalhe, InfraCard, Medida, Nivel, PontoHistorico, Regional, SaudeCard } from "../tipos";
-import { Bloco } from "./blocosAmbiente";
+import { Bloco, idBloco } from "./blocosAmbiente";
 import { EstadoChip } from "./Estado";
 import { PainelInfra, ServicosEssenciais } from "./PainelInfra";
 
@@ -225,9 +225,11 @@ export function PainelConectividade({ dados, erro, detalhes, infra = null, erroI
   dados: Conectividade | null; erro: string | null; detalhes: Detalhe[];
   infra?: InfraCard | null; erroInfra?: string | null; saude?: SaudeCard | null; ancora?: (chave: string) => string | null;
 }) {
-  const diag = dados ? diagnostico(dados.agora, dados.regional, dados.cinturao) : null;
-  const internet = { nivel: (diag ? NIVEL_CLASSE[diag.classe] : 0) ?? 0, el: (
-    <Bloco key="internet" titulo="Internet" classe="largo"><Rede dados={dados} erro={erro} detalhes={detalhes} /></Bloco>
+  // o selo do bloco usa o nivel do backend para o ponto (rede do servidor + regiao + clima espacial)
+  const internet = { chave: "internet", el: (
+    <Bloco key="internet" titulo="Internet" classe="largo" nivel={dados?.nivel ?? undefined} id={idBloco("infra", "internet")}>
+      <Rede dados={dados} erro={erro} detalhes={detalhes} />
+    </Bloco>
   ) };
   return (
     <>

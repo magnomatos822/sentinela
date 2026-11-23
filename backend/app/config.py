@@ -183,6 +183,11 @@ MAR_SIZIGIA_DIAS = 2                  # ...em sizigia (ate 2 dias da lua nova ou
 MAR_MAREGRAFO_KM = 50                 # cobertura: marégrafo da IOC/UNESCO a ate 50 km do ponto
 MAR_MAREGRAFO_PARADO_H = 6            # estacao sem leitura ha mais que isso e pulada (vai para a proxima mais perto)
 MAR_MAREGRAFO_MIN_H = 18              # horas em comum com o modelo para comparar medido x previsto
+MAR_ENCAIXE_MAX_MIN = 120             # procura o deslocamento de horario entre medido e modelo ate +-2 h...
+MAR_ENCAIXE_PASSO_MIN = 5             # ...de 5 em 5 min
+MAR_ENCAIXE_RMS_FRACAO = 0.15         # encaixe bom: erro medio <= 15% da amplitude medida (senao nao corrige horario)
+MAR_ENCAIXE_AMP_MIN_M = 0.2           # mare menor que isso (micromare) nao tem horario confiavel para corrigir
+MAR_ATRASO_MIN_MIN = 10               # diferenca de horario so aparece a partir de 10 min
 IOC_LISTA_S, IOC_SERIE_S = 86400, 600  # lista de estacoes 1 dia; serie 10 min
 TSUNAMI_FEED_S = 300                  # mensagens dos centros oficiais (NTWC, PTWC): 5 min
 TSUNAMI_JANELA_H = 24                 # mensagens das ultimas 24 h

@@ -270,16 +270,20 @@ def motivos_pagamentos(p):
 
 
 # --- nivel, cadeia e recomendacoes --------------------------------------------------------------
-def avaliar(r):
-    m = motivos_pagamentos(r.get("pagamentos"))
-    for c in (r.get("safra") or {}).get("culturas", []):
-        if c["quebra"]:
-            m.append((AMARELO, f"quebra de safra: {c['nome'].lower()} {c['variacao_pct']:+.0f}% frente ao ano passado (IBGE)"))
+def motivos_por_bloco(r):
+    """Fonte unica dos motivos, por bloco (a mesma chave de BLOCOS); `avaliar` so junta."""
+    safra = [(AMARELO, f"quebra de safra: {c['nome'].lower()} {c['variacao_pct']:+.0f}% frente ao ano passado (IBGE)")
+             for c in (r.get("safra") or {}).get("culturas", []) if c["quebra"]]
+    macro = []
     d = ((r.get("macro") or {}).get("dolar") or {})
     if d.get("variacao_dia") is not None and abs(d["variacao_dia"]) >= LIMIAR["dolar_pct"][0]:
-        m.append((VERMELHO if abs(d["variacao_dia"]) >= LIMIAR["dolar_pct"][1] else AMARELO,
-                  f"dólar {d['variacao_dia']:+.1f}% no dia: pressão em combustível e importados"))
-    return ambiente.consolidar(m)
+        macro.append((VERMELHO if abs(d["variacao_dia"]) >= LIMIAR["dolar_pct"][1] else AMARELO,
+                      f"dólar {d['variacao_dia']:+.1f}% no dia: pressão em combustível e importados"))
+    return {"pagamentos": motivos_pagamentos(r.get("pagamentos")), "safra": safra, "macro": macro}
+
+
+def avaliar(r):
+    return ambiente.consolidar(ambiente.juntar(motivos_por_bloco(r)))
 
 
 def _br(texto):
@@ -355,7 +359,7 @@ BLOCOS = {"mundo": mundo, "safra": safra, "macro": macro, "cesta": cesta, "pagam
 
 
 def para_ponto(lat, lon):
-    r = ambiente.consultar("economia", lat, lon, "24h", BLOCOS, avaliar)
+    r = ambiente.consultar("economia", lat, lon, "24h", BLOCOS, avaliar, por_bloco=motivos_por_bloco)
     enso = None
     try:
         from . import tendencias

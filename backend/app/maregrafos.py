@@ -4,16 +4,19 @@ Rede global (~1.900 estacoes, leitura de minuto a minuto), sem chave; uso nao co
 estacoes e baixada inteira e a mais proxima e escolhida aqui: a posicao do usuario nao sai do servidor (AGENTS.md,
 regra 7). Estacao sem leitura ha mais de MAR_MAREGRAFO_PARADO_H horas e pulada.
 
-Medido x previsto: o zero do marégrafo e o do modelo (Open-Meteo, nivel medio) sao diferentes, entao comparamos a
-variacao de cada serie em torno da propria media nas horas em comum: "o mar esta X m acima/abaixo do previsto".
-So contexto: nao existe limiar oficial para essa diferenca, entao ela nunca muda o nivel (AGENTS.md: nunca invente
-limiar).
+Medido x previsto, so com medidas que resistem ao erro de horario do modelo (que chega a dezenas de minutos: em
+Fortaleza, 11/2026, a mare medida vinha ~35 min depois da do modelo, e comparar hora a hora dava "50 cm abaixo" num dia
+calmo): (1) o deslocamento de horario que melhor encaixa as duas curvas, cada uma em torno da propria media (os zeros
+sao diferentes); (2) as proximas mares do modelo corrigidas por esse deslocamento; (3) a amplitude medida x prevista.
+Elevacao persistente do nivel medio (sobre-elevacao) nao aparece aqui: pediria a media de semanas do proprio marégrafo.
+So contexto: nada disso muda o nivel (nao ha limiar oficial).
 """
 from datetime import datetime, timedelta, timezone
 from statistics import mean, median
 
 from . import cache
-from .config import IOC_LISTA_S, IOC_SERIE_S, MAR_MAREGRAFO_KM, MAR_MAREGRAFO_MIN_H, MAR_MAREGRAFO_PARADO_H
+from .config import (IOC_LISTA_S, IOC_SERIE_S, MAR_ATRASO_MIN_MIN, MAR_ENCAIXE_AMP_MIN_M, MAR_ENCAIXE_MAX_MIN,
+                     MAR_ENCAIXE_PASSO_MIN, MAR_ENCAIXE_RMS_FRACAO, MAR_MAREGRAFO_KM, MAR_MAREGRAFO_MIN_H, MAR_MAREGRAFO_PARADO_H)
 from .util import dist_km, get_json
 
 IOC = "https://www.ioc-sealevelmonitoring.org/service.php"
@@ -91,23 +94,58 @@ def horaria(pontos):
     return sensor, sorted((h, median(v)) for h, v in por_hora.items()), ultimo
 
 
-def comparar(obs, modelo, agora):
-    """Diferenca (m) entre medido e previsto na hora em comum mais recente, cada serie em torno da propria media.
-    None com menos de MAR_MAREGRAFO_MIN_H horas em comum. `modelo`: serie do mar.py ({"t": datetime, "mare"})."""
-    prev = {}
-    for p in modelo or []:
-        t, m = p.get("t"), p.get("mare")
-        if isinstance(t, datetime) and isinstance(m, (int, float)) and t <= agora:
-            prev[t.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)] = m
-    comuns = [(h, o, prev[h]) for h, o in obs if h in prev and agora - h <= timedelta(hours=25)]
-    if len(comuns) < MAR_MAREGRAFO_MIN_H:
-        return None, len(comuns)
-    mo, mp = mean(o for _, o, _ in comuns), mean(p for _, _, p in comuns)
-    _, o, p = comuns[-1]
-    return round((o - mo) - (p - mp), 2), len(comuns)
+def _interpolador(modelo):
+    pts = sorted((p["t"].astimezone(timezone.utc), p["mare"]) for p in modelo or []
+                 if isinstance(p.get("t"), datetime) and isinstance(p.get("mare"), (int, float)))
+
+    def valor(t):
+        for (a, va), (b, vb) in zip(pts, pts[1:]):
+            if a <= t <= b:
+                return va + (vb - va) * ((t - a) / (b - a) if b > a else 0)
+        return None
+    return valor, pts
 
 
-def para_ponto(lat, lon, modelo, agora):
+def encaixe(obs, modelo, agora):
+    """Deslocamento de horario entre medido e modelo: o L (min) em que medido(t) ~ modelo(t + L), cada serie em torno da
+    propria media, nas ultimas 24 h. atraso_min = -L: positivo = a mare medida chega DEPOIS do horario do modelo.
+    Devolve tambem as amplitudes e se o encaixe e bom o bastante para corrigir horario."""
+    valor, pts = _interpolador(modelo)
+    janela = [(t, o) for t, o in obs if timedelta(0) <= agora - t <= timedelta(hours=24)]
+    if len(janela) < MAR_MAREGRAFO_MIN_H or not pts:
+        return {"comparadas_h": len(janela)}
+    melhor = None
+    for lag in range(-MAR_ENCAIXE_MAX_MIN, MAR_ENCAIXE_MAX_MIN + 1, MAR_ENCAIXE_PASSO_MIN):
+        pares = [(o, valor(t + timedelta(minutes=lag))) for t, o in janela]
+        pares = [(o, m) for o, m in pares if m is not None]
+        if len(pares) < MAR_MAREGRAFO_MIN_H:
+            continue
+        mo, mm = mean(o for o, _ in pares), mean(m for _, m in pares)
+        rms = mean(((o - mo) - (m - mm)) ** 2 for o, m in pares) ** 0.5
+        if melhor is None or rms < melhor[1]:
+            melhor = (lag, rms)
+    amp_med = max(o for _, o in janela) - min(o for _, o in janela)
+    prev = [v for t, v in pts if janela[0][0] <= t <= janela[-1][0]]
+    amp_prev = (max(prev) - min(prev)) if prev else None
+    if melhor is None:
+        return {"comparadas_h": len(janela), "amplitude_medida": round(amp_med, 2)}
+    bom = amp_med >= MAR_ENCAIXE_AMP_MIN_M and melhor[1] <= MAR_ENCAIXE_RMS_FRACAO * amp_med
+    return {"comparadas_h": len(janela), "atraso_min": -melhor[0], "erro_medio_m": round(melhor[1], 3), "encaixe_bom": bom,
+            "amplitude_medida": round(amp_med, 2), "amplitude_prevista": round(amp_prev, 2) if amp_prev is not None else None}
+
+
+def mares_corrigidas(proximas, atraso_min):
+    """Proximas mares do modelo no horario provavel pelo marégrafo (modelo + atraso)."""
+    saida = []
+    for m in proximas or []:
+        t = m.get("t")
+        if isinstance(t, datetime):
+            saida.append({"tipo": m["tipo"], "modelo": t.isoformat(), "provavel": (t + timedelta(minutes=atraso_min)).isoformat(),
+                          "altura": m.get("altura")})
+    return saida
+
+
+def para_ponto(lat, lon, modelo, agora, proximas=None):
     """Bloco do card Mar e costa. Falha da fonte vira `erro`, nunca derruba o card."""
     try:
         est = mais_proxima(lat, lon, estacoes(), agora)
@@ -122,8 +160,9 @@ def para_ponto(lat, lon, modelo, agora):
         return {"fonte": FONTE, "cobertura": True, "estacao": estacao, "erro": type(e).__name__}
     if not obs:
         return {"fonte": FONTE, "cobertura": True, "estacao": estacao, "erro": "sem leitura de nível"}
-    dif, n = comparar(obs, modelo, agora)
+    enc = encaixe(obs, modelo, agora)
+    corrige = enc.get("encaixe_bom") and abs(enc.get("atraso_min") or 0) >= MAR_ATRASO_MIN_MIN
     return {"fonte": FONTE, "cobertura": True, "estacao": estacao, "sensor": sensor,
             "ultimo": {"t": ultimo[0].isoformat(), "nivel": round(ultimo[1], 3)},
             "serie": [{"t": h.isoformat(), "nivel": round(v, 3)} for h, v in obs if agora - h <= timedelta(hours=24)],
-            "diferenca_m": dif, "comparadas_h": n}
+            **enc, "mares_corrigidas": mares_corrigidas(proximas, enc["atraso_min"]) if corrige else []}

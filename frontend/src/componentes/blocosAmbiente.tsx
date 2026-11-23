@@ -3,8 +3,10 @@ import { Fragment, type ReactNode } from "react";
 import { type Janela } from "../janela";
 import { BarrasDia, contarPorDia } from "./BarrasDia";
 import { SerieTempo } from "./SerieTempo";
-import type { ArBloco, FogoBloco, Nivel, RiosBloco, SismosBloco, Uv, UvAmanha } from "../tipos";
-import { ROTULO, cls } from "../tipos";
+import type { ArBloco, FogoBloco, MotivoBloco, Nivel, RiosBloco, SismosBloco, Uv, UvAmanha } from "../tipos";
+import { cls } from "../tipos";
+import { IconeNivel } from "../icones";
+import { EstadoChip } from "./Estado";
 
 // faixas do AQI (EPA) em segmentos de mesma largura, para a escala ser legivel tambem no topo
 const FAIXAS_AQI: [number, number, string][] = [[0, 50, "#00e400"], [51, 100, "#ffff00"], [101, 150, "#ff7e00"],
@@ -21,14 +23,25 @@ export function posicaoAqi(aqi: number): number {
 
 /** Bloco recolhivel de um card: aberto por padrao; com a fonte fora ou marcado `fechado` (contexto, historico) comeca
  *  recolhido e mostra so o titulo. O resumo do card e os motivos do nivel ficam sempre visiveis, fora dos blocos. */
-export function Bloco({ titulo, erro, children, classe = "", fechado = false }: { titulo: string; erro?: string; children: ReactNode; classe?: string; fechado?: boolean }) {
+export function Bloco({ titulo, erro, children, classe = "", fechado = false, nivel, id }: {
+  titulo: string; erro?: string; children: ReactNode; classe?: string; fechado?: boolean;
+  nivel?: Nivel;  // nivel do bloco pela regua do backend (`niveis`): >= 1 ganha selo no titulo e abre sozinho
+  id?: string;    // alvo do link "ver" em "Por que este nivel" (idBloco)
+}) {
+  const anormal = (nivel ?? 0) >= 1;
   return (
-    <details className={`amb-bloco ${classe}`} open={!erro && !fechado}>
-      <summary className="amb-tit">{titulo}{erro && <span className="amb-fora-tit"> · fonte indisponível</span>}</summary>
+    <details id={id} className={`amb-bloco ${classe}${anormal ? ` bloco-anormal ${cls(nivel!)}` : ""}`} open={!erro && (!fechado || anormal)}>
+      <summary className="amb-tit">
+        {titulo}{anormal && <EstadoChip nivel={nivel!} className="bloco-selo" />}
+        {erro && <span className="amb-fora-tit"> · fonte indisponível</span>}
+      </summary>
       {erro ? <div className="amb-fora">{`Fonte ${erro}`}</div> : children}
     </details>
   );
 }
+
+/** id do bloco de um card (alvo dos links de "Por que este nivel"). */
+export const idBloco = (card: string, bloco: string) => `bloco-${card}-${bloco}`;
 
 const quando = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
@@ -210,10 +223,42 @@ export function BlocoPolen({ polen }: { polen: ArBloco["polen"] }) {
 }
 
 /** Topo comum dos cards de blocos: motivos do nivel e reserva quando a API do ponto falhou. */
-export function Atencao({ motivos, nivel }: { motivos: string[]; nivel: number | null }) {
-  return motivos.length > 0 ? (
-    <div className={`diagnostico ${cls(Math.max(1, nivel ?? 1) as Nivel)}`}><i className="led" />{`${ROTULO[String(Math.max(1, nivel ?? 1))]}: ${motivos.join("; ")}.`}</div>
-  ) : null;
+/** Abre e mostra o bloco sem mexer no hash (o hash escolhe o card: useHashAba). */
+function irPara(id: string) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (el instanceof HTMLDetailsElement) el.open = true;
+  el.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  el.querySelector<HTMLElement>("summary")?.focus();
+}
+
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** "Por que este nivel": um motivo por linha, com a forma do nivel e um link "ver" para o bloco que o explica (quando o
+ *  card tem regua por bloco e o bloco existe na tela: `alvos`). Sem motivo, nada aparece (so o anormal ganha espaco). */
+export function Atencao({ motivos, nivel, porBloco, card, alvos = [] }: {
+  motivos: string[]; nivel: number | null; porBloco?: MotivoBloco[]; card?: string; alvos?: string[];
+}) {
+  if (!motivos.length) return null;
+  const n = Math.max(1, nivel ?? 1) as Nivel;
+  const itens = porBloco?.length ? porBloco : motivos.map((texto) => ({ bloco: "", nivel: null as Nivel, texto }));
+  return (
+    <section className={`diagnostico porque ${cls(n)}`} aria-label="Por que este nível">
+      <div className="porque-cab"><EstadoChip nivel={n} /><span>{motivos.length > 1 ? "por estes motivos:" : "por este motivo:"}</span></div>
+      <ul className="porque-lista">
+        {itens.map((m, i) => {
+          const alvo = card && m.bloco && alvos.includes(m.bloco) ? idBloco(card, m.bloco) : null;
+          return (
+            <li key={`${m.bloco}-${i}`} className={m.nivel != null ? cls(m.nivel) : undefined}>
+              {m.nivel != null && <IconeNivel nivel={m.nivel} />}
+              <span>{maiuscula(m.texto)}</span>
+              {alvo && <a href={`#${alvo}`} className="porque-ver" onClick={(e) => { e.preventDefault(); irPara(alvo); }}>ver</a>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 export function Reserva({ erro, detalhes, oque }: { erro: string | null; detalhes: { t: string; u?: string | null }[]; oque: string }) {

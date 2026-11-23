@@ -324,14 +324,18 @@ def motivos_mosquitos(m):
     return [(n, f"{d['nome'].lower()} {texto} no seu município (InfoDengue, semana {d['semana']})")] if texto else []
 
 
-def avaliar(r):
+def motivos_por_bloco(r):
+    """Fonte unica dos motivos, por bloco: a fumaca aparece no bloco do ar (e onde o painel a mostra)."""
     f = fumaca(r)
     m_fumaca = [(AMARELO, f"fumaça provável: incêndio a {f['incendio_km']:.0f} km e PM2.5 {f['pm25']:.0f} µg/m³")] if f["provavel"] else []
     oficial = calor_oficial(r)
-    m_calor = observatorio.motivos_calor(oficial) + motivos_calor(r.get("calor"), so_frio=bool(oficial))
-    return ambiente.consolidar(ambiente.motivos_ar(r.get("ar")) + m_fumaca + m_calor
-                               + motivos_mosquitos(r.get("mosquitos")) + motivos_medicamentos(r.get("medicamentos"))
-                               + motivos_surtos(r.get("surtos")))
+    return {"ar": ambiente.motivos_ar(r.get("ar")) + m_fumaca, "calor_oficial": observatorio.motivos_calor(oficial),
+            "calor": motivos_calor(r.get("calor"), so_frio=bool(oficial)), "mosquitos": motivos_mosquitos(r.get("mosquitos")),
+            "medicamentos": motivos_medicamentos(r.get("medicamentos")), "surtos": motivos_surtos(r.get("surtos"))}
+
+
+def avaliar(r):
+    return ambiente.consolidar(ambiente.juntar(motivos_por_bloco(r)))
 
 
 def calor_oficial(r):
@@ -417,7 +421,8 @@ BLOCOS = {"ar": lambda la, lo, j: ambiente.ar(la, lo, janela=j), "calor": calor,
 
 
 def para_ponto(lat, lon, janela="24h"):
-    r = ambiente.consultar("saude", lat, lon, janela, BLOCOS, avaliar, opcionais=("incendios", "calor_oficial"))
+    r = ambiente.consultar("saude", lat, lon, janela, BLOCOS, avaliar, opcionais=("incendios", "calor_oficial"),
+                           por_bloco=motivos_por_bloco)
     return {**r, "fumaca": fumaca(r), "recomendacoes": recomendacoes(r)}
 
 

@@ -341,6 +341,8 @@ export interface MarCosta {
   motivos: string[];
   atualizado: string;
   velho_de?: string | null; // fonte fora: ultimo dado bom guardado (memoria de crise)
+  niveis?: Record<string, Nivel>; // ondas, avanco (regua unica)
+  motivos_bloco?: MotivoBloco[];
   maregrafo?: Maregrafo; // so no litoral (app/maregrafos.py)
   tsunami?: TsunamiBloco; // so no litoral (app/tsunami.py)
 }
@@ -355,8 +357,13 @@ export interface Maregrafo {
   sensor?: string;
   ultimo?: { t: string; nivel: number };
   serie?: { t: string; nivel: number }[];
-  diferenca_m?: number | null; // medido - previsto, cada um em torno da propria media (m)
   comparadas_h?: number;
+  atraso_min?: number; // positivo: a mare medida chega depois do horario do modelo
+  erro_medio_m?: number;
+  encaixe_bom?: boolean;
+  amplitude_medida?: number;
+  amplitude_prevista?: number | null;
+  mares_corrigidas?: { tipo: string; modelo: string; provavel: string; altura: number | null }[];
 }
 
 /** Mensagens dos centros oficiais (NTWC, PTWC) e DART do mesmo oceano. So contexto: o nivel vem do GDACS (Riscos). */
@@ -374,12 +381,17 @@ export type RiosBloco = NonNullable<BlocosAmbiente["rios"]>;
 export type SismosBloco = NonNullable<BlocosAmbiente["sismos"]>;
 export type FogoBloco = NonNullable<BlocosAmbiente["fogo"]>;
 
+/** Um motivo do nivel com o bloco que o explica (regua unica do backend: ambiente.detalhar). */
+export interface MotivoBloco { bloco: string; nivel: Nivel; texto: string }
+
 interface CardBlocos {
   lat: number;
   lon: number;
   janela: string;
   nivel: Nivel;
   motivos: string[];
+  niveis?: Record<string, Nivel>; // nivel de cada bloco: o painel nao recalcula limiar
+  motivos_bloco?: MotivoBloco[];
   erros: Record<string, string>;
   atualizado: string;
 }

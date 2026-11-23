@@ -145,11 +145,13 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias 
         </Bloco>
       </div>
 
-      <div className="sub">
-        {`Previsão Open-Meteo (modelos nacionais combinados) para ${dados.lat.toFixed(2)}, ${dados.lon.toFixed(2)}`}
-        {padrao ? " (posição aproximada: permita a localização no navegador ou escolha um lugar na barra lateral)" : ""}
-        {`; horários no fuso do navegador${dados.fuso ? ` (local: ${dados.fuso})` : ""}. O índice UV é informativo.`}
-      </div>
+      <Bloco titulo="Fontes e método" fechado>
+        <div className="sub">
+          {`Previsão Open-Meteo (modelos nacionais combinados) para ${dados.lat.toFixed(2)}, ${dados.lon.toFixed(2)}`}
+          {padrao ? " (posição aproximada: permita a localização no navegador ou escolha um lugar na barra lateral)" : ""}
+          {`; horários no fuso do navegador${dados.fuso ? ` (local: ${dados.fuso})` : ""}. O índice UV é informativo.`}
+        </div>
+      </Bloco>
     </div>
   );
 }
