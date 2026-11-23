@@ -7,6 +7,7 @@ import type { ArBloco, FogoBloco, MotivoBloco, Nivel, RiosBloco, SismosBloco, Uv
 import { cls } from "../tipos";
 import { IconeNivel } from "../icones";
 import { EstadoChip } from "./Estado";
+import { diaSemanaHora as quando } from "../formato";
 
 // faixas do AQI (EPA) em segmentos de mesma largura, para a escala ser legivel tambem no topo
 const FAIXAS_AQI: [number, number, string][] = [[0, 50, "#00e400"], [51, 100, "#ffff00"], [101, 150, "#ff7e00"],
@@ -43,8 +44,6 @@ export function Bloco({ titulo, erro, children, classe = "", fechado = false, ni
 /** id do bloco de um card (alvo dos links de "Por que este nivel"). */
 export const idBloco = (card: string, bloco: string) => `bloco-${card}-${bloco}`;
 
-const quando = (iso: string) =>
-  new Date(iso).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
 
 const TITULO_AR: Record<Janela, string> = { agora: "", "24h": "24 h atrás até 24 h à frente", "7d": "7 dias atrás até 5 à frente (limite da previsão)" };
 

@@ -7,8 +7,8 @@ import { Atencao, Bloco, BlocoAr, BlocoPolen, Reserva, idBloco } from "./blocosA
 import { BlocoCalorOficial } from "./Observatorio";
 import { SerieTempo } from "./SerieTempo";
 import { SeloFonte } from "./Estado";
+import { dataCurta as data } from "../formato";
 
-const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "?");
 /** Dia (AAAA-MM-DD do local) curto, sem passar pelo fuso do navegador. */
 const diaCurto = (dia: string | null) => (dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : "");
 const semanaT = (t: string) => Date.parse(`${t}T12:00:00`);

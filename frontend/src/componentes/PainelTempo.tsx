@@ -9,8 +9,8 @@ import { BlocoEstacaoMunicipal } from "./Observatorio";
 import { Medida } from "./PainelMar";
 import { SerieTempo } from "./SerieTempo";
 import { BlocoTempestade } from "./Tempestade";
+import { hora } from "../formato";
 
-const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 /** Dia da semana da data do local (AAAA-MM-DD), sem passar pelo fuso do navegador. */
 export const diaSemana = (dia: string, i: number) =>
   i === 0 ? "Hoje" : i === 1 ? "Amanhã"

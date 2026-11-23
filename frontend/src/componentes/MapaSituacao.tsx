@@ -10,7 +10,7 @@ import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { AeronaveVivo, Embarcacao, Ponto, RadarChuva } from "../tipos";
 import type { Cards } from "../visao";
 import { icone as iconeNavio, nomeNavio, nos } from "./Embarcacoes";
-import { LEGENDA, LegendaMapa } from "./LegendaMapa";
+import { LEGENDA, LegendaMapa, legendaGdacs } from "./LegendaMapa";
 import { balao as balaoAeronave, iconeAeronave } from "./MapaAereo";
 
 export type Camada = "tempestade" | "alagou" | "radar" | "avisos" | "fogo" | "sismos" | "desastres" | "vias" | "aeronaves" | "navios";
@@ -195,6 +195,9 @@ export function MapaSituacao({ cards, centro, casa = null, abertoInicial }: { ca
               ...(ligadas.has("alagou") && n.alagou ? [LEGENDA.alagou] : []),
               ...(ligadas.has("radar") ? [LEGENDA.radar] : []),
               ...(ligadas.has("fogo") ? [LEGENDA.incendio] : []), ...(ligadas.has("sismos") ? [LEGENDA.sismo] : []),
+              // um simbolo por tipo de evento do GDACS no mapa (terremoto, ciclone, inundacao...), sem repetir sismo e incendio
+              ...(ligadas.has("desastres") ? legendaGdacs((cards.riscos?.dados?.desastres?.perto ?? []).filter((d) => d.lat != null).map((d) => d.codigo),
+                [...(ligadas.has("fogo") ? ["fogo" as const] : []), ...(ligadas.has("sismos") ? ["sismo" as const] : [])]) : []),
               ...(ligadas.has("vias") ? [LEGENDA.via] : []), LEGENDA.voce, ...(casa ? [LEGENDA.casa] : []),
             ]} nota={`Anel de ${ANEL_KM} km em volta de você.${ligadas.has("radar") ? " Radar: últimas 2 h, só onde há radar, visão de região (RainViewer)." : ""}`} />
           </>

@@ -49,8 +49,8 @@ describe("PainelSaude", () => {
     expect(screen.getByText("Tendência: estável")).toBeTruthy();
     expect(screen.getByText("VSR: 107 caso(s)")).toBeTruthy();
     expect([...container.querySelectorAll(".grafico-tit")].map((t) => t.textContent)).toEqual([
-      "Dengue: casos estimados por semana, últimas 12 semanas", "Produtos em estoque na rede municipal: posições guardadas",
-      "AQI (EUA) · 24 h atrás até 24 h à frente", "Influenza: % de testes positivos, Brasil"]);
+      "AQI (EUA) · 24 h atrás até 24 h à frente", "Dengue: casos estimados por semana, últimas 12 semanas",   // ordem fixa dos blocos
+      "Influenza: % de testes positivos, Brasil", "Produtos em estoque na rede municipal: posições guardadas"]);
     expect(screen.getByText(/pólen: o modelo só cobre a Europa\. Orientação geral de saúde pública/)).toBeTruthy();
   });
 

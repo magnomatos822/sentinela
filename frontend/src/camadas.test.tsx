@@ -25,10 +25,10 @@ describe("marcadores com a forma do nível", () => {
     expect((i.html as HTMLElement).querySelector("path")?.getAttribute("d")).toMatch(/^M12 2l10 10/);
   });
 
-  it("GDACS vermelho vira octógono de Perigo; aviso que atinge ganha a forma no centro", () => {
+  it("GDACS vermelho: símbolo do tipo com o octógono de Perigo no canto; aviso que atinge ganha a forma no centro", () => {
     const { m, div, g } = mapa();
     desenharDesastres(g, riscosCard().desastres!.perto, L.latLngBounds([[-3.72, -38.54]]));
-    expect(div.querySelector(".icone-nivel.n3")).toBeTruthy();
+    expect(div.querySelector(".icone-risco.risco-seca .selo-nivel.n3")).toBeTruthy();   // fixture: seca (DR) vermelha
     desenharAvisos(g, avisos({ ativos: [aviso({ grau: 2 })], proximos: [] }), L.latLngBounds([[-3.72, -38.54]]));
     expect(div.querySelectorAll(".icone-nivel.n2").length).toBe(1);
     m.remove();

@@ -67,6 +67,11 @@ Regras:
   (`Bloco fechado` para contexto/histórico).
 - Card calculado por posição substitui o do backend e o nível geral via `frontend/src/nivelLocal.ts`; `oculto: true`
   tira o card de quem ele não se aplica. Card com motivos, eventos futuros ou fontes entra em `frontend/src/visao.ts`.
+- Régua única por bloco: o `avaliar` de um card de blocos junta `motivos_por_bloco(r)` (`{bloco: [(nivel, texto)]}`, a
+  mesma chave de `BLOCOS`), e `ambiente.consultar(..., por_bloco=motivos_por_bloco)` devolve `niveis` e `motivos_bloco`.
+  No painel, os blocos ficam em posição fixa e o nível de cada um vem de `niveis` (nunca recalcule limiar no frontend):
+  `Bloco nivel={...} id={idBloco(card, bloco)}` ganha selo e abre sozinho quando anormal; `Atencao` lista os motivos com
+  link para o bloco; todo card termina com "Fontes e método" fechado.
 - Falhas em cadeia: card novo que seja origem de falha (raiz) ou efeito entra em `frontend/src/cascata.ts`, com faixa de
   criticidade, `evidencia` e `base` (referências em `docs/cards.md`, "Base empírica"). Efeito deduzido nunca muda nível.
 - Gráficos de tempo: `componentes/SerieTempo.tsx`. Janela: `useJanela()` no frontend, `janela=24h|7d` no backend.
@@ -88,7 +93,9 @@ Regras:
   muda a ênfase, nunca a posição; cards por contexto no topo de Agora, na ordem dos contextos); acessibilidade visual
   (WCAG 2.2 AA): selo de Atenção/Alerta/Perigo preenchido do claro ao escuro (`--n1-f..--n3-f`, separação sob daltonismo
   conferida em `material.test.ts`), marca pequena com forma e tamanho por nível, nada cortado a 320 px; dado velho marcado no lugar (`frescor.ts` / `frescorPacote` no Modo Rua); alarme novo até dar ciência
-  (`ciencia.ts`). Mapa novo desenha com `frontend/src/camadas.ts`, não com código próprio.
+  (`ciencia.ts`). Mapa novo desenha com `frontend/src/camadas.ts`, não com código próprio; ocorrência de risco usa a paleta de símbolos
+  (`frontend/src/simbolos.ts`, `iconeRisco`: o símbolo diz o que é, em tinta neutra; a forma do nível no canto só quando a fonte
+  dá o nível daquela ocorrência, como o GDACS). Sem emoji.
 - Tempestade e alagamento (11/2026): raios do GOES-19 GLM em `app/raios.py` (thread `Vigia`, leitura por faixas com
   `pyfive`; banda baixa em vigilância, todos os arquivos só no modo ativo) e onde já alagou em `app/alagamentos.py`
   (histórico próprio gravado só pelos ciclos do servidor + camadas oficiais por código IBGE). Detalhes em `docs/cards.md`.

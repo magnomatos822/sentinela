@@ -2,7 +2,7 @@
 import L from "leaflet";
 import { useEffect, useRef } from "react";
 import { desenharDesastres, desenharFogo, desenharSismos, desenharVoce } from "../camadas";
-import { LEGENDA, LegendaMapa } from "./LegendaMapa";
+import { LEGENDA, LegendaMapa, legendaGdacs } from "./LegendaMapa";
 import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { RiscosCard } from "../tipos";
 
@@ -13,7 +13,7 @@ export const ANEIS = [
 ] as const;
 
 // desenhos em camadas.ts (os mesmos do mapa de situacao); reexportados para quem ja importava daqui
-export { balao, classeFogo, raioSismo } from "../camadas";
+export { balao, raioSismo } from "../camadas";
 
 export function MapaRiscos({ dados }: { dados: RiscosCard }) {
   const div = useRef<HTMLDivElement>(null);
@@ -53,9 +53,12 @@ export function MapaRiscos({ dados }: { dados: RiscosCard }) {
   return (
     <div className="mapa-riscos-caixa">
       <div className="mapa mapa-riscos" ref={div} role="region" aria-label={`Mapa de riscos naturais: ${n} ocorrência(s) perto de você`} />
-      <LegendaMapa itens={[...((dados.desastres?.perto.length ?? 0) ? LEGENDA.niveis.slice(1) : []), LEGENDA.sismo,
+      <LegendaMapa itens={[
+        // o simbolo diz o que e; a forma no canto (so GDACS), quao grave
+        ...legendaGdacs((dados.desastres?.perto ?? []).filter((d) => d.lat != null).map((d) => d.codigo), ["sismo", ...(dados.fogo?.ativo ? ["fogo" as const] : [])]),
+        ...((dados.desastres?.perto.length ?? 0) ? LEGENDA.niveis.slice(1) : []), LEGENDA.sismo,
         ...(dados.fogo?.ativo ? [LEGENDA.incendio] : []), LEGENDA.voce]}
-        nota={`GDACS: laranja = Alerta, vermelho = Perigo. Anéis: ${ANEIS.filter((a) => a.nome !== "incêndios" || dados.fogo?.ativo).map((a) => `${a.nome} ${a.km} km`).join("; ")}`} />
+        nota={`GDACS: o símbolo diz o tipo e a forma no canto, a gravidade (losango = Alerta, octógono = Perigo). Anéis: ${ANEIS.filter((a) => a.nome !== "incêndios" || dados.fogo?.ativo).map((a) => `${a.nome} ${a.km} km`).join("; ")}`} />
     </div>
   );
 }

@@ -3,9 +3,8 @@
 import type { HoraMar, Maregrafo, TsunamiBloco } from "../tipos";
 import { Bloco } from "./blocosAmbiente";
 import { SerieTempo } from "./SerieTempo";
+import { diaMesHora as diaHora, hora } from "../formato";
 
-const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-const diaHora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
 const km = (v: number) => `${v.toLocaleString("pt-BR")} km`;
 const metros = (v: number) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
 const ATRASO_MIN = 10; // espelha MAR_ATRASO_MIN_MIN (backend/app/config.py)

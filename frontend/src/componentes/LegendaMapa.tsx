@@ -1,11 +1,13 @@
 // Legenda padrao dos mapas: o mesmo simbolo quer dizer a mesma coisa em todos (formas de nivel iguais aos selos).
 // So entram os itens das camadas que estao no mapa.
 import { IconeNivel } from "../icones";
+import { NOME_SIMBOLO, SIMBOLO, simboloGdacs, type NomeSimbolo } from "../simbolos";
 import type { Nivel } from "../tipos";
 
 export type ItemLegenda =
   | { tipo: "nivel"; nivel: Exclude<Nivel, null>; texto: string }
-  | { tipo: "simbolo"; classe: string; texto: string };
+  | { tipo: "simbolo"; classe: string; texto: string }
+  | { tipo: "risco"; simbolo: NomeSimbolo; texto: string };   // a mesma paleta de simbolos do mapa (simbolos.ts)
 
 export const LEGENDA = {
   niveis: [
@@ -14,20 +16,36 @@ export const LEGENDA = {
   tempestade: { tipo: "simbolo", classe: "l-tempestade", texto: "tempestade (área, trilha e próxima 1 h; tracejada = sem raios, pela nuvem)" } as ItemLegenda,
   alagou: { tipo: "simbolo", classe: "l-alagou", texto: "já alagou (maior = mais vezes; área oficial hachurada)" } as ItemLegenda,
   radar: { tipo: "simbolo", classe: "l-radar", texto: "chuva no radar (fraca → forte)" } as ItemLegenda,
-  incendio: { tipo: "simbolo", classe: "l-incendio", texto: "incêndio (24 h; cor pela potência)" } as ItemLegenda,
-  sismo: { tipo: "simbolo", classe: "l-sismo", texto: "sismo (tamanho pela magnitude)" } as ItemLegenda,
+  incendio: { tipo: "risco", simbolo: "fogo", texto: "incêndio (24 h; maior = mais focos)" } as ItemLegenda,
+  sismo: { tipo: "risco", simbolo: "sismo", texto: "sismo (maior = mais forte; M = magnitude)" } as ItemLegenda,
   via: { tipo: "simbolo", classe: "l-via-leg", texto: "via interditada ou alagada" } as ItemLegenda,
   avisoPrevisto: { tipo: "simbolo", classe: "l-aviso-futuro", texto: "aviso previsto (tracejado)" } as ItemLegenda,
   voce: { tipo: "simbolo", classe: "l-voce", texto: "você" } as ItemLegenda,
   casa: { tipo: "simbolo", classe: "l-casa", texto: "sua casa" } as ItemLegenda,
 };
 
+/** Um item de legenda por tipo de evento do GDACS presente no mapa (sem repetir; o sismo e o incendio ja tem o seu). */
+export function legendaGdacs(codigos: (string | undefined | null)[], jaTem: NomeSimbolo[] = []): ItemLegenda[] {
+  const vistos = new Set<NomeSimbolo>(jaTem);
+  const saida: ItemLegenda[] = [];
+  for (const c of codigos) {
+    const s = simboloGdacs(c);
+    if (vistos.has(s)) continue;
+    vistos.add(s);
+    saida.push({ tipo: "risco", simbolo: s, texto: NOME_SIMBOLO[s] });
+  }
+  return saida;
+}
+
 export function LegendaMapa({ itens, nota }: { itens: ItemLegenda[]; nota?: string }) {
   return (
     <div className="leg-mapa" aria-label="Legenda do mapa">
       {itens.map((i) => (
         <span key={i.texto} className="leg-item">
-          {i.tipo === "nivel" ? <span className={`leg-nivel n${i.nivel}`}><IconeNivel nivel={i.nivel} /></span> : <i className={`leg-simbolo ${i.classe}`} />}
+          {i.tipo === "nivel" ? <span className={`leg-nivel n${i.nivel}`}><IconeNivel nivel={i.nivel} /></span>
+            : i.tipo === "risco" ? (
+              <span className="leg-risco"><svg viewBox="0 0 24 24" className="simbolo" aria-hidden="true"><path d={SIMBOLO[i.simbolo]} /></svg></span>
+            ) : <i className={`leg-simbolo ${i.classe}`} />}
           {i.texto}
         </span>
       ))}

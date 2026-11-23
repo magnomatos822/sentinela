@@ -4,7 +4,7 @@ import { ProvedorJanela } from "../janela";
 import { chuvaCemaden, riscosCard } from "../teste/blocos";
 import type { Incendio } from "../tipos";
 import { contarPorDia } from "./BarrasDia";
-import { balao, classeFogo, raioSismo } from "./MapaRiscos";
+import { balao, raioSismo } from "./MapaRiscos";
 import { PainelRiscos, semOcorrencia } from "./PainelRiscos";
 
 afterEach(() => {
@@ -75,7 +75,6 @@ describe("PainelRiscos", () => {
 
 describe("mapa de riscos", () => {
   it("cor do incêndio pela potência e raio do sismo pela magnitude", () => {
-    expect([null, 3, 50, 250].map(classeFogo)).toEqual(["fogo-1", "fogo-1", "fogo-2", "fogo-3"]);
     expect([2.5, 4.8, 7.1].map(raioSismo)).toEqual([4, 10, 16]);
   });
 

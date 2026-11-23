@@ -331,20 +331,12 @@ border:1px solid var(--linha);font-family:var(--fonte)}
 .mapa-riscos{height:clamp(300px,50vh,480px)}
 .anel-risco{fill:none;stroke-width:1;stroke-dasharray:4 6}
 .anel-fogo{stroke:var(--n1);stroke-opacity:.6}.anel-sismo{stroke:var(--acento);stroke-opacity:.45}.anel-gdacs{stroke:var(--fraco);stroke-opacity:.5}
-.sismo{fill:var(--acento);fill-opacity:.25;stroke:var(--acento);stroke-width:1.2}
-.sismo.recente{fill-opacity:.6;stroke-width:2}
-.incendio{stroke:var(--sup);stroke-width:1;fill-opacity:.85}
-.fogo-1{fill:var(--n1)}.fogo-2{fill:var(--laranja)}.fogo-3{fill:var(--n3)}
 .gdacs-area{fill-opacity:.06;stroke-width:1;stroke-dasharray:3 5}
 .gdacs-ponto{fill-opacity:.7;stroke:var(--sup);stroke-width:1}
 .gdacs-area.g2,.gdacs-ponto.g2{fill:var(--n3);stroke:var(--n3)}.gdacs-area.g1,.gdacs-ponto.g1{fill:var(--n2);stroke:var(--n2)}
 .gdacs-area.g0,.gdacs-ponto.g0{fill:var(--n0);stroke:var(--n0)}
 .gdacs-ponto.g2,.gdacs-ponto.g1,.gdacs-ponto.g0{stroke:var(--sup)}
 .mapa-riscos-caixa .legenda{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}
-.mapa-riscos-caixa .legenda i.l-sismo,.mapa-riscos-caixa .legenda i.l-incendio,.mapa-riscos-caixa .legenda i.l-gdacs{display:inline-block;
-width:10px;height:10px;border:0;border-radius:50%;margin-right:6px;vertical-align:-1px}
-.mapa-riscos-caixa .legenda i.l-sismo{background:var(--acento)}.mapa-riscos-caixa .legenda i.l-incendio{background:var(--laranja)}
-.mapa-riscos-caixa .legenda i.l-gdacs{background:var(--n3)}
 .amb-vazios .vazios-lista{padding:4px 0 0;margin:0;color:var(--fraco);font-size:var(--fs-2)}.amb-vazios .vazios-lista li{margin:2px 0}
 /* Saude: recomendacoes do dia e niveis */
 .saude-hoje{border-radius:var(--raio-p);display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:10px;background:var(--sup);
@@ -699,8 +691,6 @@ filter:drop-shadow(0 0 1.5px color-mix(in srgb,var(--fundo) 80%,transparent))}
 .leg-item{display:inline-flex;align-items:center;gap:6px}
 .leg-nivel{display:inline-flex}.leg-nivel .ic{width:16px;height:16px;color:var(--c)}
 .leg-simbolo{display:inline-block;flex:none;width:12px;height:12px;border-radius:50%}
-.leg-simbolo.l-incendio{background:var(--laranja)}
-.leg-simbolo.l-sismo{background:color-mix(in srgb,var(--acento) 40%,transparent);border:1.5px solid var(--acento)}
 .leg-simbolo.l-via-leg{width:18px;height:4px;border-radius:2px;background:var(--n3)}
 .leg-simbolo.l-aviso-futuro{width:18px;height:0;border-radius:0;border-top:2px dashed var(--fraco)}
 .leg-simbolo.l-voce{background:var(--acento);border:2px solid var(--sup);box-shadow:0 0 0 1px var(--acento)}
@@ -838,3 +828,20 @@ color:var(--texto);font:var(--peso-forte) var(--fs-1) var(--fonte);cursor:pointe
 .amb-bloco.bloco-anormal{padding:12px 14px;margin:8px 0;border:1px solid var(--c);border-radius:var(--raio-p);box-shadow:inset 3px 0 0 var(--c)}
 .amb-bloco summary .bloco-selo{margin-left:8px;vertical-align:middle}
 @media (forced-colors:active){.amb-bloco.bloco-anormal{border:2px solid CanvasText;box-shadow:none}}
+
+/* Paleta de simbolos de risco (simbolos.ts, camadas.iconeRisco): o simbolo diz o que e, em tinta neutra sobre a
+   superficie (contraste alto nos dois temas); o unico colorido e o selo com a forma do nivel (so GDACS). */
+.icone-risco{background:none;border:0}
+.marca-risco{position:relative;display:flex;align-items:center;justify-content:center;border-radius:50%;
+background:var(--sup);border:1.5px solid var(--texto);box-shadow:0 0 0 2px color-mix(in srgb,var(--sup) 70%,transparent)}
+.marca-risco .simbolo{fill:none;stroke:var(--texto);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.icone-risco.recente .marca-risco{border-width:2.5px}
+.marca-risco .selo-nivel{position:absolute;top:-6px;right:-7px;display:flex;line-height:0}
+.marca-risco .selo-nivel .forma{fill:var(--sup);stroke:var(--c);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.marca-risco .rotulo-risco{position:absolute;left:100%;top:50%;transform:translate(4px,-50%);white-space:nowrap;
+font:var(--peso-forte) var(--fs-1) var(--fonte);color:var(--texto);
+text-shadow:0 0 2px var(--sup),0 0 2px var(--sup),0 0 3px var(--sup);pointer-events:none}
+.leg-risco{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;border-radius:50%;
+background:var(--sup);border:1.5px solid var(--texto)}
+.leg-risco .simbolo{width:13px;height:13px;fill:none;stroke:var(--texto);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+@media (forced-colors:active){.marca-risco,.leg-risco{border-color:CanvasText}.marca-risco .simbolo,.leg-risco .simbolo{stroke:CanvasText}}

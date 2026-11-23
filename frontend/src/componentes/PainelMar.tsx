@@ -5,12 +5,11 @@ import { Atencao, Bloco, Reserva } from "./blocosAmbiente";
 import { BlocoMaregrafo, BlocoTsunami } from "./CostaMedida";
 import { BlocoEmbarcacoes } from "./Embarcacoes";
 import { SerieTempo } from "./SerieTempo";
+import { diaSemanaDia as dia, hora } from "../formato";
 
 const CARDEAIS = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"];
 export const cardeal = (graus: number) => CARDEAIS[Math.round((((graus % 360) + 360) % 360) / 45) % 8];
 
-const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit" }).replace(".", "");
 
 /** Seta para onde o fluxo VAI. Ondas e vento sao informados "de onde vem" (meteorologia): gira 180°. */
 export function Seta({ graus, deOndeVem = true }: { graus: number; deOndeVem?: boolean }) {

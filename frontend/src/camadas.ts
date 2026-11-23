@@ -4,6 +4,7 @@
 import L from "leaflet";
 import { corSegura } from "./avisos";
 import { D, FORMA_NIVEL } from "./icones";
+import { SIMBOLO, simboloGdacs, type NomeSimbolo } from "./simbolos";
 import { el, ll } from "./mapaBase";
 import { nivelAviso } from "./tipos";
 import type { Alagamentos, Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco, Tempestade } from "./tipos";
@@ -26,6 +27,38 @@ export function iconeNivel(nivel: number | null, tamanho = 22): L.DivIcon {
   return L.divIcon({ className: `icone-nivel n${nivel ?? "x"}`, html: raiz, iconSize: [tamanho, tamanho], iconAnchor: [tamanho / 2, tamanho / 2] });
 }
 
+function svgCaminho(d: string, tamanho: number, classe: string) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(tamanho));
+  svg.setAttribute("height", String(tamanho));
+  svg.setAttribute("class", classe);
+  svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", d);
+  svg.appendChild(p);
+  return svg;
+}
+
+/** Marcador de risco: o simbolo diz o que e (simbolos.ts); `nivel` >= 1 poe no canto o selo com a forma do nivel (so
+ *  quando a fonte da o nivel daquela ocorrencia, como o GDACS); `rotulo` (ex.: "M4,8") fica ao lado, para ler sem
+ *  clicar. Tudo por DOM e textContent: nada da API vira HTML. */
+export function iconeRisco(simbolo: NomeSimbolo, { tamanho = 26, nivel = null, rotulo, recente = false }: {
+  tamanho?: number; nivel?: number | null; rotulo?: string; recente?: boolean;
+} = {}): L.DivIcon {
+  const raiz = el("div", "marca-risco");
+  raiz.style.width = raiz.style.height = `${tamanho}px`;
+  raiz.appendChild(svgCaminho(SIMBOLO[simbolo], Math.round(tamanho * 0.68), "simbolo"));
+  if (nivel != null && nivel >= 1) {
+    const selo = el("span", `selo-nivel n${nivel}`);
+    selo.appendChild(svgCaminho(D[FORMA_NIVEL[String(nivel)]], 13, "forma"));
+    raiz.appendChild(selo);
+  }
+  if (rotulo) raiz.appendChild(el("span", "rotulo-risco", rotulo));
+  return L.divIcon({ className: `icone-risco risco-${simbolo}${recente ? " recente" : ""}`, html: raiz,
+    iconSize: [tamanho, tamanho], iconAnchor: [tamanho / 2, tamanho / 2] });
+}
+
 /** Balao com texto seguro: nada da API vira HTML. */
 export function balao(titulo: string, ...linhas: string[]) {
   const b = el("div", "balao");
@@ -35,7 +68,6 @@ export function balao(titulo: string, ...linhas: string[]) {
 }
 
 /** Classe do incendio pela potencia radiativa (MW): sem dado / ate 10 / ate 100 / acima. */
-export const classeFogo = (frp: number | null) => (frp === null ? "fogo-1" : frp < 10 ? "fogo-1" : frp < 100 ? "fogo-2" : "fogo-3");
 /** Raio (px) do sismo pela magnitude. */
 export const raioSismo = (mag: number) => Math.round(3 + Math.max(0, mag - 2) * 2.5);
 export const classeVia = (o: OcorrenciaVia) =>
@@ -78,7 +110,8 @@ export function desenharDesastres(g: L.LayerGroup, perto: Desastre[], limites: L
     }
     if (d.lat != null && d.lon != null) {
       const nivel = d.grau >= 2 ? 3 : d.grau === 1 ? 2 : 0;   // cores do GDACS na escala do painel
-      L.marker([d.lat, d.lon], { icon: iconeNivel(nivel), title: `${d.tipo} · ${d.alerta}`, keyboard: false })
+      // o simbolo diz o tipo (terremoto, ciclone, inundacao...); o selo no canto, a gravidade oficial do GDACS
+      L.marker([d.lat, d.lon], { icon: iconeRisco(simboloGdacs(d.codigo), { tamanho: 30, nivel }), title: `${d.tipo} · ${d.alerta}`, keyboard: false })
         .bindPopup(balao(`${d.tipo} · ${d.alerta}`, d.na_area ? "você está na área" : `a ${d.km} km`, d.pais ?? ""), OPCOES_BALAO).addTo(g);
       if (d.km <= raioKm) { limites.extend([d.lat, d.lon]); algum = true; }
     }
@@ -91,7 +124,10 @@ export function desenharSismos(g: L.LayerGroup, sismos: Sismo[], limites: L.LatL
   for (const s of sismos) {
     if (s.lat == null || s.lon == null || (soRecentesH != null && s.horas > soRecentesH)) continue;
     const quando = s.horas < 48 ? `há ${s.horas.toFixed(0)} h` : `há ${(s.horas / 24).toFixed(0)} dias`;
-    L.circleMarker([s.lat, s.lon], { radius: raioSismo(s.mag), className: `sismo${s.horas <= 24 ? " recente" : ""}` })
+    // simbolo de sismografo; o tamanho segue a magnitude e o rotulo "M4,8" le-se sem clicar
+    const mag = s.mag.toFixed(1).replace(".", ",");
+    L.marker([s.lat, s.lon], { icon: iconeRisco("sismo", { tamanho: 14 + 2 * raioSismo(s.mag), rotulo: `M${mag}`, recente: s.horas <= 24 }),
+      title: `Sismo M${mag}`, keyboard: false })
       .bindPopup(balao(`Sismo M${s.mag.toFixed(1)}`, `${s.km} km · ${quando}`, s.lugar ?? ""), OPCOES_BALAO).addTo(g);
     limites.extend([s.lat, s.lon]);
     algum = true;
@@ -101,7 +137,8 @@ export function desenharSismos(g: L.LayerGroup, sismos: Sismo[], limites: L.LatL
 
 export function desenharFogo(g: L.LayerGroup, incendios: Incendio[], limites: L.LatLngBounds): boolean {
   for (const i of incendios) {
-    L.circleMarker([i.lat, i.lon], { radius: 4 + Math.min(6, i.focos), className: `incendio ${classeFogo(i.frp)}` })
+    // chama; o tamanho segue o numero de focos (a potencia fica no balao: nada so pela cor)
+    L.marker([i.lat, i.lon], { icon: iconeRisco("fogo", { tamanho: 20 + 2 * Math.min(6, i.focos) }), title: `Incêndio a ${i.km.toFixed(1)} km`, keyboard: false })
       .bindPopup(balao(`Incêndio a ${i.km.toFixed(1)} km`, `${i.focos} foco(s)${i.frp !== null ? ` · ${i.frp.toFixed(1)} MW` : ""}`,
         `confiança ${i.confianca}`), OPCOES_BALAO).addTo(g);
     limites.extend([i.lat, i.lon]);

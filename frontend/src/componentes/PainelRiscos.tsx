@@ -6,10 +6,10 @@ import { Atencao, Bloco, idBloco, BlocoFogo, BlocoRios, BlocoSismos, Reserva } f
 import { MapaRiscos } from "./MapaRiscos";
 import { BlocoChuvaMunicipal, BlocoOcorrencias, BlocoRecursos } from "./Observatorio";
 import { nomeProprio } from "./PainelSaude";
+import { dataCompleta as data, hora } from "../formato";
 
 const num = (v: number) => v.toFixed(v >= 10 ? 0 : 1).replace(".", ",");
 const mm = (v: number) => `${num(v)} mm`;
-const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 /** Chuva observada nas estacoes do Cemaden do municipio: maior acumulado em 24 h e as estacoes que mais choveram. */
 export function BlocoChuva({ c }: { c: Chuva }) {
@@ -85,7 +85,6 @@ export function semOcorrencia(r: RiscosCard): string[] {
 }
 
 const km = (v: number) => (v < 1 ? `${Math.round(v * 1000)} m` : `${num(v)} km`);
-const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 
 /** Onde ja alagou perto: historico proprio (vezes = dias em que alagou) primeiro, depois a camada oficial da cidade. */
 export function BlocoAlagou({ a }: { a: Alagamentos }) {

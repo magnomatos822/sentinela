@@ -11,10 +11,10 @@ import { Atencao, Bloco, idBloco } from "./blocosAmbiente";
 import { nomeProprio } from "./PainelSaude";
 import { SerieTempo } from "./SerieTempo";
 import { SeloFonte } from "./Estado";
+import { hora } from "../formato";
 
 const NOME_CARD: Record<string, string> = { saude: "Saúde" };
 const num = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
-const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const dataCurta = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
 const classePct = (p: number | null) => (p === null ? "fraco" : p < 20 ? "var-queda" : p < 40 ? "var-baixa" : undefined);
 const FORA = "Fonte não cobre sua região: ONS e ANA cobrem só o Brasil.";
