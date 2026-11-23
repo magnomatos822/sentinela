@@ -845,3 +845,4 @@ text-shadow:0 0 2px var(--sup),0 0 2px var(--sup),0 0 3px var(--sup);pointer-eve
 background:var(--sup);border:1.5px solid var(--texto)}
 .leg-risco .simbolo{width:13px;height:13px;fill:none;stroke:var(--texto);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 @media (forced-colors:active){.marca-risco,.leg-risco{border-color:CanvasText}.marca-risco .simbolo,.leg-risco .simbolo{stroke:CanvasText}}
+.mapa-fora{margin-top:6px;font-size:var(--fs-1);color:var(--texto)}

@@ -37,6 +37,15 @@ export function legendaGdacs(codigos: (string | undefined | null)[], jaTem: Nome
   return saida;
 }
 
+/** O que esta desenhado mas fora do quadro inicial (mais de MAPA_PERTO_KM do lugar): nada some sem aviso. */
+export function ForaDoQuadro({ itens }: { itens: string[] }) {
+  return (
+    <div className="mapa-fora" role="note">
+      {`Fora do quadro: ${itens.join(" · ")}. Afaste o zoom para ver.`}
+    </div>
+  );
+}
+
 export function LegendaMapa({ itens, nota }: { itens: ItemLegenda[]; nota?: string }) {
   return (
     <div className="leg-mapa" aria-label="Legenda do mapa">

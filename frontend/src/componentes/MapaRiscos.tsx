@@ -1,8 +1,8 @@
 // Mapa de riscos naturais: voce no centro, aneis de alcance de cada fonte, sismos, incendios e alertas do GDACS.
 import L from "leaflet";
 import { useEffect, useRef } from "react";
-import { desenharDesastres, desenharFogo, desenharSismos, desenharVoce } from "../camadas";
-import { LEGENDA, LegendaMapa, legendaGdacs } from "./LegendaMapa";
+import { QuadroPerto, desenharDesastres, desenharFogo, desenharSismos, desenharVoce, foraDoQuadro } from "../camadas";
+import { ForaDoQuadro, LEGENDA, LegendaMapa, legendaGdacs } from "./LegendaMapa";
 import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { RiscosCard } from "../tipos";
 
@@ -36,8 +36,8 @@ export function MapaRiscos({ dados }: { dados: RiscosCard }) {
     if (!m || !g) return;
     g.clearLayers();
     const voce = { lat: dados.lat, lon: dados.lon };
-    // enquadra o que existe; sem nada, o anel de 25 km
-    const limites = L.latLng(voce.lat, voce.lon).toBounds(2 * 25_000);
+    // sempre no lugar, no anel de 25 km; so o que esta a ate 50 km amplia o quadro (o resto: foraDoQuadro, abaixo do mapa)
+    const limites = new QuadroPerto(voce, 25);
     for (const a of ANEIS) {
       if (a.nome === "incêndios" && !dados.fogo?.ativo) continue;
       L.circle(ll(voce), { radius: a.km * 1000, className: `anel-risco ${a.classe}`, interactive: false }).addTo(g);
@@ -49,6 +49,8 @@ export function MapaRiscos({ dados }: { dados: RiscosCard }) {
     enquadrar(m, limites, voce, 9);
   }, [dados]);
 
+  const fora = foraDoQuadro({ centro: { lat: dados.lat, lon: dados.lon }, desastres: dados.desastres?.perto ?? [], sismos: dados.sismos ?? [],
+    incendios: dados.fogo?.incendios ?? [] });
   const n = (dados.sismos?.length ?? 0) + (dados.fogo?.incendios?.length ?? 0) + (dados.desastres?.perto.length ?? 0);
   return (
     <div className="mapa-riscos-caixa">
@@ -59,6 +61,7 @@ export function MapaRiscos({ dados }: { dados: RiscosCard }) {
         ...((dados.desastres?.perto.length ?? 0) ? LEGENDA.niveis.slice(1) : []), LEGENDA.sismo,
         ...(dados.fogo?.ativo ? [LEGENDA.incendio] : []), LEGENDA.voce]}
         nota={`GDACS: o símbolo diz o tipo e a forma no canto, a gravidade (losango = Alerta, octógono = Perigo). Anéis: ${ANEIS.filter((a) => a.nome !== "incêndios" || dados.fogo?.ativo).map((a) => `${a.nome} ${a.km} km`).join("; ")}`} />
+      {fora.length > 0 && <ForaDoQuadro itens={fora} />}
     </div>
   );
 }

@@ -95,7 +95,9 @@ Regras:
   conferida em `material.test.ts`), marca pequena com forma e tamanho por nível, nada cortado a 320 px; dado velho marcado no lugar (`frescor.ts` / `frescorPacote` no Modo Rua); alarme novo até dar ciência
   (`ciencia.ts`). Mapa novo desenha com `frontend/src/camadas.ts`, não com código próprio; ocorrência de risco usa a paleta de símbolos
   (`frontend/src/simbolos.ts`, `iconeRisco`: o símbolo diz o que é, em tinta neutra; a forma do nível no canto só quando a fonte
-  dá o nível daquela ocorrência, como o GDACS). Sem emoji.
+  dá o nível daquela ocorrência, como o GDACS). Sem emoji. Enquadramento: `QuadroPerto` (sempre no lugar, anel de 25 km; só o
+  que está a até 50 km amplia o quadro, nunca um aviso enorme em que você está dentro nem a casa em outra cidade) e
+  `ForaDoQuadro` dizendo o que ficou de fora.
 - Tempestade e alagamento (11/2026): raios do GOES-19 GLM em `app/raios.py` (thread `Vigia`, leitura por faixas com
   `pyfive`; banda baixa em vigilância, todos os arquivos só no modo ativo) e onde já alagou em `app/alagamentos.py`
   (histórico próprio gravado só pelos ciclos do servidor + camadas oficiais por código IBGE). Detalhes em `docs/cards.md`.

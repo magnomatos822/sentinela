@@ -5,6 +5,7 @@ import L from "leaflet";
 import { corSegura } from "./avisos";
 import { D, FORMA_NIVEL } from "./icones";
 import { SIMBOLO, simboloGdacs, type NomeSimbolo } from "./simbolos";
+import { distKm } from "./geo";
 import { el, ll } from "./mapaBase";
 import { nivelAviso } from "./tipos";
 import type { Alagamentos, Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco, Tempestade } from "./tipos";
@@ -57,6 +58,66 @@ export function iconeRisco(simbolo: NomeSimbolo, { tamanho = 26, nivel = null, r
   if (rotulo) raiz.appendChild(el("span", "rotulo-risco", rotulo));
   return L.divIcon({ className: `icone-risco risco-${simbolo}${recente ? " recente" : ""}`, html: raiz,
     iconSize: [tamanho, tamanho], iconAnchor: [tamanho / 2, tamanho / 2] });
+}
+
+// --- enquadramento: sempre no lugar, ampliando so para o que esta perto -------------------------------------------------
+/** Ate onde o mapa amplia o quadro para incluir uma ocorrencia (o dobro do anel de 25 km). Mais longe continua desenhado
+ *  (aparece ao afastar o zoom) e entra em `foraDoQuadro`. */
+export const MAPA_PERTO_KM = 50;
+
+const LIMITE_KM = (centro: Ponto, p: L.LatLng) => distKm(centro, { lat: p.lat, lon: p.lng });
+
+/** Limites do mapa que comecam no anel em volta do lugar e so aceitam o que esta a ate `raioKm` dele: um aviso do
+ *  tamanho de meio estado (voce esta dentro), um desastre a 400 km ou a casa em outra cidade nao tiram o lugar do centro.
+ *  As funcoes de desenho continuam chamando `limites.extend(...)`; quem filtra e este objeto. */
+export class QuadroPerto extends L.LatLngBounds {
+  constructor(readonly centro: Ponto, anelKm: number, readonly raioKm = MAPA_PERTO_KM) {
+    const b = L.latLng(centro.lat, centro.lon).toBounds(2 * anelKm * 1000);
+    super(b.getSouthWest(), b.getNorthEast());
+  }
+
+  extend(obj: L.LatLngExpression | L.LatLngBoundsExpression): this {
+    // o construtor do Leaflet chama extend com as pontas do anel antes de `centro` existir: essas entram sem filtro
+    if (!this.centro) return super.extend(obj as L.LatLngExpression);
+    const caixa = obj instanceof L.LatLngBounds ? obj
+      : Array.isArray(obj) && Array.isArray(obj[0]) ? L.latLngBounds(obj as L.LatLngExpression[]) : null;
+    if (caixa) {
+      if (LIMITE_KM(this.centro, caixa.getSouthWest()) <= this.raioKm && LIMITE_KM(this.centro, caixa.getNorthEast()) <= this.raioKm) super.extend(caixa);
+      return this;
+    }
+    const p = L.latLng(obj as L.LatLngExpression);
+    if (LIMITE_KM(this.centro, p) <= this.raioKm) super.extend(p);
+    return this;
+  }
+}
+
+/** Distancia (km) do ponto mais longe de um poligono de aviso ([lon, lat]) ate o centro. */
+function alcanceKm(centro: Ponto, poligonos: number[][][][]) {
+  let max = 0;
+  for (const pol of poligonos) for (const anel of pol) for (const [lon, lat] of anel) max = Math.max(max, distKm(centro, { lat, lon }));
+  return max;
+}
+
+/** O que ficou fora do quadro (desenhado, mas so aparece afastando o zoom), em frases curtas para a linha abaixo do mapa. */
+export function foraDoQuadro({ centro, raioKm = MAPA_PERTO_KM, avisos = [], desastres = [], sismos = [], incendios = [], casa = null }: {
+  centro: Ponto; raioKm?: number; avisos?: Aviso[]; desastres?: Desastre[]; sismos?: Sismo[]; incendios?: Incendio[]; casa?: Ponto | null;
+}): string[] {
+  const saida: string[] = [];
+  for (const a of avisos) {
+    if (a.atinge && a.poligonos.length && alcanceKm(centro, a.poligonos) > raioKm) {
+      saida.push(`você está dentro de um aviso de ${(a.evento || a.titulo).toLowerCase()} que cobre uma área maior que o mapa`);
+    }
+  }
+  for (const d of desastres) if (d.lat != null && d.km > raioKm) saida.push(`${d.tipo} (GDACS) a ${Math.round(d.km)} km`);
+  const sLonge = sismos.filter((s) => s.lat != null && s.km > raioKm);
+  if (sLonge.length) saida.push(sLonge.length === 1 ? `sismo M${sLonge[0].mag.toFixed(1).replace(".", ",")} a ${Math.round(sLonge[0].km)} km` : `${sLonge.length} sismos a mais de ${raioKm} km`);
+  const fLonge = incendios.filter((i) => i.km > raioKm).length;
+  if (fLonge) saida.push(`${fLonge} incêndio(s) a mais de ${raioKm} km`);
+  if (casa) {
+    const km = distKm(centro, casa);
+    if (km > raioKm) saida.push(`sua casa, a ${Math.round(km)} km`);
+  }
+  return [...new Set(saida)];
 }
 
 /** Balao com texto seguro: nada da API vira HTML. */

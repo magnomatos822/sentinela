@@ -5,12 +5,12 @@ import { Chip } from "@mui/material";
 import L from "leaflet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAeronaves, useEmbarcacoes, useRadarChuva } from "../api";
-import { OPCOES_BALAO, balao, desenharAlagamentos, desenharTempestade, desenharAvisos, desenharDesastres, desenharFogo, desenharSismos, desenharVias, desenharVoce } from "../camadas";
+import { MAPA_PERTO_KM, OPCOES_BALAO, QuadroPerto, balao, desenharAlagamentos, foraDoQuadro, desenharTempestade, desenharAvisos, desenharDesastres, desenharFogo, desenharSismos, desenharVias, desenharVoce } from "../camadas";
 import { criarMapa, enquadrar, ll } from "../mapaBase";
 import type { AeronaveVivo, Embarcacao, Ponto, RadarChuva } from "../tipos";
 import type { Cards } from "../visao";
 import { icone as iconeNavio, nomeNavio, nos } from "./Embarcacoes";
-import { LEGENDA, LegendaMapa, legendaGdacs } from "./LegendaMapa";
+import { ForaDoQuadro, LEGENDA, LegendaMapa, legendaGdacs } from "./LegendaMapa";
 import { balao as balaoAeronave, iconeAeronave } from "./MapaAereo";
 
 export type Camada = "tempestade" | "alagou" | "radar" | "avisos" | "fogo" | "sismos" | "desastres" | "vias" | "aeronaves" | "navios";
@@ -74,7 +74,8 @@ function Mapa({ cards, centro, casa, ligadas, radar, quadro, aeronaves, navios }
     const m = mapa.current, g = grupo.current;
     if (!m || !g) return;
     g.clearLayers();
-    const limites = L.latLng(centro.lat, centro.lon).toBounds(2 * ANEL_KM * 1000);
+    // sempre no lugar, no anel de 25 km; so o que esta a ate 50 km amplia o quadro (o resto: foraDoQuadro, abaixo do mapa)
+    const limites = new QuadroPerto(centro, ANEL_KM);
     L.circle(ll(centro), { radius: ANEL_KM * 1000, className: "anel-risco anel-situacao", interactive: false }).addTo(g);
     const a = cards.avisos?.dados, r = cards.riscos?.dados, v = cards.infra?.dados?.vias;
     if (ligadas.has("avisos") && a) desenharAvisos(g, a, limites);
@@ -160,6 +161,12 @@ export function MapaSituacao({ cards, centro, casa = null, abertoInicial }: { ca
   const ultimo = radar ? radar.quadros.length - 1 : 0;
   const q = quadro == null || quadro > ultimo ? ultimo : quadro;   // sem escolha: o mais recente
   const n = contagem(cards);
+  const rc = cards.riscos?.dados;
+  const fora = centro ? foraDoQuadro({ centro, casa,
+    avisos: ligadas.has("avisos") ? cards.avisos?.dados?.ativos ?? [] : [],
+    desastres: ligadas.has("desastres") ? rc?.desastres?.perto ?? [] : [],
+    sismos: ligadas.has("sismos") ? (rc?.sismos ?? []).filter((s) => s.horas <= SISMOS_H) : [],
+    incendios: ligadas.has("fogo") ? rc?.fogo?.incendios ?? [] : [] }) : [];
   const alternar = (k: Camada) => {
     if (k === "alagou") setMexeuAlagou(true);
     const novo = new Set(escolhidas);
@@ -199,7 +206,8 @@ export function MapaSituacao({ cards, centro, casa = null, abertoInicial }: { ca
               ...(ligadas.has("desastres") ? legendaGdacs((cards.riscos?.dados?.desastres?.perto ?? []).filter((d) => d.lat != null).map((d) => d.codigo),
                 [...(ligadas.has("fogo") ? ["fogo" as const] : []), ...(ligadas.has("sismos") ? ["sismo" as const] : [])]) : []),
               ...(ligadas.has("vias") ? [LEGENDA.via] : []), LEGENDA.voce, ...(casa ? [LEGENDA.casa] : []),
-            ]} nota={`Anel de ${ANEL_KM} km em volta de você.${ligadas.has("radar") ? " Radar: últimas 2 h, só onde há radar, visão de região (RainViewer)." : ""}`} />
+            ]} nota={`Anel de ${ANEL_KM} km em volta de você; o quadro inclui o que está a até ${MAPA_PERTO_KM} km.${ligadas.has("radar") ? " Radar: últimas 2 h, só onde há radar, visão de região (RainViewer)." : ""}`} />
+            {fora.length > 0 && <ForaDoQuadro itens={fora} />}
           </>
         ) : <div className="amb-na">Sem posição para centrar o mapa.</div>
       )}
