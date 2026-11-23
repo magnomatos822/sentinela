@@ -763,6 +763,62 @@ class Sol(BaseModel):
     por: datetime
 
 
+class EstacaoMaregrafo(BaseModel):
+    codigo: str
+    nome: str
+    km: float
+
+
+class LeituraNivel(BaseModel):
+    t: datetime
+    nivel: float
+
+
+class Maregrafo(BaseModel):
+    """Nivel do mar medido no marégrafo da IOC mais proximo (app/maregrafos.py). So contexto: nunca muda o nivel."""
+    fonte: str
+    erro: Optional[str] = None
+    cobertura: Optional[bool] = None
+    raio_km: Optional[float] = None
+    estacao: Optional[EstacaoMaregrafo] = None
+    sensor: Optional[str] = None
+    ultimo: Optional[LeituraNivel] = None
+    serie: list[LeituraNivel] = []
+    diferenca_m: Optional[float] = None   # medido - previsto, cada um em torno da propria media (m)
+    comparadas_h: Optional[int] = None
+
+
+class MensagemTsunami(BaseModel):
+    centro: str
+    boletim: str
+    regiao: str
+    t: datetime
+    lat: float
+    lon: float
+    categoria: str
+    magnitude: Optional[float] = None
+    link: Optional[str] = None
+    km: float
+
+
+class EstacaoDart(BaseModel):
+    id: str
+    nome: str
+    km: float
+    ultima: Optional[datetime] = None
+    evento: Optional[bool] = None
+    erro: Optional[str] = None
+
+
+class TsunamiCosta(BaseModel):
+    """Mensagens dos centros oficiais e DART do mesmo oceano (app/tsunami.py). So contexto: nivel vem do GDACS (Riscos)."""
+    fonte: str
+    bacia: str
+    mensagens: list[MensagemTsunami] = []
+    dart: list[EstacaoDart] = []
+    erros: dict[str, str] = {}
+
+
 class MarCosta(BaseModel):
     """Mar e costa no ponto do usuario; litoral=False: longe do mar (card nao se aplica)."""
     lat: float
@@ -783,6 +839,8 @@ class MarCosta(BaseModel):
     motivos: list[str]
     atualizado: datetime
     velho_de: Optional[datetime] = None  # fonte fora: ultimo dado bom guardado no disco (memoria de crise)
+    maregrafo: Optional[Maregrafo] = None  # so no litoral
+    tsunami: Optional[TsunamiCosta] = None  # so no litoral
 
 
 class TempoAgora(BaseModel):

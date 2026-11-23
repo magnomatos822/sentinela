@@ -108,7 +108,8 @@ describe("visão geral: tela", () => {
     const pos = posicoes(container);
     expect(pos.colunas).toEqual(["vg-col-alertas", "vg-col-agora", "vg-col-vem"]);
     expect(pos.agora[0]).toBe("vg-cards");   // linhas vitais sempre no topo da coluna Agora
-    expect(pos.baixo.slice(0, 2)).toEqual(["vg-matriz", "vg-fontes"]);
+    expect(pos.alertas.at(-1)).toBe("vg-status");   // STATUS (ECAM) sempre no fim de Alertas e acoes
+    expect(pos.baixo.slice(0, 2)).toEqual(["vg-planos", "vg-matriz"]);   // planos sempre logo abaixo da cabine
     const mais = container.querySelector<HTMLDetailsElement>(".vg-mais");
     if (mais) {
       expect(mais.open).toBe(false);
@@ -144,8 +145,12 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={cards({ avisos: p(avisos({ ativos: [] })) })} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("normal");
     const pos = posicoes(container);
-    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia-vazia"], ...FIXAS, foco: null });
-    expect(pos.baixo.slice(0, 2)).toEqual(["vg-matriz", "vg-fontes"]);
+    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia-vazia", "vg-status"], ...FIXAS, foco: null });
+    expect(pos.baixo.slice(0, 2)).toEqual(["vg-planos", "vg-matriz"]);   // planos sempre logo abaixo da cabine
+    // sem falha: nenhum procedimento e Status numa linha so
+    expect(container.querySelector(".vg-proc")).toBeNull();
+    expect(container.querySelector<HTMLDetailsElement>(".vg-planos")?.open).toBe(false);   // no Normal, biblioteca fechada
+    expect(container.querySelector(".vg-status.ok .vg-fontes")?.textContent).toMatch(/^Todas as \d+ fontes respondendo; nenhum serviço fora\.$/);
     expect(container.querySelector(".visao")?.getAttribute("data-fase")).toBe("normal");
     expect(screen.getByText("Nenhuma falha em cadeia detectada nas fontes monitoradas.")).toBeTruthy();
   });
@@ -154,9 +159,10 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
     const { container } = render(<VisaoGeral estado={estadoTeste()} cards={cards()} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("atencao");
     const pos = posicoes(container);
-    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia"], ...FIXAS, foco: "vg-col-alertas" });
-    expect(pos.baixo[0]).toBe("vg-matriz");
+    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], ...FIXAS, foco: "vg-col-alertas" });
+    expect(pos.baixo.slice(0, 2)).toEqual(["vg-planos", "vg-matriz"]);   // planos sempre logo abaixo da cabine
     expect(container.querySelector(".visao")?.getAttribute("data-fase")).toBe("resposta");
+    expect([...container.querySelectorAll(".vg-proc-tit")].map((x) => x.textContent)).toEqual(["Procedimento: Chuva forte e alagamento"]);
     expect(container.querySelector(".vg-col.foco .vg-col-foco")?.textContent).toBe("em foco · Resposta");
     expect(container.querySelector(".vg-origem")?.textContent).toContain("Aviso do INMET: Acumulado de Chuva (Perigo Potencial)");
     expect(container.querySelector(".vg-ef .vg-estado")?.textContent).toBe("Provável");
@@ -171,8 +177,23 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("crise");
     // mesma posicao do modo normal: a crise so poe o foco em Alertas e acoes
     const pos = posicoes(container);
-    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia"], ...FIXAS, foco: "vg-col-alertas" });
-    expect(pos.baixo.slice(0, 2)).toEqual(["vg-matriz", "vg-fontes"]);
+    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], ...FIXAS, foco: "vg-col-alertas" });
+    expect(pos.baixo.slice(0, 2)).toEqual(["vg-planos", "vg-matriz"]);   // planos sempre logo abaixo da cabine
+    // procedimento de Apagao (energia caiu; a internet junto nao pede o de "sem internet"), fechado ate abrir
+    expect([...container.querySelectorAll(".vg-proc-tit")].map((x) => x.textContent)).toEqual(["Procedimento: Apagão"]);
+    expect(container.querySelector<HTMLDetailsElement>(".vg-proc-item")?.open).toBe(false);
+    // plano de Apagao aberto, primeiro, na etapa Agir (os mesmos passos do procedimento)
+    const plano = container.querySelector<HTMLDetailsElement>(".vg-planos-lista > .vg-plano")!;
+    expect(plano.classList.contains("plano-apagao") && plano.open).toBe(true);
+    expect(plano.querySelector(".vg-plano-etapas .ativa")?.textContent).toBe("Agir");
+    expect(plano.querySelector(".vg-plano-agora")?.textContent).toBe("acontecendo agora");
+    // STATUS: energia fora e as limitacoes da cadeia, sem repetir
+    expect(container.querySelector(".vg-status-fora")?.textContent).toMatch(/Energia elétrica: carga em 60% da programada/);
+    const lim = [...container.querySelectorAll(".vg-status-lim li")].map((li) => li.textContent);
+    expect(lim[0]).toMatch(/Confirmado$/);                       // confirmada primeiro
+    expect(lim).toHaveLength(5);                                  // resumo: o resto esta na cadeia, acima
+    expect(new Set(lim).size).toBe(lim.length);
+    expect(container.querySelector(".vg-status")?.textContent).toMatch(/Mais \d+ em Falhas em cadeia, acima\./);
     expect(screen.getByText("Energia e internet caíram juntas na região: apagão regional provável.")).toBeTruthy();
     expect(container.querySelector(".vg-origem")?.textContent).toContain("Há ~2 h (estimado pela série do ONS)");
     // faixas na ordem de criticidade; Vida primeiro

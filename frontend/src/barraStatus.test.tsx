@@ -42,6 +42,12 @@ describe("barra de status", () => {
     localStorage.setItem("sentinela:diario:minha", JSON.stringify({ niveis: {}, entradas: [{ t: AGORA - 2 * 3_600_000, chave: "saude", titulo: "Saúde", de: 3, para: 0 }] }));
     const tres = render(<BarraStatus estado={{ ...estadoTeste(), geral: 0 }} cards={cards()} lugar="x" agora={AGORA} />);
     expect(tres.container.querySelector(".bs-fase")?.textContent).toBe("Fase: Recuperação");
+    cleanup();
+    localStorage.clear();
+    // um apagao terminou ha 5 h (memoria das crises, planos.ts): tambem e recuperacao
+    localStorage.setItem("sentinela:crises:minha", JSON.stringify({ ativas: [], fins: { apagao: AGORA - 5 * 3_600_000 } }));
+    const quatro = render(<BarraStatus estado={{ ...estadoTeste(), geral: 0 }} cards={cards()} lugar="x" agora={AGORA} />);
+    expect(quatro.container.querySelector(".bs-fase")?.textContent).toBe("Fase: Recuperação");
   });
 
   it("prepare-se com o tempo que falta para agir", () => {

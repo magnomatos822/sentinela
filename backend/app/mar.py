@@ -1,4 +1,5 @@
-"""Mar e costa no ponto do usuario: mare, ondas e swell, vento costeiro, corrente, agua e sol (AGENTS.md).
+"""Mar e costa no ponto do usuario: mare, ondas e swell, vento costeiro, corrente, agua e sol (AGENTS.md); e o que e
+medido na costa: nivel do mar no marégrafo mais proximo (app/maregrafos.py) e tsunami (app/tsunami.py).
 
 Fontes globais e sem chave: Open-Meteo Marine (ondas, swell, corrente, agua e nivel do mar com mare) e
 Open-Meteo Forecast (vento, nascer/por do sol). So existe no litoral: o modelo tem mare para o ponto E ele
@@ -11,7 +12,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
-from . import cache, local
+from . import cache, local, maregrafos, tsunami
 from .config import (AMARELO, JANELAS, MAR_AVANCO_MARE_FRACAO, MAR_AVANCO_ONDA_M, MAR_CACHE_S, MAR_LITORAL_KM,
                      MAR_MAX_FUTURO_H, MAR_RESSACA_M, MAR_SIZIGIA_DIAS, VERDE, VERMELHO)
 from .util import dist_km, get_json, previsao, reidratar_datas
@@ -165,7 +166,8 @@ def para_ponto(lat, lon, agora=None, janela="24h"):
     lat, lon = round(lat, 2), round(lon, 2)  # ~1 km para as fontes externas (AGENTS.md, regra 7)
     chave = ("mar", lat, lon, janela)
     if agora is not None:  # relogio fixo: calcula e grava para as proximas consultas
-        return cache.guardar(chave, MAR_CACHE_S, _calcular(lat, lon, janela, agora), disco=True, velho_max=cache.SEMPRE)
+        return medicao(cache.guardar(chave, MAR_CACHE_S, _calcular(lat, lon, janela, agora), disco=True, velho_max=cache.SEMPRE),
+                       lat, lon, agora)
     # app/cache.py: memoria + disco (some reinicio); com a fonte fora, o ultimo bom vem com `velho_de` (memoria de crise).
     # No disco as datas viram texto: reidratar devolve datetime para quem faz conta com elas.
     v, meta = cache.obter_meta(chave, MAR_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)),
@@ -173,7 +175,15 @@ def para_ponto(lat, lon, agora=None, janela="24h"):
     v = reidratar_datas(v)
     if meta["velho"]:
         v = {**v, "velho_de": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat()}
-    return v
+    return medicao(v, lat, lon, datetime.now(timezone.utc))
+
+
+def medicao(v, lat, lon, agora):
+    """Junta ao card o que e medido na costa (cada fonte com o proprio cache): nivel do mar no marégrafo mais proximo e
+    tsunami (mensagens oficiais e DART). So no litoral e so contexto: o nivel do card continua o de `avaliar`."""
+    if not v.get("litoral"):
+        return v
+    return {**v, "maregrafo": maregrafos.para_ponto(lat, lon, v.get("serie") or [], agora), "tsunami": tsunami.para_ponto(lat, lon, agora)}
 
 
 def _calcular(lat, lon, janela, agora):

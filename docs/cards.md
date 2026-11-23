@@ -65,8 +65,33 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
 - Visão geral (`componentes/VisaoGeral.tsx`, lógica pura em `frontend/src/visao.ts`): monta-se no navegador a partir dos cards já calculados para a posição — briefing "por que este nível" com o que fazer, próximas 48 h (chuva forte, rajadas, calor, pico do ar, ressaca, maior preamar, avisos), matriz de domínios ordenada pela atenção, saúde das fontes e "desde sua última visita" (localStorage). Histórico de 7 dias em `/api/historico` (blocos de 3 h, leituras da coleta de 15 min): só existe para o ponto do `.env` e some com o usuário a > 25 km dele. Card novo que tenha motivos, eventos futuros ou fontes deve entrar em `visao.ts`.
   **Visibilidade de sala de controle (11/2026):** barra de status fixa no topo de todas as telas (`BarraStatus.tsx`: nível
   com forma, alarmes novos, Prepare-se com o tempo para agir, lugar e hora, fontes respondendo, conexão; no celular uma
-  linha só). Visão geral começa sempre pela **grade de cards por contexto** (um por contexto, na ordem de `VETORES`: nível com forma,
-  resumo, selo de dado velho e link para o card; destaque só em Alerta e Perigo). As linhas vitais (FEMA) foram
+  linha só, que quebra em duas em vez de cortar texto). **Cabine (11/2026, `frontend/src/fase.ts`)**, no modelo de cabine de
+  aviões grandes (FAA AC 25.1322-1, ECAM, Endsley 1995): a barra é a faixa mestre e mostra a **fase da operação** em
+  palavra — Normal, Preparação (algo previsto), Resposta (Atenção ou mais medido, ou falha em cadeia) ou Recuperação (o
+  nível caiu de Alerta/Perigo nas últimas 24 h, pelo diário). A Visão geral tem **três colunas fixas**: Alertas e ações
+  (motivos do nível, uma lista só de "O que fazer" — `planoDeAcao` em `visao.ts`: o que a condição medida pede agora e
+  as tarefas do Prepare-se, sem repetir texto — e falhas em cadeia), Agora (grade de cards por contexto e mapa de
+  situação) e O que vem (Prepare-se, 48 h em lista, 7 dias, vantagem); embaixo, matriz, diário, fontes e ver mais. A fase
+  só marca a coluna em foco, **nunca muda a posição**; seção opcional aparece no próprio lugar. Na coluna Alertas e
+  ações, como no ECAM (falha → procedimento → STATUS): **Procedimentos** (`status.ts`, `componentes/Status.tsx`) abre,
+  para cada falha medida, o guia do Modo Rua do mesmo tipo (`frontend/src/guias.ts`, cópia de `crise/public/rua/guias.js`
+  conferida em `guiasParidade.test.js`; energia → Apagão, internet sozinha → Sem internet, chuva, desordem/protesto,
+  greve, calor forte ou protocolo municipal ≥ 3, fumaça provável), fechado até abrir, com passos marcáveis só neste
+  navegador e só no dia; os 3 passos que falam da tela do celular (`SO_NO_CELULAR`) somem no painel. **Status** fica
+  sempre no fim da coluna: serviços em crise, fontes sem resposta e cards com dado velho ("Fora do ar ou não
+  confiável") e até 5 consequências ativas da cadeia, confirmadas primeiro ("Limitações"); com tudo funcionando, uma
+  linha só. Serviço fora do ar é estado, não ação: sai de "O que fazer". Logo abaixo da cabine, em lugar fixo,
+  **Planos por tipo de crise** (`frontend/src/planos.ts`, `componentes/Planos.tsx`; catálogo revisado pelo usuário em
+  11/2026): Apagão, Chuva forte e alagamento, Calor, Incêndio e fumaça, Desordem, Greve de transporte e Sem internet, cada
+  um com Preparar, Agir (os guias dos Procedimentos) e Recuperar; todo item com fonte (CDC/USDA, FDA, Ready.gov, OMS,
+  Ministério da Saúde, Defesa Civil, EPA, FCC) ou marcado "orientação geral" quando não há fonte específica. No Normal é
+  biblioteca fechada; fora dele, o plano em uso abre sozinho: Agir para o que acontece agora, Preparar para o tipo do
+  Prepare-se, Recuperar para o que terminou. **Memória das crises** (`registrarCrises`, `sentinela:crises:<lugar>`, só no
+  navegador): o tipo que tinha procedimento e sumiu ganha a hora do fim, guardada por 72 h; nas primeiras 24 h a fase é
+  Recuperação (além do nível que caiu de Alerta/Perigo pelo diário). Itens marcados ficam no navegador (Recuperar
+  recomeça a cada crise). No celular empilha
+  Alertas e ações → Agora → O que vem. A grade de cards por contexto (um por contexto, na ordem de `VETORES`: nível com forma,
+  resumo, selo de dado velho e link para o card; destaque só em Alerta e Perigo) fica no topo da coluna Agora. As linhas vitais (FEMA) foram
   experimentadas e retiradas a pedido do usuário (11/2026). **Mapa de situação** (`MapaSituacao.tsx`) junta avisos, incêndios, sismos (7 dias), GDACS, vias, radar de chuva e,
   se ligados, aeronaves e navios ao vivo, por chips com contagem (escolha em `sentinela:camadas`; aeronaves e navios
   desligados no começo), aberto fora do modo normal; camada ao vivo só consulta ligada e com o mapa aberto. Radar:
@@ -102,11 +127,10 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   confirmada por 2+ sinais; aviso oficial que prevê o efeito (riscos publicados pelo INMET por evento e severidade:
   corte de energia, queda de árvores, raios, deslizamento, transtornos rodoviários) troca a base pelo número do aviso.
   Com 2+ raízes, linha "Falhas correlacionadas" (energia + internet = apagão regional provável, como em `rua.py`).
-  **Efeito deduzido nunca muda nível**: o geral continua vindo só do que foi medido. Modos da tela (`modoVisao`):
-  normal (sem raiz e nível Normal: layout de sempre e "Nenhuma falha em cadeia detectada"), atenção (1 raiz ou nível
-  Atenção: cadeia logo abaixo do briefing, matriz só com o que está fora do normal) e crise (nível Perigo ou 2+ raízes:
-  cadeia no topo com 2 efeitos por faixa à mostra — as ações ficam na cadeia e não se repetem em "O que fazer
-  agora" —, 48 h em lista, matriz recolhida). Greve no
+  **Efeito deduzido nunca muda nível**: o geral continua vindo só do que foi medido. Modos da tela (`modoVisao`), que
+  alimentam a fase e só mudam ênfase: normal (sem raiz e nível Normal: "Nenhuma falha em cadeia detectada"), atenção (1
+  raiz ou nível Atenção: matriz só com o que está fora do normal) e crise (nível Perigo ou 2+ raízes: 2 efeitos por
+  faixa à mostra — as ações ficam na cadeia e não se repetem em "O que fazer" — e "O que vem a seguir"). Greve no
   transporte sozinha não muda o modo. Card novo que seja raiz ou efeito entra em `cascata.ts`, com base empírica.
 - Tendências de 2 anos (M3, `/api/tendencias?lat&lon`, `app/tendencias.py`, informativo): chuva e temperatura mensais
   × normal 1991–2020 no ponto (Open-Meteo Arquivo/ERA5; a normal fica no disco sem prazo; "% do normal" só com normal

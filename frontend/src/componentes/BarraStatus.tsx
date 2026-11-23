@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { adiante, entradaDosCards, idaParaCasa, luzDosCards, duracao, hora } from "../adiante";
 import { cadeias, modoVisao } from "../cascata";
 import { lerDiario } from "../ciencia";
-import { ROTULO_FASE, faseOperacao } from "../fase";
+import { RECUPERACAO_H, ROTULO_FASE, faseOperacao } from "../fase";
+import { terminadas } from "../planos";
 import { Icone } from "../icones";
 import { cls, type Estado, type Ponto } from "../tipos";
 import { fontes, validos, type Cards } from "../visao";
@@ -34,7 +35,7 @@ export function BarraStatus({ estado, cards = {}, lugar, lugarChave = "minha", p
   const j = ad?.janela;
   // fase da operacao (faixa mestre): o mesmo calculo da Visao geral (fase.ts)
   const fase = faseOperacao({ geral: estado.geral, modo: modoVisao(estado, cadeias(c, agora)), preparar: ad?.modo === "preparar",
-    diario: lerDiario(lugarChave, agora), agora });
+    diario: lerDiario(lugarChave, agora), agora, terminou: terminadas(lugarChave, agora, RECUPERACAO_H).length > 0 });
   // tempestade com raios a caminho (observada) vem antes do Prepare-se (previsao)
   const tp = c.tempestade?.dados;
   const cel = tp?.cobertura ? tp.celulas.find((x) => x.chega) : null;

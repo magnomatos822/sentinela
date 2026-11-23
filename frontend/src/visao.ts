@@ -85,11 +85,12 @@ export function acoes(c: Cards): Acao[] {
   return [...serv, ...recs].sort((a, b) => b.nivel - a.nivel).slice(0, 3);
 }
 
-/** Uma lista so de acoes (coluna Alertas e acoes): primeiro o que a condicao medida pede agora (servicos e
- *  recomendacoes, do mais grave), depois as tarefas do Prepare-se. Mesmo texto nunca aparece duas vezes. As acoes da
- *  falha em cadeia ficam junto do efeito que as explica (FalhasEmCadeia) e nao se repetem aqui. */
+/** Uma lista so de acoes (coluna Alertas e acoes): primeiro o que a condicao medida pede agora (recomendacoes, da mais
+ *  grave), depois as tarefas do Prepare-se. Mesmo texto nunca aparece duas vezes. Servico fora do ar e estado, nao
+ *  acao: vai para o bloco Status (status.ts). As acoes da falha em cadeia ficam junto do efeito que as explica. */
 export function planoDeAcao(c: Cards, preparo: TarefaAdiante[], max = 6): TarefaAdiante[] {
-  const agir: TarefaAdiante[] = acoes(c).map((a) => ({ id: `agir:${a.card}:${a.texto}`, texto: a.texto, card: a.card,
+  const recs = (c.saude?.dados?.recomendacoes ?? []).filter((r) => r.nivel >= 1).sort((a, b) => b.nivel - a.nivel);
+  const agir: TarefaAdiante[] = recs.map((a) => ({ id: `agir:${a.card}:${a.texto}`, texto: a.texto, card: a.card,
     de: `Agir agora · ${ROTULO_NIVEL[a.nivel] ?? "Atenção"}`, horizonte: "agora", ate: null }));
   const vistos = new Set<string>();
   const chave = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();

@@ -341,6 +341,32 @@ export interface MarCosta {
   motivos: string[];
   atualizado: string;
   velho_de?: string | null; // fonte fora: ultimo dado bom guardado (memoria de crise)
+  maregrafo?: Maregrafo; // so no litoral (app/maregrafos.py)
+  tsunami?: TsunamiBloco; // so no litoral (app/tsunami.py)
+}
+
+/** Nivel do mar medido no marégrafo da IOC mais proximo. So contexto: nunca muda o nivel. */
+export interface Maregrafo {
+  fonte: string;
+  erro?: string;
+  cobertura?: boolean;
+  raio_km?: number;
+  estacao?: { codigo: string; nome: string; km: number };
+  sensor?: string;
+  ultimo?: { t: string; nivel: number };
+  serie?: { t: string; nivel: number }[];
+  diferenca_m?: number | null; // medido - previsto, cada um em torno da propria media (m)
+  comparadas_h?: number;
+}
+
+/** Mensagens dos centros oficiais (NTWC, PTWC) e DART do mesmo oceano. So contexto: o nivel vem do GDACS (Riscos). */
+export interface TsunamiBloco {
+  fonte: string;
+  bacia: string;
+  mensagens: { centro: string; boletim: string; regiao: string; t: string; lat: number; lon: number; categoria: string;
+    magnitude: number | null; link: string | null; km: number }[];
+  dart: { id: string; nome: string; km: number; ultima?: string | null; evento?: boolean; erro?: string }[];
+  erros: Record<string, string>;
 }
 
 export type ArBloco = NonNullable<BlocosAmbiente["ar"]>;

@@ -96,8 +96,10 @@ describe("Visão geral · adiante", () => {
     expect(container.querySelector(".vg-prep-acao")?.textContent).toBe("Você está em casa: recolha o que está do lado de fora e evite sair a partir das 21:00.");
     const textos = () => [...container.querySelectorAll(".vg-preparo .vg-tarefa-o-que")].map((x) => x.textContent);
     // lista unica: o que a condicao medida pede agora vem antes das tarefas do Prepare-se
-    expect(textos().slice(0, 3)).toEqual(["Água (reservatórios): 12% do volume a até 100 km: risco de racionamento",
-      "Surto recente no seu país: Dengue - Brazil. Veja o boletim da OMS.", "Recolha roupa, objetos soltos e o que pode molhar do lado de fora"]);
+    // servico fora do ar (agua a 12%) e estado, nao acao: vai para o Status, nao para "O que fazer"
+    expect(textos().slice(0, 2)).toEqual(["Surto recente no seu país: Dengue - Brazil. Veja o boletim da OMS.",
+      "Recolha roupa, objetos soltos e o que pode molhar do lado de fora"]);
+    expect(container.querySelector(".vg-status-fora")?.textContent).toContain("Água (reservatórios): 12% do volume");
     fireEvent.click(screen.getByRole("checkbox", { name: "Recolha roupa, objetos soltos e o que pode molhar do lado de fora" }));
     expect(textos().at(-1)).toBe("Recolha roupa, objetos soltos e o que pode molhar do lado de fora");
     expect(Object.keys(JSON.parse(localStorage.getItem("sentinela:feito")!))).toEqual(["recolher-2026-11-10"]);
@@ -107,7 +109,7 @@ describe("Visão geral · adiante", () => {
     const sem = cards({ tempo: p(comChuva(27, 15)), saude: p(saudeCard({ mosquitos: null })) });
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={sem} ponto={POS} pos={POS} casa={CASA} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("atencao");
-    expect(posicoes(container)).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia"], vem: ["vg-prep", "vg-48", "vg-semana"], foco: "vg-col-alertas" });
+    expect(posicoes(container)).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], vem: ["vg-prep", "vg-48", "vg-semana"], foco: "vg-col-alertas" });
     expect(container.querySelector(".vg-prep-tit")?.textContent).toBe("Chuva forte às 15:00");
   });
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<stations>
+<station id="32401" lat="-20.611" lon="-73.394" name="180 NM West of Iquique, Chile" owner="Hydrographic and Oceanographic Service of the Chilean Navy (SHOA)" pgm="Tsunami" type="dart" met="n" currents="n" waterquality="n" dart="y"/>
+<station id="32411" lat="4.979" lon="-90.793" elev="0" name="WEST PANAMA - 710 NM WSW of Panama City, Panama" owner="NDBC" pgm="Tsunami" type="dart" met="n" currents="n" waterquality="n" dart="n"/>
+<station id="41420" lat="23.433" lon="-67.386" name="NORTH SANTO DOMINGO - 328NM NNE of Santo Domingo, DO" owner="NDBC" pgm="Tsunami" type="dart" met="n" currents="n" waterquality="n" dart="y"/>
+<station id="41421" lat="23.44" lon="-63.834" elev="0" name="NORTH ST THOMAS - 300 NM North of St Thomas, Virgin Is" owner="NDBC" pgm="Tsunami" type="dart" met="n" currents="n" waterquality="n" dart="y"/>
+<station id="42407" lat="15.276" lon="-68.191" elev="0" name="SOUTH PUERTO RICO - 230 NM Southwest of San Juan, PR" owner="NDBC" pgm="Tsunami" type="dart" met="n" currents="n" waterquality="n" dart="y"/>
+</stations>

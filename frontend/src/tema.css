@@ -394,8 +394,7 @@ ul.not-lista li.not-item::before{content:none}
 .vg-motivo{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--linha);color:var(--texto)}
 .vg-motivo:last-child{border-bottom:0}
 .vg-motivo-lin{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.vg-fazer{margin-top:12px}.vg-fazer h4,.vg-faixa h4{margin:0 0 4px;font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-transform:uppercase;letter-spacing:.04em}
-.vg-fazer ol{margin:0;padding-left:20px;color:var(--texto);line-height:1.5}.vg-fazer li{margin:4px 0}
+.vg-faixa h4{margin:0 0 4px;font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-transform:uppercase;letter-spacing:.04em}
 .vg-mudou{margin-top:12px;font-size:var(--fs-1);color:var(--fraco)}.vg-mudou b{color:var(--c)}
 /* proximas 48 h */
 .vg-trilha{position:relative;margin:12px 8px 26px;border-bottom:1px solid var(--linha)}
@@ -444,7 +443,6 @@ ul.not-lista li.not-item::before{content:none}
 .vg-ef-acao{color:var(--texto);font-weight:var(--peso-forte)}
 .vg-cadeia-nota{margin:12px 0 0;font-size:var(--fs-1);color:var(--fraco)}.vg-cadeia-nota>summary{cursor:pointer;width:max-content}
 .vg-cadeia-vazia{display:flex;align-items:center;gap:8px;font-size:var(--fs-1);color:var(--fraco);padding:0 2px}
-.vg-matriz-recolhida .vg-matriz{margin-bottom:0}
 @media (max-width:820px){.vg-matriz .col-larga,.saude-tabela .col-larga{display:none}.vg-quando-ef{white-space:normal}.vg-ev{max-width:75%}}
 @media (max-width:600px){.vg-marca.impar{display:none}.vg-matriz .MuiTableCell-root{padding:8px 6px}.vg-valor,.vg-quando{white-space:normal}.vg-matriz .MuiTableCell-root:first-child{padding-left:12px}}
 /* Alimentos (IPCA mensal) e abastecimento perto */
@@ -613,9 +611,9 @@ border:1px solid var(--n1);background:var(--n1-bg);color:var(--n1);font:600 var(
 .vg-sinal-cab{display:flex;align-items:center;flex-wrap:wrap;color:var(--texto)}
 .vg-sinal-acao{font-size:var(--fs-2);color:var(--texto);line-height:1.4}
 /* dias quebram em linhas no celular em vez de rolar para o lado (WCAG 1.4.10: 320 px sem rolagem horizontal) */
-.vg-semana-dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:1px;background:var(--linha);border:1px solid var(--linha);
+.vg-semana-dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:1px;background:var(--sup);border:1px solid var(--linha);
 border-radius:var(--raio-p);min-width:0}
-.vg-sem-dia{background:var(--sup);padding:10px;display:flex;flex-direction:column;gap:2px;border-top:3px solid transparent;font-variant-numeric:tabular-nums}
+.vg-sem-dia{background:var(--sup);outline:1px solid var(--linha);padding:10px;display:flex;flex-direction:column;gap:2px;border-top:3px solid transparent;font-variant-numeric:tabular-nums}
 .vg-sem-dia.n1{border-top-color:var(--n1)}.vg-sem-dia.n3{border-top-color:var(--n3)}.vg-sem-dia.n2{border-top-color:var(--n2)}
 .vg-sem-rot{font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-transform:capitalize}
 .vg-sem-temp{font-size:var(--fs-2);font-weight:var(--peso-forte);color:var(--texto)}
@@ -785,3 +783,45 @@ font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-tran
 /* fase da operacao na faixa mestre: palavra, sem cor (a cor fica com o nivel ao lado) */
 .bs-fase{white-space:nowrap;font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--texto);padding:2px 8px;
 border:1px solid var(--linha-forte);border-radius:var(--raio-p)}
+
+/* Procedimento por alarme e bloco Status (componentes/Status.tsx, ECAM): procedimento fechado ate abrir; Status em lugar
+   fixo, uma linha so quando tudo funciona */
+.vg-proc,.vg-status{padding:16px}
+.vg-proc-item{border-top:1px solid var(--linha);padding:8px 0}
+.vg-proc-item summary{cursor:pointer;display:flex;flex-direction:column;gap:2px;list-style-position:outside}
+.vg-proc-tit{font-weight:var(--peso-forte);color:var(--texto)}
+.vg-passos{margin:6px 0 0;padding:0;list-style:none;color:var(--texto)}
+.vg-passos li{display:flex;align-items:flex-start;gap:4px;margin:0;line-height:1.45}
+.vg-passos li .MuiCheckbox-root{padding:2px 6px 0 0}
+.vg-passos li.feito span{color:var(--fraco);text-decoration:line-through}
+.vg-status h4{margin:12px 0 4px;font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-transform:uppercase;letter-spacing:.04em}
+.vg-status ul{padding:0}.vg-status li{display:flex;align-items:center;gap:8px;color:var(--texto)}
+.vg-status .vg-fontes{padding:0;margin-top:4px}
+.vg-status .vg-status-lim li{display:list-item;list-style:disc;margin-left:18px}
+.vg-lim-estado{font-size:var(--fs-1);color:var(--fraco);white-space:nowrap}
+
+/* Planos por tipo de crise (componentes/Planos.tsx): biblioteca fechada no Normal; plano em uso abre na etapa da fase */
+.vg-planos{display:block;padding:12px 16px;margin-bottom:12px}
+.vg-planos>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.vg-planos-lista{display:grid;gap:8px;margin:12px 0 8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:start}
+.vg-plano{border:1px solid var(--linha);border-radius:var(--raio-p);padding:8px 12px;background:var(--sup)}
+.vg-plano[open]{border-color:var(--linha-forte)}
+.vg-plano>summary{cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.vg-plano-tit{font-weight:var(--peso-forte);color:var(--texto)}
+.vg-plano-agora{font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--texto);padding:0 6px;border:1px solid var(--texto);border-radius:var(--raio-p)}
+.vg-plano-etapas{display:flex;gap:4px;margin:8px 0}
+.vg-plano-etapas button{min-height:32px;padding:0 12px;border-radius:var(--raio-p);border:1px solid var(--linha-forte);background:var(--sup);
+color:var(--texto);font:var(--peso-forte) var(--fs-1) var(--fonte);cursor:pointer}
+.vg-plano-etapas button.ativa{background:var(--texto);color:var(--sup);border-color:var(--texto)}
+.vg-plano-itens{padding:0}.vg-plano-itens li{display:flex;align-items:flex-start;gap:4px;margin:4px 0;color:var(--texto)}
+.vg-plano-itens .MuiCheckbox-root{padding:2px 6px 0 0}
+.vg-plano-itens li>span{display:flex;flex-direction:column;gap:1px}
+.vg-plano-itens li.feito .vg-plano-txt{color:var(--fraco);text-decoration:line-through}
+.vg-plano-fonte{font-size:var(--fs-1);color:var(--fraco)}.vg-plano-fonte.geral{font-style:italic}
+.vg-plano-guia h5{margin:8px 0 2px;font-size:var(--fs-1);color:var(--fraco)}
+.vg-plano-guia ol{margin:0;padding-left:20px;color:var(--texto);line-height:1.45}
+
+/* Mar e costa: medido na costa (componentes/CostaMedida.tsx) */
+.mar-dif{margin:6px 0;font-size:var(--fs-3);font-weight:var(--peso-forte);color:var(--texto)}
+.mar-tsu-msgs{padding:0}.mar-tsu-msgs li{color:var(--texto)}
+.mar-tsu-evento{color:var(--texto);font-weight:var(--peso-forte)}

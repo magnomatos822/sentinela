@@ -11,13 +11,14 @@ export type Fase = "normal" | "preparacao" | "resposta" | "recuperacao";
 export const ROTULO_FASE: Record<Fase, string> = { normal: "Normal", preparacao: "Preparação", resposta: "Resposta", recuperacao: "Recuperação" };
 export const RECUPERACAO_H = 24;
 
-export function faseOperacao({ geral, modo, preparar, diario, agora }: {
+export function faseOperacao({ geral, modo, preparar, diario, agora, terminou = false }: {
   geral: Nivel; modo: Modo; preparar: boolean; diario: Entrada[]; agora: number;
+  terminou?: boolean; // uma crise com procedimento terminou nas ultimas 24 h (memoria de planos.ts)
 }): Fase {
   const g = geral ?? 0;
   if (modo === "crise" || g >= 2) return "resposta";
   const caiu = diario.some((e) => agora - e.t < RECUPERACAO_H * 3_600_000 && (e.de ?? 0) >= 2 && (e.para ?? 0) < (e.de ?? 0));
-  if (caiu) return "recuperacao";
+  if (caiu || terminou) return "recuperacao";
   if (modo === "atencao") return "resposta";
   return preparar ? "preparacao" : "normal";
 }

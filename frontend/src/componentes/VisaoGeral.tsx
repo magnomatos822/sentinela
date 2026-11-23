@@ -10,8 +10,8 @@ import { ROTULO, cls, type Backup, type Estado, type HistoricoNiveis, type Nivel
 import { adiante, aSeguir, entradaDosCards, idaParaCasa, luzDosCards, tarefasPreparo } from "../adiante";
 import { agrupar, alarmes, darCiencia, lerDiario, registrarDiario, useVersaoCiencia, type Alarme, type Entrada } from "../ciencia";
 import { cadeias, modoVisao, type Cadeia } from "../cascata";
-import { COLUNAS, FOCO, ROTULO_FASE, faseOperacao, type Coluna } from "../fase";
-import { diaHora, planoDeAcao, dominios, eventos48h, fontes, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
+import { COLUNAS, FOCO, RECUPERACAO_H, ROTULO_FASE, faseOperacao, type Coluna } from "../fase";
+import { diaHora, planoDeAcao, dominios, eventos48h, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
 import { ASeguir, ListaPreparo, PrepareSe, Semana, Vantagem } from "./Adiante";
 import { MapaSituacao } from "./MapaSituacao";
 import { INTERVALO_CARD, frescor } from "../frescor";
@@ -19,6 +19,10 @@ import { ICONE_DOMINIO, Icone, IconeNivel } from "../icones";
 import { SeloFrescor } from "./Estado";
 import { EstadoChip } from "./Estado";
 import { FalhasEmCadeia } from "./FalhasEmCadeia";
+import { BlocoStatus, Procedimentos } from "./Status";
+import { Planos } from "./Planos";
+import { etapasAbertas, registrarCrises, terminadas, tipoDoGuia, type TipoPlano } from "../planos";
+import { periodicoDoSetor, procedimentos, statusDaTela } from "../status";
 import { ha } from "./PainelNoticias";
 import { TendenciasVisao } from "./Tendencias";
 
@@ -116,12 +120,10 @@ function Diario({ entradas, ancora, aberto }: { entradas: Entrada[]; ancora: (k:
 
 /** Um card por contexto, na ordem fixa dos contextos (memoria espacial): nivel com forma, resumo, dado velho e link. */
 function CardsContexto({ estado, cards, agora }: { estado: Estado; cards: Cards; agora: number }) {
-  const periodico = (k: string) => ({ avisos: cards.avisos, clima: cards.tempo, saude: cards.saude, riscos: cards.riscos, mar: cards.mar,
-    conectividade: cards.infra ?? cards.conectividade, noticias: cards.noticias, economia: cards.economia } as Record<string, Cards[keyof Cards]>)[k];
   return (
     <section className="vg-cards resumo" aria-label="Contextos">
       {estado.setores.map((s) => {
-        const p = periodico(s.chave);
+        const p = periodicoDoSetor(cards, s.chave);
         return (
           <a key={s.chave} className={`mini ${cls(s.nivel)}`} href={`#${idAba(s.codigo)}`}>
             <span className="cab">
@@ -321,7 +323,6 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const hist = brutoHist?.niveis && brutoHist.ponto ? brutoHist : null;
   const perto = hist && (!ponto || distKm(ponto, hist.ponto) <= HIST_RAIO_KM) ? hist : null;
   const agora = Date.now();
-  const f = fontes(cards);
   // falhas em cadeia e modo da tela (a cadeia nunca muda o nivel; so a ordem e o destaque das secoes)
   const cadeia = cadeias(cards, agora);
   const modoBase = modoVisao(estado, cadeia);
@@ -330,7 +331,16 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const ad = adiante({ entrada: entradaDosCards(cards), agora, luz: luzDosCards(cards, agora), ida: idaParaCasa(pos, casa),
     ativas, crise: modoBase === "crise", pos: pos ?? ponto });
   const modo: ModoTela = modoBase === "normal" && ad.modo === "preparar" ? "preparar" : modoBase;
-  const fase = faseOperacao({ geral: estado.geral, modo: modoBase, preparar: ad.modo === "preparar", diario, agora });
+  // procedimentos ativos -> tipos de crise; a memoria anota o fim de cada um (planos.ts) para a Recuperacao
+  const procs = procedimentos(cadeia, cards);
+  const ativos = [...new Set(procs.map((x) => tipoDoGuia(x.chave)).filter((t): t is TipoPlano => !!t))];
+  const chaveAtivos = ativos.join(",");
+  const [fins, setFins] = useState(() => Object.fromEntries(terminadas(lugar, agora).map((x) => [x.tipo, x.fim])) as Partial<Record<TipoPlano, number>>);
+  useEffect(() => { setFins(registrarCrises(chaveAtivos ? (chaveAtivos.split(",") as TipoPlano[]) : [], lugar)); }, [chaveAtivos, lugar]);
+  const recentes = (Object.entries(fins) as [TipoPlano, number][]).filter(([, f]) => agora - f < RECUPERACAO_H * 3_600_000).map(([t]) => t);
+  const fase = faseOperacao({ geral: estado.geral, modo: modoBase, preparar: ad.modo === "preparar", diario, agora, terminou: recentes.length > 0 });
+  const abertas = etapasAbertas({ ativos, terminados: fase === "recuperacao" ? recentes : [],
+    previsto: fase === "preparacao" ? tipoDoGuia(ad.janela?.guia) : null });
   const lista = dominios(estado, cards);
   const brief = <Briefing key="brief" estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} lugar={lugar} />;
   const cad = <FalhasEmCadeia key="cadeia" cadeia={cadeia} modo={modoBase} agora={agora} ancora={link} />;
@@ -338,13 +348,10 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const matriz = <Matriz key="matriz" lista={lista} agora={agora} ancora={link} hist={perto} soAtencao={modo !== "normal"} />;
   // coluna estreita: as 48 h em lista (a trilha precisa de largura para nao sobrepor rotulos)
   const prox = <Proximas48 key="prox" cards={cards} agora={agora} ancora={link} compacta />;
-  const fon = (
-    <div key="fontes" className={`vg-fontes ${f.fora.length ? "n1" : "n0"}`}>
-      <span>{`${f.ok} de ${f.total} fontes respondendo.`}</span>
-      {f.fora.length > 0 && <span className="vg-fora">{`Fora do ar: ${f.fora.join(", ")}.`}</span>}
-      {hist && !perto && <span>Histórico de 7 dias oculto: só existe para o ponto de coleta do servidor.</span>}
-    </div>
-  );
+  // STATUS (ECAM): o que esta fora do ar e o que isso limita, no fim de Alertas e acoes; substitui a linha de fontes
+  const stat = <BlocoStatus key="status" s={statusDaTela(cadeia, cards, estado, agora)} ancora={link}
+    extra={hist && !perto ? <div className="vg-meta"><span>Histórico de 7 dias oculto: só existe para o ponto de coleta do servidor.</span></div> : null} />;
+  const proc = <Procedimentos key="proc" lista={procs} agora={agora} />;
   const diar = <Diario key="diario" entradas={diario} ancora={link} aberto={modo !== "normal"} />;
   const mais = (cards.tendencias?.dados || (copias?.hd && copias.drive)) ? (
     <details key="mais" className="vg-mais">
@@ -364,7 +371,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const mapaSit = <MapaSituacao key="situacao" cards={cards} centro={centro} casa={casa} abertoInicial={modo !== "normal"} />;
   // posicao fixa em qualquer fase (so a enfase muda): cabine de 3 colunas e, embaixo, matriz, diario, fontes e mais
   const conteudo: Record<Coluna, ReactNode[]> = {
-    alertas: [brief, acoesLista, cad],
+    alertas: [brief, acoesLista, proc, cad, stat],
     agora: [<CardsContexto key="cards" estado={estado} cards={cards} agora={agora} />, mapaSit],
     vem: [prep, seguir, prox, semana, vant],
   };
@@ -382,7 +389,8 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
           </section>
         ))}
       </div>
-      {matriz}{diar}{fon}{mais}
+      <Planos abertas={abertas} fins={fins} agora={agora} />
+      {matriz}{diar}{mais}
     </section>
   );
 }

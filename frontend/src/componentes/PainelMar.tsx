@@ -2,6 +2,7 @@ import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, Ta
 import type { Detalhe, MarCosta } from "../tipos";
 import { useJanela } from "../janela";
 import { Atencao, Bloco } from "./blocosAmbiente";
+import { BlocoMaregrafo, BlocoTsunami } from "./CostaMedida";
 import { BlocoEmbarcacoes } from "./Embarcacoes";
 import { SerieTempo } from "./SerieTempo";
 
@@ -107,6 +108,10 @@ export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; e
         </div>
       </div>
 
+      {/* medido na costa (so contexto, nunca nivel): marégrafo ao lado da mare prevista, depois tsunami */}
+      {dados.maregrafo && <BlocoMaregrafo m={dados.maregrafo} serie={dados.serie} agora={agora} />}
+      {dados.tsunami && <BlocoTsunami t={dados.tsunami} />}
+
       <BlocoEmbarcacoes centro={{ lat: dados.lat, lon: dados.lon }} />
 
       {janela !== "agora" && (
@@ -126,6 +131,8 @@ export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; e
           {`Modelo Open-Meteo Marine (célula a ${dados.celula_km ?? "?"} km; você a ${dados.costa_km ?? "?"} km da costa). `}
           Horários de maré aproximados (±30 min): para navegação use a tábua oficial (no Brasil, Marinha/DHN).
           Balneabilidade não tem fonte global; consulte o órgão ambiental local.
+          {" Nível do mar medido: marégrafos da IOC/UNESCO (VLIZ), uso não comercial. Tsunami: centros NTWC e PTWC e"}
+          {" estações DART da NOAA (NDBC), só as do mesmo oceano. Boias costeiras do PNBOIA não têm acesso aberto automatizado."}
         </div>
       </Bloco>
     </div>

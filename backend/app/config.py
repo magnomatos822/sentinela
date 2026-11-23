@@ -179,6 +179,15 @@ MAR_RESSACA_M = (2.5, 4.0)            # ondas nas proximas 24 h: amarelo / verme
 MAR_AVANCO_ONDA_M = (2.0, 3.0)        # avanco do mar: na mesma hora, ondas >= isso...
 MAR_AVANCO_MARE_FRACAO = 0.85         # ...com nivel >= 85% da maior preamar prevista (relativo ao local)...
 MAR_SIZIGIA_DIAS = 2                  # ...em sizigia (ate 2 dias da lua nova ou cheia)
+# Medicao na costa (app/maregrafos.py, app/tsunami.py): so contexto, nunca muda nivel (nao ha limiar oficial)
+MAR_MAREGRAFO_KM = 50                 # cobertura: marégrafo da IOC/UNESCO a ate 50 km do ponto
+MAR_MAREGRAFO_PARADO_H = 6            # estacao sem leitura ha mais que isso e pulada (vai para a proxima mais perto)
+MAR_MAREGRAFO_MIN_H = 18              # horas em comum com o modelo para comparar medido x previsto
+IOC_LISTA_S, IOC_SERIE_S = 86400, 600  # lista de estacoes 1 dia; serie 10 min
+TSUNAMI_FEED_S = 300                  # mensagens dos centros oficiais (NTWC, PTWC): 5 min
+TSUNAMI_JANELA_H = 24                 # mensagens das ultimas 24 h
+NDBC_LISTA_S, DART_S = 86400, 900      # lista de estacoes 1 dia; leitura DART 15 min
+DART_PERTO_N, DART_EVENTO_H = 3, 6    # as 3 DART mais proximas; "modo evento" nas ultimas 6 h
 # Embarcacoes (AIS) pelo aisstream.io (app/embarcacoes.py): WebSocket com chave gratuita; sem chave o bloco fica inativo.
 AISSTREAM_KEY = os.environ.get("AISSTREAM_KEY") or ""
 EMB_RAIO_KM = 30                      # embarcacoes listadas a ate isso do usuario

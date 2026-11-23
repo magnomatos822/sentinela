@@ -26,6 +26,12 @@ def db_temporario(tmp_path, monkeypatch):
     def sem_ntfy(*a, **k):
         raise AssertionError("teste tentou enviar ao ntfy de verdade: passe enviar_fn")
     monkeypatch.setattr(alertas, "enviar", sem_ntfy)
+    from app import maregrafos, tsunami
+
+    def sem_costa(url, *a, **k):
+        raise ConnectionError("teste sem rede: simule maregrafos.get_json / tsunami.http_get")
+    monkeypatch.setattr(maregrafos, "get_json", sem_costa)   # marégrafos e tsunami so com fake (test_costa.py)
+    monkeypatch.setattr(tsunami, "http_get", sem_costa)
     from app import radar
     monkeypatch.setattr(radar, "CLOUDFLARE_RADAR_TOKEN", "")   # Radar inativo nos testes (test_radar.py simula)
     cache.limpar()   # memoria limpa; o disco (memoria.db) ja e um arquivo novo por teste (DB_PATH temporario)
