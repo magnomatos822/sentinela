@@ -13,7 +13,7 @@ describe("tema MUI a partir de tokens.css", () => {
   };
   const contraste = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   it("cores de nível legíveis (≥ 4,5:1) e separadas no grafite", () => {
-    for (const t of [CLARO, ESCURO]) for (const n of ["n0", "n1", "n2", "n3"]) for (const fundo of ["sup", "sup-3", "fundo"]) {
+    for (const t of [CLARO, ESCURO]) for (const n of ["n0", "n1", "n2", "n3"]) for (const fundo of ["sup", "sup2", "sup-3", "fundo"]) {
       expect([n, fundo, contraste(t[n], t[fundo]) >= 4.5]).toEqual([n, fundo, true]);
     }
     expect(lum(ESCURO.n1) - lum(ESCURO.n2)).toBeGreaterThan(0.1);
