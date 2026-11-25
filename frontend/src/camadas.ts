@@ -7,6 +7,7 @@ import { D, FORMA_NIVEL } from "./icones";
 import { SIMBOLO, simboloGdacs, type NomeSimbolo } from "./simbolos";
 import { distKm } from "./geo";
 import { el, ll } from "./mapaBase";
+import { diaHoraNumerico, profundidade } from "./formato";
 import { nivelAviso } from "./tipos";
 import type { Alagamentos, Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco, Tempestade } from "./tipos";
 
@@ -189,7 +190,7 @@ export function desenharSismos(g: L.LayerGroup, sismos: Sismo[], limites: L.LatL
     const mag = s.mag.toFixed(1).replace(".", ",");
     L.marker([s.lat, s.lon], { icon: iconeRisco("sismo", { tamanho: 14 + 2 * raioSismo(s.mag), rotulo: `M${mag}`, recente: s.horas <= 24 }),
       title: `Sismo M${mag}`, keyboard: false })
-      .bindPopup(balao(`Sismo M${s.mag.toFixed(1)}`, `${s.km} km · ${quando}`, s.lugar ?? ""), OPCOES_BALAO).addTo(g);
+      .bindPopup(balao(`Sismo M${s.mag.toFixed(1)}`, `${s.km} km · ${quando} (${diaHoraNumerico(s.quando)})`, profundidade(s.prof), s.lugar ?? ""), OPCOES_BALAO).addTo(g);
     limites.extend([s.lat, s.lon]);
     algum = true;
   }

@@ -159,7 +159,9 @@ def sismos(lat, lon, agora=None):
         if len(g) < 2 or not isinstance(p.get("mag"), (int, float)):
             continue
         quando = datetime.fromtimestamp((p.get("time") or 0) / 1000, timezone.utc)
+        prof = g[2] if len(g) > 2 and isinstance(g[2], (int, float)) else None   # km; o USGS as vezes manda valor negativo
         lista.append({"mag": round(p["mag"], 1), "lugar": p.get("place") or "", "km": round(dist_km(lat, lon, g[1], g[0])),
+                      "prof": None if prof is None else round(max(0, prof), 1),
                       "lat": round(g[1], 3), "lon": round(g[0], 3),
                       "quando": quando.isoformat(), "horas": round((agora - quando).total_seconds() / 3600, 1),
                       "link": link_seguro(p.get("url") or "") or None})

@@ -111,6 +111,14 @@ def test_sismos_distancia_e_idade(monkeypatch):
     s = amb.sismos(-3.72, -38.54, agora=AGORA)
     assert [(x["mag"], x["horas"]) for x in s] == [(4.8, 6.0), (3.0, 135.0)]
     assert 35 < s[0]["km"] < 45 and s[0]["link"] == "https://earthquake.usgs.gov/e/1" and s[1]["link"] is None
+    assert (s[0]["prof"], s[1]["prof"]) == (10, 10)
+
+
+def test_sismos_profundidade_ausente_ou_negativa(monkeypatch):
+    d = {"features": [{"properties": {"mag": 4.0, "time": 1}, "geometry": {"coordinates": [-38.9, -3.7]}},
+                      {"properties": {"mag": 4.1, "time": 1}, "geometry": {"coordinates": [-38.9, -3.7, -0.4]}}]}
+    monkeypatch.setattr(amb, "get_json", falsa({"earthquake": d}))
+    assert [x["prof"] for x in amb.sismos(-3.72, -38.54, agora=AGORA)] == [None, 0]
 
 
 AGORA_FOGO = datetime(2026, 11, 10, 20, 0, tzinfo=timezone.utc)

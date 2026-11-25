@@ -17,7 +17,7 @@ const blocos = (): BlocosAmbiente => ({
   },
   rios: { serie: [{ dia: "2026-11-10", vazao: 100, mediana: 110 }, { dia: "2026-11-11", vazao: 250, mediana: 120 },
     { dia: "2026-11-12", vazao: 420, mediana: 130 }], hoje: "2026-11-10", pico_m3s: 420, pico_dia: "2026-11-12", fator: 3.2, relevante: true },
-  sismos: [{ mag: 4.8, lugar: "50 km W of X", km: 40, lat: -3.7, lon: -38.9, quando: "2026-11-10T09:00:00Z", horas: 6, link: "https://earthquake.usgs.gov/e/1" }],
+  sismos: [{ mag: 4.8, lugar: "50 km W of X", km: 40, lat: -3.7, lon: -38.9, prof: 35, quando: "2026-11-10T09:00:00Z", horas: 6, link: "https://earthquake.usgs.gov/e/1" }],
   fogo: { ativo: false, focos: 0, mais_perto_km: null, lista: [], incendios: [], satelites: [], ultima_deteccao: null, por_dia: [] },
   nivel: 1, motivos: ["rio com vazão prevista 3.2× a mediana (2026-11-12)"], erros: {}, atualizado: new Date(AGORA).toISOString(),
 });

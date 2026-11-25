@@ -38,7 +38,7 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   posição substituem o card do backend e o nível geral via `frontend/src/nivelLocal.ts` — use esse mecanismo
   para os próximos; `oculto: true` tira o card de quem ele não se aplica (ex.: mar no interior).
 - Cards por contexto (`VETORES` em `coletores.py`, nesta ordem): Alertas oficiais · Tempo · Mar e costa ·
-  Riscos naturais (sismos USGS, incêndios FIRMS — focos a ≤1,5 km agrupados em incêndio; amarelo só com incêndio a
+  Riscos naturais (sismos USGS — com profundidade e classe raso/intermediário/profundo, só informação, e hora local do evento —, incêndios FIRMS — focos a ≤1,5 km agrupados em incêndio; amarelo só com incêndio a
   ≤10 km ou 5 no raio de 25 km; no Brasil soma as últimas 3 h do Painel do Fogo/SIPAM, BDQueimadas/~10 min sem
   chave, que também é a reserva de 24 h quando o FIRMS falha ou não tem chave; fora do Brasil, FIRMS só —,
   rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só

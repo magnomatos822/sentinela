@@ -204,7 +204,7 @@ export interface BlocosAmbiente {
   } | null;
   rios: { serie: { dia: string; vazao: number; mediana: number | null }[]; hoje: string | null; pico_m3s: number; pico_dia: string;
     fator: number | null; relevante: boolean } | null;
-  sismos: { mag: number; lugar: string; km: number; lat?: number | null; lon?: number | null; quando: string; horas: number;
+  sismos: { mag: number; lugar: string; km: number; lat?: number | null; lon?: number | null; prof?: number | null; quando: string; horas: number;
     link: string | null }[] | null;
   fogo: { ativo: boolean; focos: number; mais_perto_km: number | null;
     lista: { km: number; data: string; hora: string; confianca: string }[];

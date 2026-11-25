@@ -5,6 +5,7 @@ import { chuvaCemaden, riscosCard } from "../teste/blocos";
 import type { Incendio } from "../tipos";
 import { contarPorDia } from "./BarrasDia";
 import { balao, raioSismo } from "./MapaRiscos";
+import { diaHoraNumerico, profundidade } from "../formato";
 import { PainelRiscos, semOcorrencia } from "./PainelRiscos";
 
 afterEach(() => {
@@ -76,6 +77,18 @@ describe("PainelRiscos", () => {
 describe("mapa de riscos", () => {
   it("cor do incêndio pela potência e raio do sismo pela magnitude", () => {
     expect([2.5, 4.8, 7.1].map(raioSismo)).toEqual([4, 10, 16]);
+  });
+
+  it("profundidade do sismo com a classe; sem dado, nada", () => {
+    expect([10, 69, 70, 300, 301].map(profundidade)).toEqual(
+      ["prof. 10 km (raso)", "prof. 69 km (raso)", "prof. 70 km (intermediário)", "prof. 300 km (intermediário)", "prof. 301 km (profundo)"]);
+    expect([null, undefined].map(profundidade)).toEqual(["", ""]);
+  });
+
+  it("tabela de sismos mostra a hora local e a profundidade", () => {
+    const { container } = render(<ProvedorJanela><PainelRiscos dados={riscosCard()} erro={null} detalhes={[]} /></ProvedorJanela>);
+    expect(container.textContent).toContain("prof. 35 km (raso)");
+    expect(container.textContent).toContain(diaHoraNumerico("2026-11-10T09:00:00Z"));
   });
 
   it("balão com texto vindo da API não vira HTML", () => {

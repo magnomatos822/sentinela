@@ -25,3 +25,8 @@ export const dataCompleta = (iso: string) => new Date(iso).toLocaleDateString("p
 
 /** "22/11"; sem data, "?" */
 export const dataCurta = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "?");
+
+/** Profundidade do sismo com a classe da sismologia (USGS/IRIS): raso < 70 km, intermediario ate 300, profundo acima.
+ *  Informacao, nao limiar de nivel. Sem dado (cache antigo, fonte sem profundidade), "". */
+export const profundidade = (km: number | null | undefined) =>
+  km == null ? "" : `prof. ${Math.round(km)} km (${km < 70 ? "raso" : km <= 300 ? "intermediário" : "profundo"})`;

@@ -36,9 +36,9 @@ describe("tempestade no painel", () => {
     expect(fraseCelula(celula({ vel_kmh: null, rumo: null, chega: false, eta_min: null }), AGORA)).toBe("a 30 km, parada ou sem direção definida");
     const { container } = render(<BlocoTempestade t={tempestade()} agora={AGORA} />);
     expect(container.querySelector(".amb-tit")?.textContent).toBe("Tempestade com raios a caminho");
-    expect(container.querySelector(".tempestade-frase")?.textContent).toBe("Tempestade moderada a 30 km, vindo de L a 30 km/h · chega em ~38 min (12:38).");
+    expect(container.querySelector(".tempestade-frase")?.textContent).toBe("Tempestade moderada com raios a 30 km, vindo de L a 30 km/h · chega em ~38 min (12:38).");
     expect(container.querySelector(".tempestade-efeitos li")?.textContent).toMatch(/^Raio: abrigue-se/);
-    expect(container.querySelector(".sub")?.textContent).toMatch(/^Raios do satélite GOES-19 GLM \(NOAA\), de 1 min atrás/);
+    expect(container.querySelector(".sub")?.textContent).toMatch(/^Fontes: GOES-19 GLM \(NOAA\) \(raios de 1 min atrás\)/);
     cleanup();
     expect(render(<BlocoTempestade t={tempestade({ celulas: [], nivel: 0 })} />).container.innerHTML).toBe("");
     expect(render(<BlocoTempestade t={tempestade({ cobertura: false })} />).container.innerHTML).toBe("");

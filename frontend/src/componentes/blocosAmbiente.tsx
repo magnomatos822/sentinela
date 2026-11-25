@@ -7,7 +7,7 @@ import type { ArBloco, FogoBloco, MotivoBloco, Nivel, RiosBloco, SismosBloco, Uv
 import { cls } from "../tipos";
 import { IconeNivel } from "../icones";
 import { EstadoChip } from "./Estado";
-import { diaSemanaHora as quando } from "../formato";
+import { diaHoraNumerico, diaSemanaHora as quando, profundidade } from "../formato";
 
 // faixas do AQI (EPA) em segmentos de mesma largura, para a escala ser legivel tambem no topo
 const FAIXAS_AQI: [number, number, string][] = [[0, 50, "#00e400"], [51, 100, "#ffff00"], [101, 150, "#ff7e00"],
@@ -160,8 +160,8 @@ export function BlocoSismos({ sismos, agora, janela }: { sismos: SismosBloco; ag
                 <TableRow key={i} className={`sismo-lin${s.horas <= 24 ? " recente" : ""}`}>
                   <TableCell component="th" scope="row" className="tab-nome">{`M${dec(s.mag)}`}</TableCell>
                   <TableCell align="right">{`${s.km} km`}</TableCell>
-                  <TableCell align="right">{`há ${s.horas < 48 ? `${s.horas.toFixed(0)} h` : `${(s.horas / 24).toFixed(0)} dias`}`}</TableCell>
-                  <TableCell className="col-larga">{s.link && /^https?:\/\//i.test(s.link) ? <a href={s.link} target="_blank" rel="noopener noreferrer">{s.lugar || "USGS"}</a> : s.lugar}</TableCell>
+                  <TableCell align="right">{`há ${s.horas < 48 ? `${s.horas.toFixed(0)} h` : `${(s.horas / 24).toFixed(0)} dias`}`}<br /><span className="fraco">{diaHoraNumerico(s.quando)}</span></TableCell>
+                  <TableCell className="col-larga">{s.link && /^https?:\/\//i.test(s.link) ? <a href={s.link} target="_blank" rel="noopener noreferrer">{s.lugar || "USGS"}</a> : s.lugar}{s.prof != null && <><br /><span className="fraco">{profundidade(s.prof)}</span></>}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
