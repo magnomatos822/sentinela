@@ -289,6 +289,8 @@ VIAS_NOVAS_MIN = 3                    # ...e tantas novas -> amarelo (as antigas
 VIAS_CACHE_S = 300
 RISCOS_MUNDO_LENTOS = ("DR",)        # eventos lentos (seca): no "mundo" so se forem no pais do usuario
 RISCOS_GDACS_KM = 500                 # desastre GDACS conta como "perto" se voce esta na area dele ou a ate isso do ponto
+RISCOS_VULCAO_KM = 500                # vulcao do relatorio semanal Smithsonian/USGS: so contexto, mesmo raio do GDACS; nao muda nivel
+RISCOS_VULCAO_CACHE_S = 6 * 3600      # o relatorio sai uma vez por semana: o feed global e reaproveitado por este tempo
 
 # Onde ja alagou (app/alagamentos.py): historico proprio (alagamentos do TomTom gravados nos ciclos do servidor, nunca
 # a posicao do usuario) + camadas oficiais por municipio (so dentro da cobertura, regra 3).

@@ -3,7 +3,7 @@
 // com uma seca do GDACS a 422 km; o mapa ia para a escala da regiao, centrado no aviso.
 import L from "leaflet";
 import { describe, expect, it } from "vitest";
-import { MAPA_PERTO_KM, QuadroPerto, desenharAvisos, desenharDesastres, foraDoQuadro } from "./camadas";
+import { MAPA_PERTO_KM, QuadroPerto, desenharAvisos, desenharDesastres, desenharVulcoes, foraDoQuadro } from "./camadas";
 import { aviso } from "./teste/avisos";
 import type { Desastre } from "./tipos";
 
@@ -58,5 +58,15 @@ describe("linha 'fora do quadro'", () => {
     expect(foraDoQuadro({ centro: pacatuba, sismos: [s(4.1, 200)] })).toEqual(["sismo M4,1 a 200 km"]);
     expect(foraDoQuadro({ centro: pacatuba, sismos: [s(4.1, 200), s(3, 20)], incendios: [{ km: 80, lat: 0, lon: 0, focos: 1, frp: 1, confianca: "nominal" }] }))
       .toEqual(["sismo M4,1 a 200 km", "1 incêndio(s) a mais de 50 km"]);
+  });
+
+  it("vulcão longe só entra em fora do quadro; perto não amplia além de 50 km", () => {
+    const centro = { lat: 14.6, lon: -90.5 };
+    const v = (nome: string, km: number, lat: number, lon: number) => ({ nome, pais: "Guatemala", km, lat, lon, periodo: "", status: "", link: null });
+    expect(foraDoQuadro({ centro, vulcoes: [v("Fuego", 45, 14.47, -90.88), v("Santa Maria", 110, 14.76, -91.55)] })).toEqual(["vulcão Santa Maria a 110 km"]);
+    const g = L.layerGroup(), q = new QuadroPerto(centro, 25);
+    desenharVulcoes(g, [v("Fuego", 45, 14.47, -90.88), v("Santa Maria", 110, 14.76, -91.55)], q);
+    expect(g.getLayers()).toHaveLength(2);                        // os dois desenhados (ao afastar o zoom aparecem)
+    expect(q.contains([14.76, -91.55])).toBe(false);              // o de 110 km nao amplia o quadro
   });
 });

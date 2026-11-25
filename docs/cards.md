@@ -41,7 +41,7 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   Riscos naturais (sismos USGS — com profundidade e classe raso/intermediário/profundo, só informação, e hora local do evento —, incêndios FIRMS — focos a ≤1,5 km agrupados em incêndio; amarelo só com incêndio a
   ≤10 km ou 5 no raio de 25 km; no Brasil soma as últimas 3 h do Painel do Fogo/SIPAM, BDQueimadas/~10 min sem
   chave, que também é a reserva de 24 h quando o FIRMS falha ou não tem chave; fora do Brasil, FIRMS só —,
-  rios GloFAS, desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só
+  rios GloFAS, **vulcões** do relatório semanal Smithsonian/USGS (`riscos.vulcoes`, feed global em cache de 6 h com chave `("gvp","semanal")`, georss + status do título; os a ≤500 km (`RISCOS_VULCAO_KM`) aparecem no mapa e num bloco fechado; só contexto, sem escala oficial não muda nível; dado de até 7 dias, sai às quintas; uso não comercial com citação "Smithsonian/USGS"; a escala oficial USGS HANS só cobre os EUA e ficou para depois), desastres GDACS perto = dentro da área ou ≤500 km; "no mundo" só
   eventos repentinos laranja/vermelhos, seca só no país do usuário; chuva observada pelas estações do Cemaden do
   município do usuário — só Brasil, a consulta sai só com a UF, estação sem leitura há > 3 h não conta, "-" = 0 mm,
   ≥ 60/100 mm em 24 h amarelo/vermelho; mapa em `componentes/MapaRiscos.tsx`; fonte sem ocorrência vira a linha

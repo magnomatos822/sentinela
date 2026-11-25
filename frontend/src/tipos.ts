@@ -571,6 +571,10 @@ export interface Incendio {
   confianca: "baixa" | "nominal" | "alta";
 }
 
+/** Vulcao do relatorio semanal Smithsonian/USGS (backend/app/riscos.py `vulcoes`): so contexto, nao muda nivel. */
+export interface Vulcao { nome: string; pais: string; km: number; lat: number; lon: number; periodo: string; status: string; link: string | null }
+export interface VulcoesBloco { perto: Vulcao[]; total: number; atualizado: string }
+
 export interface Desastre {
   titulo: string;
   codigo?: string; // EQ, TC, FL, VO, DR, WF, TS
@@ -613,6 +617,7 @@ export interface RiscosCard extends CardBlocos {
   fogo: FogoBloco | null;
   rios: RiosBloco | null;
   desastres: { perto: Desastre[]; mundo: Desastre[]; mundo_total: number; atualizado: string } | null;
+  vulcoes?: VulcoesBloco | null;
   chuva?: Chuva | null;
   chuva_municipal?: ChuvaMunicipal | null;
   ocorrencias?: Ocorrencias | null;

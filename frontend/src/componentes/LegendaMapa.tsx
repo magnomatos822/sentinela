@@ -18,6 +18,7 @@ export const LEGENDA = {
   radar: { tipo: "simbolo", classe: "l-radar", texto: "chuva no radar (fraca → forte)" } as ItemLegenda,
   incendio: { tipo: "risco", simbolo: "fogo", texto: "incêndio (24 h; maior = mais focos)" } as ItemLegenda,
   sismo: { tipo: "risco", simbolo: "sismo", texto: "sismo (maior = mais forte; M = magnitude)" } as ItemLegenda,
+  vulcao: { tipo: "risco", simbolo: "vulcao", texto: "vulcão com atividade na semana (relatório Smithsonian/USGS)" } as ItemLegenda,
   via: { tipo: "simbolo", classe: "l-via-leg", texto: "via interditada ou alagada" } as ItemLegenda,
   avisoPrevisto: { tipo: "simbolo", classe: "l-aviso-futuro", texto: "aviso previsto (tracejado)" } as ItemLegenda,
   voce: { tipo: "simbolo", classe: "l-voce", texto: "você" } as ItemLegenda,

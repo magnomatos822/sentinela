@@ -39,6 +39,45 @@ def limpo(monkeypatch):
     monkeypatch.setattr(config, "FIRMS_MAP_KEY", "")
 
 
+GVP = """<?xml version="1.0" encoding="ISO-8859-1"?><rss version="2.0" xmlns:georss="http://www.georss.org/georss"><channel>
+<item><title>Fuego (Guatemala) - Report for 12 November-18 November 2026 - Continuing Eruptive Activity</title>
+<link>https://volcano.si.edu/reports_weekly.cfm</link><guid isPermaLink="true">https://volcano.si.edu/reports_weekly.cfm#vn_342090</guid>
+<georss:point>14.4748 -90.8806</georss:point></item>
+<item><title>Santa Maria (Guatemala) - Report for 12 November-18 November 2026 - New Unrest</title>
+<link>https://volcano.si.edu/reports_weekly.cfm</link><guid>https://volcano.si.edu/reports_weekly.cfm#vn_342030</guid>
+<georss:point>14.7570 -91.5520</georss:point></item>
+<item><title>Semeru (Indonesia) - Report for 12 November-18 November 2026 - Other Observations</title>
+<link>https://volcano.si.edu/reports_weekly.cfm</link><georss:point>-8.1080 112.9220</georss:point></item>
+<item><title>Titulo fora do padrao</title><link>javascript:alert(1)</link><georss:point>14.5 -90.9</georss:point></item>
+<item><title>Sem ponto (X) - Report for a - b</title></item>
+</channel></rss>""".encode("latin-1")
+
+
+def test_vulcoes_perto_so_contexto_e_sem_nivel(monkeypatch):
+    chamadas = []
+    monkeypatch.setattr(riscos, "http_get", lambda u: chamadas.append(u) or GVP)
+    v = riscos.vulcoes(14.6, -90.5)   # Guatemala: tres vulcoes do relatorio a menos de 500 km, Semeru (Indonesia) longe
+    assert [(x["nome"], x["status"]) for x in v["perto"]] == [
+        ("Fuego", "Atividade eruptiva contínua"), ("Titulo fora do padrao", ""), ("Santa Maria", "Nova agitação")]
+    assert v["total"] == 4   # o item sem ponto nao entra
+    assert v["perto"][0]["link"] == "https://volcano.si.edu/volcano.cfm?vn=342090" and v["perto"][0]["pais"] == "Guatemala"
+    assert v["perto"][1]["link"] is None   # esquema nao http: descartado
+    assert all(x["km"] <= config.RISCOS_VULCAO_KM for x in v["perto"]) and v["perto"] == sorted(v["perto"], key=lambda x: x["km"])
+    assert riscos.vulcoes(-3.72, -38.54)["perto"] == []   # Fortaleza: nenhum, e o feed global nao e baixado de novo
+    assert len(chamadas) == 1
+    assert riscos.avaliar({"vulcoes": v}) == riscos.avaliar({}) and riscos.motivos_por_bloco({"vulcoes": v}).get("vulcoes") is None
+    assert "3 vulcão(ões) com atividade na semana a até 500 km" in riscos.resumo({"vulcoes": v})
+
+
+def test_vulcoes_fonte_fora_levanta_erro_e_bloco_e_opcional(monkeypatch):
+    def cai(u):
+        raise OSError("sem rede")
+    monkeypatch.setattr(riscos, "http_get", cai)
+    with pytest.raises(OSError):
+        riscos.vulcoes(0, 0)
+    assert "vulcoes" in riscos.OPCIONAIS
+
+
 def test_desastres_perto_por_area_e_distancia(monkeypatch):
     monkeypatch.setattr(riscos, "http_get", lambda u: GDACS)
     d = riscos.desastres(-3.72, -38.54)   # Fortaleza: dentro da area da seca, longe (~630 km) da cheia de Recife

@@ -79,6 +79,20 @@ describe("mapa de riscos", () => {
     expect([2.5, 4.8, 7.1].map(raioSismo)).toEqual([4, 10, 16]);
   });
 
+  it("vulcões da semana: bloco fechado só com contexto, sem nível; sem vulcão vira linha em Sem ocorrência", () => {
+    const vulcoes = { perto: [{ nome: "Fuego", pais: "Guatemala", km: 45, lat: 14.47, lon: -90.88, periodo: "12 November-18 November 2026",
+      status: "Atividade eruptiva contínua", link: "https://volcano.si.edu/volcano.cfm?vn=342090" }], total: 24, atualizado: new Date().toISOString() };
+    const { container } = render(<ProvedorJanela><PainelRiscos dados={riscosCard({ vulcoes })} erro={null} detalhes={[]} /></ProvedorJanela>);
+    const bloco = [...container.querySelectorAll<HTMLDetailsElement>("details.amb-bloco")].find((d) => d.textContent?.startsWith("Vulcões com atividade"))!;
+    expect(bloco.open).toBe(false);
+    expect(bloco.className).not.toContain("bloco-anormal");
+    expect(bloco.textContent).toContain("Fuego");
+    expect(bloco.textContent).toContain("Atividade eruptiva contínua");
+    expect(bloco.textContent).toContain("até 7 dias");
+    expect(semOcorrencia(riscosCard({ vulcoes: { ...vulcoes, perto: [] } }))).toContain("vulcões com atividade na semana a até 500 km");
+    expect(semOcorrencia(riscosCard({ vulcoes: null, erros: { vulcoes: "indisponível (OSError)" } })).some((v) => v.startsWith("vulcões"))).toBe(false);
+  });
+
   it("profundidade do sismo com a classe; sem dado, nada", () => {
     expect([10, 69, 70, 300, 301].map(profundidade)).toEqual(
       ["prof. 10 km (raso)", "prof. 69 km (raso)", "prof. 70 km (intermediário)", "prof. 300 km (intermediário)", "prof. 301 km (profundo)"]);

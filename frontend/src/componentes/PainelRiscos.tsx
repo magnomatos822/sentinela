@@ -2,7 +2,7 @@ import { Chip, Paper, Table, TableBody, TableCell, TableContainer, TableHead, Ta
 import type { ReactNode } from "react";
 import { useJanela } from "../janela";
 import type { Alagamentos, Chuva, Desastre, Detalhe, RiscosCard } from "../tipos";
-import { Atencao, Bloco, idBloco, BlocoFogo, BlocoRios, BlocoSismos, Reserva } from "./blocosAmbiente";
+import { Atencao, Bloco, idBloco, BlocoFogo, BlocoRios, BlocoSismos, BlocoVulcoes, Reserva } from "./blocosAmbiente";
 import { MapaRiscos } from "./MapaRiscos";
 import { BlocoChuvaMunicipal, BlocoOcorrencias, BlocoRecursos } from "./Observatorio";
 import { nomeProprio } from "./PainelSaude";
@@ -71,6 +71,7 @@ export function semOcorrencia(r: RiscosCard): string[] {
   const d = r.desastres;
   if (!e.desastres && d && !d.perto.length && !d.mundo.length) vazios.push("alertas GDACS a até 500 km");
   if (!e.sismos && r.sismos && !r.sismos.length) vazios.push("sismos ≥ M2.5 a até 300 km em 30 dias");
+  if (!e.vulcoes && r.vulcoes && !r.vulcoes.perto.length) vazios.push("vulcões com atividade na semana a até 500 km");
   if (!e.fogo && r.fogo && !r.fogo.ativo) vazios.push("incêndios (fonte não configurada nesta instalação)");
   else if (!e.fogo && r.fogo && !(r.fogo.incendios?.length) && r.fogo.por_dia.every((x) => !x.focos)) vazios.push("incêndios a até 25 km em 7 dias");
   if (!e.rios && (!r.rios || !r.rios.relevante)) vazios.push(r.rios ? "rios (nenhum rio relevante perto)" : "rios (fora da rede do modelo)");
@@ -153,6 +154,11 @@ export function PainelRiscos({ dados, erro, detalhes, alagamentos = null }: { da
       <div className="amb-grade">
         <section className="amb-bloco largo"><MapaRiscos dados={dados} /></section>
         {pecas.map((p) => p.el)}
+        {(e.vulcoes || dados.vulcoes?.perto.length) && (
+          <Bloco titulo="Vulcões com atividade na semana" erro={e.vulcoes} fechado id={id("vulcoes")}>
+            {dados.vulcoes && <BlocoVulcoes vulcoes={dados.vulcoes} />}
+          </Bloco>
+        )}
         {(e.ocorrencias || dados.ocorrencias?.cobertura) && (
           <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias} fechado>
             {dados.ocorrencias?.cobertura && <BlocoOcorrencias o={dados.ocorrencias} />}
@@ -175,7 +181,7 @@ export function PainelRiscos({ dados, erro, detalhes, alagamentos = null }: { da
           </section>
         )}
         <Bloco titulo="Fontes e método" fechado>
-          <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km); chuva observada pelas estações do Cemaden do seu município (leituras de até 3 h){(dados.chuva_municipal?.cobertura || dados.ocorrencias?.cobertura) ? "; estações, Defesa Civil e canais pela fonte municipal, só onde ela cobre" : ""}.</div>
+          <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; vulcões pelo relatório semanal do Smithsonian/USGS (só contexto, não muda o nível); incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km); chuva observada pelas estações do Cemaden do seu município (leituras de até 3 h){(dados.chuva_municipal?.cobertura || dados.ocorrencias?.cobertura) ? "; estações, Defesa Civil e canais pela fonte municipal, só onde ela cobre" : ""}.</div>
         </Bloco>
       </div>
     </div>

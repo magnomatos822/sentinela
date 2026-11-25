@@ -9,7 +9,7 @@ import { distKm } from "./geo";
 import { el, ll } from "./mapaBase";
 import { diaHoraNumerico, profundidade } from "./formato";
 import { nivelAviso } from "./tipos";
-import type { Alagamentos, Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco, Tempestade } from "./tipos";
+import type { Alagamentos, Aviso, Avisos, Desastre, Incendio, OcorrenciaVia, Ponto, SismosBloco, Tempestade, Vulcao } from "./tipos";
 
 type Sismo = SismosBloco[number];
 
@@ -100,8 +100,8 @@ function alcanceKm(centro: Ponto, poligonos: number[][][][]) {
 }
 
 /** O que ficou fora do quadro (desenhado, mas so aparece afastando o zoom), em frases curtas para a linha abaixo do mapa. */
-export function foraDoQuadro({ centro, raioKm = MAPA_PERTO_KM, avisos = [], desastres = [], sismos = [], incendios = [], casa = null }: {
-  centro: Ponto; raioKm?: number; avisos?: Aviso[]; desastres?: Desastre[]; sismos?: Sismo[]; incendios?: Incendio[]; casa?: Ponto | null;
+export function foraDoQuadro({ centro, raioKm = MAPA_PERTO_KM, avisos = [], desastres = [], sismos = [], incendios = [], vulcoes = [], casa = null }: {
+  centro: Ponto; raioKm?: number; avisos?: Aviso[]; desastres?: Desastre[]; sismos?: Sismo[]; incendios?: Incendio[]; vulcoes?: Vulcao[]; casa?: Ponto | null;
 }): string[] {
   const saida: string[] = [];
   for (const a of avisos) {
@@ -112,6 +112,7 @@ export function foraDoQuadro({ centro, raioKm = MAPA_PERTO_KM, avisos = [], desa
   for (const d of desastres) if (d.lat != null && d.km > raioKm) saida.push(`${d.tipo} (GDACS) a ${Math.round(d.km)} km`);
   const sLonge = sismos.filter((s) => s.lat != null && s.km > raioKm);
   if (sLonge.length) saida.push(sLonge.length === 1 ? `sismo M${sLonge[0].mag.toFixed(1).replace(".", ",")} a ${Math.round(sLonge[0].km)} km` : `${sLonge.length} sismos a mais de ${raioKm} km`);
+  for (const v of vulcoes) if (v.km > raioKm) saida.push(`vulcão ${v.nome} a ${Math.round(v.km)} km`);
   const fLonge = incendios.filter((i) => i.km > raioKm).length;
   if (fLonge) saida.push(`${fLonge} incêndio(s) a mais de ${raioKm} km`);
   if (casa) {
@@ -193,6 +194,18 @@ export function desenharSismos(g: L.LayerGroup, sismos: Sismo[], limites: L.LatL
       .bindPopup(balao(`Sismo M${s.mag.toFixed(1)}`, `${s.km} km · ${quando} (${diaHoraNumerico(s.quando)})`, profundidade(s.prof), s.lugar ?? ""), OPCOES_BALAO).addTo(g);
     limites.extend([s.lat, s.lon]);
     algum = true;
+  }
+  return algum;
+}
+
+/** Vulcoes do relatorio semanal: o simbolo diz o que e; o balao, a situacao e o periodo. Sem selo de nivel (a fonte nao tem escala). */
+export function desenharVulcoes(g: L.LayerGroup, vulcoes: Vulcao[], limites: L.LatLngBounds, raioKm = MAPA_PERTO_KM): boolean {
+  let algum = false;
+  for (const v of vulcoes) {
+    L.marker([v.lat, v.lon], { icon: iconeRisco("vulcao", { tamanho: 26 }), title: `Vulcão ${v.nome}`, keyboard: false })
+      .bindPopup(balao(`Vulcão ${v.nome}`, `${v.km} km${v.pais ? ` · ${v.pais}` : ""}`, v.status, v.periodo ? `relatório de ${v.periodo}` : ""), OPCOES_BALAO).addTo(g);
+    limites.extend([v.lat, v.lon]);
+    if (v.km <= raioKm) algum = true;
   }
   return algum;
 }

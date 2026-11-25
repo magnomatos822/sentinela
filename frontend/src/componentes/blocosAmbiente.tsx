@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { type Janela } from "../janela";
 import { BarrasDia, contarPorDia } from "./BarrasDia";
 import { SerieTempo } from "./SerieTempo";
-import type { ArBloco, FogoBloco, MotivoBloco, Nivel, RiosBloco, SismosBloco, Uv, UvAmanha } from "../tipos";
+import type { ArBloco, FogoBloco, MotivoBloco, Nivel, RiosBloco, SismosBloco, Uv, UvAmanha, VulcoesBloco } from "../tipos";
 import { cls } from "../tipos";
 import { IconeNivel } from "../icones";
 import { EstadoChip } from "./Estado";
@@ -136,6 +136,30 @@ export function BlocoRios({ rios, janela }: { rios: RiosBloco; janela: Janela })
         {`Pico previsto ${dec(rios.pico_m3s)} m³/s em ${rios.pico_dia.slice(8, 10)}/${rios.pico_dia.slice(5, 7)}`}
         {rios.fator !== null && ` (${dec(rios.fator)}× a mediana)`}
       </div>
+    </>
+  );
+}
+
+/** Vulcoes do relatorio semanal (contexto: sem nivel, sem limiar). Dado de ate 7 dias: o texto diz. */
+export function BlocoVulcoes({ vulcoes }: { vulcoes: VulcoesBloco }) {
+  return (
+    <>
+      <div className="vg-meta vg-meta-forte"><span>{`${vulcoes.perto.length} a até 500 km`}</span><span className="fraco">relatório semanal (quintas), pode ter até 7 dias</span></div>
+      <TableContainer component={Paper} className="saude-tabela">
+        <Table aria-label="Vulcões com atividade na semana">
+          <TableHead><TableRow><TableCell>Vulcão</TableCell><TableCell align="right">Distância</TableCell><TableCell>Situação</TableCell><TableCell className="col-larga">País</TableCell></TableRow></TableHead>
+          <TableBody>
+            {vulcoes.perto.map((v, i) => (
+              <TableRow key={i}>
+                <TableCell component="th" scope="row" className="tab-nome">{v.link && /^https?:\/\//i.test(v.link) ? <a href={v.link} target="_blank" rel="noopener noreferrer">{v.nome}</a> : v.nome}</TableCell>
+                <TableCell align="right">{`${v.km} km`}</TableCell>
+                <TableCell>{v.status || "—"}{v.periodo && <><br /><span className="fraco">{v.periodo}</span></>}</TableCell>
+                <TableCell className="col-larga">{v.pais || "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
     </>
   );
 }

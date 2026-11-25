@@ -2,11 +2,12 @@
 desastres do GDACS pela proximidade. Cada evento do GDACS traz ponto e retangulo da area afetada: conta como perto
 se o usuario esta dentro da area (secas, cheias extensas) ou a ate RISCOS_GDACS_KM do ponto.
 Chuva observada: estacoes do Cemaden no municipio do usuario (codigo IBGE; so Brasil)."""
+import re
 from datetime import datetime, timedelta, timezone
 
 from . import ambiente, cache, local, observatorio
 from .config import (AMARELO, LARANJA, CHUVA_CACHE_S, CHUVA_CEMADEN_MM, CHUVA_ESTACAO_ATIVA_H, RISCOS_GDACS_KM,
-                     RISCOS_MUNDO_LENTOS, VERMELHO)
+                     RISCOS_MUNDO_LENTOS, RISCOS_VULCAO_CACHE_S, RISCOS_VULCAO_KM, VERMELHO)
 from .util import dist_km, get_json, http_get, ler_feed, link_seguro
 
 GDACS = "https://www.gdacs.org/xml/rss.xml"
@@ -84,6 +85,41 @@ def motivos_desastres(d):
     return saida
 
 
+# --- vulcoes (relatorio semanal Smithsonian/USGS) ---------------------------------------------------
+GVP = "https://volcano.si.edu/news/WeeklyVolcanoRSS.xml"
+GVP_VULCAO = "https://volcano.si.edu/volcano.cfm?vn={vnum}"
+_TITULO_GVP = re.compile(r"^(?P<nome>.+?) \((?P<pais>[^)]*)\) - Report for (?P<periodo>.+?) - (?P<status>.+)$")
+STATUS_GVP = {"New Unrest": "Nova agitação", "New Eruptive Activity": "Nova atividade eruptiva",
+              "Continuing Eruptive Activity": "Atividade eruptiva contínua", "Other Observations": "Outras observações"}
+
+
+def _vulcoes_semana():
+    """Todos os vulcoes do relatorio da semana (global, uma so consulta; a posicao do usuario nao sai do servidor)."""
+    def buscar():
+        lista = []
+        for it in ler_feed(http_get(GVP)):
+            x = it["extra"]
+            p = _ponto(x.get("point"))
+            if not p:
+                continue
+            m = _TITULO_GVP.match(it["titulo"])
+            vnum = (re.search(r"#vn_(\d+)", x.get("guid") or "") or [None, None])[1]
+            lista.append({"nome": m["nome"] if m else it["titulo"], "pais": m["pais"] if m else "", "lat": p[0], "lon": p[1],
+                          "periodo": m["periodo"] if m else "", "status": STATUS_GVP.get(m["status"], m["status"]) if m else "",
+                          "link": link_seguro(GVP_VULCAO.format(vnum=vnum) if vnum else it["link"]) or None})
+        return lista
+    return cache.obter(("gvp", "semanal"), RISCOS_VULCAO_CACHE_S, buscar)
+
+
+def vulcoes(lat, lon, janela="24h"):
+    """Vulcoes com atividade no relatorio da semana a ate RISCOS_VULCAO_KM do ponto. So contexto: o relatorio nao tem
+    escala oficial, entao nao muda nivel (o GDACS laranja/vermelho continua sendo o que sobe)."""
+    todos = _vulcoes_semana()
+    perto = [{**v, "km": round(dist_km(lat, lon, v["lat"], v["lon"]))} for v in todos]
+    perto = sorted((v for v in perto if v["km"] <= RISCOS_VULCAO_KM), key=lambda v: v["km"])
+    return {"perto": perto, "total": len(todos), "atualizado": datetime.now(timezone.utc).isoformat()}
+
+
 # --- chuva observada (Cemaden) -------------------------------------------------------------------
 CEMADEN = "https://resources.cemaden.gov.br/graficos/interativo/getJson2.php?uf={uf}"
 ACUMULADOS = ("1h", "3h", "6h", "12h", "24h", "48h", "72h", "96h")
@@ -155,12 +191,12 @@ def avaliar(r):
 
 BLOCOS = {"sismos": lambda la, lo, j: ambiente.sismos(la, lo), "fogo": lambda la, lo, j: ambiente.fogo(la, lo),
           "rios": lambda la, lo, j: ambiente.rios(la, lo), "desastres": desastres,
-          "chuva": lambda la, lo, j: chuva(la, lo),
+          "chuva": lambda la, lo, j: chuva(la, lo), "vulcoes": vulcoes,
           # fonte municipal (so dentro da cobertura): chuva das estacoes da prefeitura muda o nivel; o resto e contexto
           "chuva_municipal": lambda la, lo, j: observatorio.chuva(la, lo),
           "ocorrencias": lambda la, lo, j: observatorio.ocorrencias(la, lo),
           "recursos": lambda la, lo, j: observatorio.recursos(la, lo)}
-OPCIONAIS = ("fogo", "chuva_municipal", "ocorrencias", "recursos")
+OPCIONAIS = ("fogo", "vulcoes", "chuva_municipal", "ocorrencias", "recursos")
 
 
 def para_ponto(lat, lon, janela="24h"):
@@ -177,6 +213,9 @@ def resumo(r):
     if f and f.get("ativo"):
         n = len(f.get("incendios") or [])
         partes.append(f"{n} incêndio(s) a até 25 km" if n else "nenhum incêndio a até 25 km")
+    v = r.get("vulcoes")
+    if v and v["perto"]:
+        partes.append(f"{len(v['perto'])} vulcão(ões) com atividade na semana a até {RISCOS_VULCAO_KM} km")
     c = r.get("chuva")
     if c and c.get("max_24h"):
         partes.append(f"chuva {c['max_24h']:.0f} mm em 24 h (Cemaden)")
