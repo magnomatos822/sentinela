@@ -141,13 +141,13 @@ export function PainelRiscos({ dados, erro, detalhes, alagamentos = null }: { da
       )}
     </Bloco>
   ) });
-  if (e.fogo || !vazio("incêndios")) pecas.push({ chave: "fogo", el: <Bloco key="fogo" titulo="Incêndios" erro={e.fogo} nivel={nv("fogo")} id={id("fogo")}><BlocoFogo fogo={dados.fogo} janela={janela} /></Bloco> });
-  if (e.sismos || !vazio("sismos")) pecas.push({ chave: "sismos", el: <Bloco key="sismos" titulo="Sismos" erro={e.sismos} nivel={nv("sismos")} id={id("sismos")}>{dados.sismos && <BlocoSismos sismos={dados.sismos} agora={agora} janela={janela} />}</Bloco> });
-  if (e.chuva || (dados.chuva && !vazio("chuva"))) pecas.push({ chave: "chuva", el: <Bloco key="cemaden" titulo="Chuva observada (Cemaden)" erro={e.chuva} nivel={nv("chuva")} id={id("chuva")}>{dados.chuva && <BlocoChuva c={dados.chuva} />}</Bloco> });
+  if (e.fogo || !vazio("incêndios")) pecas.push({ chave: "fogo", el: <Bloco key="fogo" titulo="Incêndios" erro={e.fogo} classe="largo" nivel={nv("fogo")} id={id("fogo")}><BlocoFogo fogo={dados.fogo} janela={janela} /></Bloco> });
+  if (e.sismos || !vazio("sismos")) pecas.push({ chave: "sismos", el: <Bloco key="sismos" titulo="Sismos" erro={e.sismos} classe="largo" nivel={nv("sismos")} id={id("sismos")}>{dados.sismos && <BlocoSismos sismos={dados.sismos} agora={agora} janela={janela} />}</Bloco> });
+  if (e.chuva || (dados.chuva && !vazio("chuva"))) pecas.push({ chave: "chuva", el: <Bloco key="cemaden" titulo="Chuva observada (Cemaden)" erro={e.chuva} classe="largo" nivel={nv("chuva")} id={id("chuva")}>{dados.chuva && <BlocoChuva c={dados.chuva} />}</Bloco> });
   if (e.chuva_municipal || dados.chuva_municipal?.cobertura) pecas.push({ chave: "chuva_municipal", el: (
-    <Bloco key="chuvamun" titulo="Chuva nas estações municipais" erro={e.chuva_municipal} nivel={nv("chuva_municipal")} id={id("chuva_municipal")}>{dados.chuva_municipal?.cobertura && <BlocoChuvaMunicipal c={dados.chuva_municipal} />}</Bloco>
+    <Bloco key="chuvamun" titulo="Chuva nas estações municipais" erro={e.chuva_municipal} classe="largo" nivel={nv("chuva_municipal")} id={id("chuva_municipal")}>{dados.chuva_municipal?.cobertura && <BlocoChuvaMunicipal c={dados.chuva_municipal} />}</Bloco>
   ) });
-  if (e.rios || !vazio("rios")) pecas.push({ chave: "rios", el: <Bloco key="rios" titulo="Rios e cheias" erro={e.rios} nivel={nv("rios")} id={id("rios")}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco> });
+  if (e.rios || !vazio("rios")) pecas.push({ chave: "rios", el: <Bloco key="rios" titulo="Rios e cheias" erro={e.rios} classe="largo" nivel={nv("rios")} id={id("rios")}>{dados.rios && <BlocoRios rios={dados.rios} janela={janela} />}</Bloco> });
   return (
     <div className="ambiente">
       <Atencao motivos={dados.motivos} nivel={dados.nivel} porBloco={dados.motivos_bloco} card="riscos" alvos={pecas.map((p) => p.chave)} />
@@ -155,12 +155,12 @@ export function PainelRiscos({ dados, erro, detalhes, alagamentos = null }: { da
         <section className="amb-bloco largo"><MapaRiscos dados={dados} /></section>
         {pecas.map((p) => p.el)}
         {(e.vulcoes || dados.vulcoes?.perto.length) && (
-          <Bloco titulo="Vulcões com atividade na semana" erro={e.vulcoes} fechado id={id("vulcoes")}>
+          <Bloco titulo="Vulcões com atividade na semana" erro={e.vulcoes} classe="largo" fechado id={id("vulcoes")}>
             {dados.vulcoes && <BlocoVulcoes vulcoes={dados.vulcoes} />}
           </Bloco>
         )}
         {(e.ocorrencias || dados.ocorrencias?.cobertura) && (
-          <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias} fechado>
+          <Bloco titulo="Defesa Civil: chamados por mês (histórico)" erro={e.ocorrencias} classe="largo" fechado>
             {dados.ocorrencias?.cobertura && <BlocoOcorrencias o={dados.ocorrencias} />}
           </Bloco>
         )}
@@ -175,12 +175,12 @@ export function PainelRiscos({ dados, erro, detalhes, alagamentos = null }: { da
           </Bloco>
         )}
         {vazios.length > 0 && (
-          <section className="amb-bloco amb-vazios" aria-label="Sem ocorrência">
+          <section className="amb-bloco largo amb-vazios" aria-label="Sem ocorrência">
             <h3 className="amb-tit">Sem ocorrência</h3>
             <ul className="vazios-lista">{vazios.map((v) => <li key={v}>{v.charAt(0).toUpperCase() + v.slice(1)}</li>)}</ul>
           </section>
         )}
-        <Bloco titulo="Fontes e método" fechado>
+        <Bloco titulo="Fontes e método" classe="largo" fechado>
           <div className="sub">Desastres pelo GDACS (perto = você dentro da área do evento ou a até 500 km); sismos pelo USGS; vulcões pelo relatório semanal do Smithsonian/USGS (só contexto, não muda o nível); incêndios pela NASA FIRMS; rios pelo GloFAS (~5 km); chuva observada pelas estações do Cemaden do seu município (leituras de até 3 h){(dados.chuva_municipal?.cobertura || dados.ocorrencias?.cobertura) ? "; estações, Defesa Civil e canais pela fonte municipal, só onde ela cobre" : ""}.</div>
         </Bloco>
       </div>

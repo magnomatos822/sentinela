@@ -93,6 +93,34 @@ describe("visão geral: lógica", () => {
 });
 
 describe("visão geral: tela", () => {
+  it("briefing: vários avisos oficiais ficam soltos (nada de grupo fechado), ordenados por nível, e o grupo menor mostra o pior item", () => {
+    const quatro = ["Baixa Umidade", "Onda de Calor", "Declínio de Umidade", "Vendaval"].map((evento, i) =>
+      aviso({ id: `a${i}`, evento, grau: i === 3 ? 2 : 1, severidade: i === 3 ? "Perigo" : "Perigo Potencial" }));
+    const tempo = tempoCard({ nivel: 1, motivos: ["rajada de 60 km/h", "chuva forte às 21:00", "calor de 38 °C"] });   // 3 do mesmo card, nivel 1
+    const { container } = render(<VisaoGeral estado={estadoTeste()} cards={cards({ avisos: p(avisos({ ativos: quatro, nivel: 2 })), tempo: p(tempo) })} ponto={null} />);
+    const brief = container.querySelector(".vg-brief")!;
+    const linhas = [...brief.querySelectorAll(":scope > .vg-motivos > .vg-motivo")];
+    // os quatro avisos sao linhas soltas, nao `details`; o de Perigo (nivel 3) vem antes dos de Atencao
+    const avs = linhas.filter((l) => l.querySelector(".vg-motivo-lin")?.textContent?.match(/na sua localização/));
+    expect(avs).toHaveLength(4);
+    expect(avs.every((l) => !l.classList.contains("vg-grupo"))).toBe(true);
+    expect(avs[0].textContent).toContain("Vendaval");                        // Alerta antes dos de Atencao
+    const ordem = linhas.map((l) => l.classList.contains("n3") ? 3 : l.classList.contains("n2") ? 2 : 1);
+    expect(ordem).toEqual([...ordem].sort((x, y) => y - x));                  // do mais grave ao menos, na lista toda
+    // o grupo (3 do card Tempo) fica fechado e a linha mostra o primeiro item, nao um titulo generico
+    const grupo = brief.querySelector(".vg-grupo summary")!;
+    expect(grupo.textContent).toMatch(/Tempo: .+ · \+2 parecido\(s\)$/);
+    expect(grupo.textContent).not.toMatch(/3 motivos/);
+  });
+
+  it("briefing: o corte de linhas nunca esconde aviso oficial (8 avisos aparecem todos)", () => {
+    const oito = Array.from({ length: 8 }, (_, i) => aviso({ id: `a${i}`, evento: `Evento ${i}`, grau: 1 }));
+    const { container } = render(<VisaoGeral estado={estadoTeste()} cards={cards({ avisos: p(avisos({ ativos: oito })) })} ponto={null} />);
+    const brief = container.querySelector(".vg-brief")!;
+    expect(brief.querySelectorAll(".vg-motivo-lin")).toBeTruthy();
+    for (let i = 0; i < 8; i++) expect(brief.textContent).toContain(`Evento ${i} (Perigo Potencial) na sua localização`);
+  });
+
   it("entrada animada só na primeira abertura da sessão", () => {
     sessionStorage.clear();
     const um = render(<VisaoGeral estado={estadoTeste()} cards={cards()} ponto={null} />).container;
@@ -165,7 +193,7 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={cards({ avisos: p(avisos({ ativos: [] })) })} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("normal");
     const pos = posicoes(container);
-    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-cadeia-vazia", "vg-status"], ...FIXAS, foco: null });
+    expect(pos).toMatchObject({ alertas: ["vg-avisos", "vg-brief", "vg-preparo", "vg-cadeia-vazia", "vg-status"], ...FIXAS, foco: null });
     expect(pos.baixo.slice(0, 2)).toEqual(["vg-planos", "vg-matriz"]);   // planos sempre logo abaixo da cabine
     // sem falha: nenhum procedimento e Status numa linha so
     expect(container.querySelector(".vg-proc")).toBeNull();
@@ -179,7 +207,7 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
     const { container } = render(<VisaoGeral estado={estadoTeste()} cards={cards()} ponto={null} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("atencao");
     const pos = posicoes(container);
-    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], ...FIXAS, foco: "vg-col-alertas" });
+    expect(pos).toMatchObject({ alertas: ["vg-avisos", "vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], ...FIXAS, foco: "vg-col-alertas" });
     expect(pos.baixo.slice(0, 2)).toEqual(["vg-planos", "vg-matriz"]);   // planos sempre logo abaixo da cabine
     expect(container.querySelector(".visao")?.getAttribute("data-fase")).toBe("resposta");
     expect([...container.querySelectorAll(".vg-proc-tit")].map((x) => x.textContent)).toEqual(["Procedimento: Chuva forte e alagamento"]);
@@ -197,7 +225,7 @@ describe("visão geral: falhas em cadeia e modos da tela", () => {
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("crise");
     // mesma posicao do modo normal: a crise so poe o foco em Alertas e acoes
     const pos = posicoes(container);
-    expect(pos).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], ...FIXAS, foco: "vg-col-alertas" });
+    expect(pos).toMatchObject({ alertas: ["vg-avisos", "vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], ...FIXAS, foco: "vg-col-alertas" });
     expect(pos.baixo.slice(0, 2)).toEqual(["vg-planos", "vg-matriz"]);   // planos sempre logo abaixo da cabine
     // procedimento de Apagao (energia caiu; a internet junto nao pede o de "sem internet"), fechado ate abrir
     expect([...container.querySelectorAll(".vg-proc-tit")].map((x) => x.textContent)).toEqual(["Procedimento: Apagão"]);

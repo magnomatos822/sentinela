@@ -8,7 +8,7 @@ import { useBackup, useHistorico } from "../api";
 import { distKm } from "../geo";
 import { ROTULO, cls, type Backup, type Estado, type HistoricoNiveis, type Nivel, type Ponto } from "../tipos";
 import { adiante, aSeguir, entradaDosCards, idaParaCasa, luzDosCards, tarefasPreparo } from "../adiante";
-import { agrupar, alarmes, darCiencia, lerDiario, registrarDiario, useVersaoCiencia, type Alarme, type Entrada } from "../ciencia";
+import { agrupar, alarmes, darCiencia, lerDiario, ordenar, registrarDiario, useVersaoCiencia, type Alarme, type Entrada } from "../ciencia";
 import { cadeias, modoVisao, type Cadeia } from "../cascata";
 import { COLUNAS, FOCO, RECUPERACAO_H, ROTULO_FASE, faseOperacao, type Coluna } from "../fase";
 import { diaHora, planoDeAcao, dominios, eventos48h, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
@@ -21,6 +21,7 @@ import { EstadoChip } from "./Estado";
 import { FalhasEmCadeia } from "./FalhasEmCadeia";
 import { BlocoStatus, Procedimentos } from "./Status";
 import { Planos } from "./Planos";
+import { AvisosVisao } from "./AvisosVisao";
 import { Resumo } from "./Resumo";
 import { etapasAbertas, registrarCrises, terminadas, tipoDoGuia, type TipoPlano } from "../planos";
 import { periodicoDoSetor, procedimentos, statusDaTela } from "../status";
@@ -57,13 +58,19 @@ function Briefing({ estado, cards, ancora, anterior, lugar }: {
 }) {
   useVersaoCiencia();   // re-desenha quando alguem da ciencia (aqui ou na barra)
   const lista = motivos(estado, cards);
-  const al = alarmes(lista, lugar);
+  const al = ordenar(alarmes(lista, lugar));   // mais grave primeiro; no mesmo nivel o novo sobe e o ciente desce
   const nNovos = al.filter((a) => a.estado === "novo").length;
-  const grupos = agrupar(al);
+  // aviso oficial, Alerta e Perigo nunca entram em grupo fechado: ficam soltos, na sua posicao
+  const protegido = (a: Alarme) => a.card === "avisos" || a.nivel >= 2;
+  const grupos = agrupar(al, 3, protegido);
+  // o corte de 6 linhas vale so para o que nao e oficial nem grave: esses sempre aparecem
+  let livres = 6;
+  const visiveis = grupos.filter((g) => (g.itens.length === 1 && protegido(g.itens[0])) || livres-- > 0);
+  const ocultos = grupos.length - visiveis.length;
   const mud = mudancas(anterior, estado);
   const nome = (k: string) => estado.setores.find((s) => s.chave === k)?.titulo ?? k;
   return (
-    <Paper component="section" className={`vg-brief ${cls(estado.geral)}`} aria-label="Por que este nível">
+    <Paper component="section" id="vg-briefing" tabIndex={-1} className={`vg-brief ${cls(estado.geral)}`} aria-label="Por que este nível">
       <div className="vg-cab">
         <h3 className="amb-tit">Motivos do nível</h3>
         <span className="vg-cab-acoes">
@@ -73,20 +80,20 @@ function Briefing({ estado, cards, ancora, anterior, lugar }: {
       </div>
       {lista.length ? (
         <ul className="vg-motivos">
-          {grupos.slice(0, 6).map((g) => (g.itens.length === 1
+          {visiveis.map((g) => (g.itens.length === 1
             ? <LinhaMotivo key={g.itens[0].id} a={g.itens[0]} ancora={ancora} nome={nome} lugar={lugar} />
             : (
               <li key={`g-${g.card}`} className={`vg-motivo vg-grupo ${cls(Math.max(...g.itens.map((x) => x.nivel)) as Nivel)}`}>
                 <details>
                   <summary className="vg-motivo-lin">
                     {g.itens.some((x) => x.estado === "novo") && <span className="vg-novo">{`${g.itens.filter((x) => x.estado === "novo").length} novo(s)`}</span>}
-                    {`${nome(g.card)}: ${g.itens.length} motivos`}
+                    {`${nome(g.card)}: ${g.itens[0].texto} · +${g.itens.length - 1} parecido(s)`}
                   </summary>
                   <ul className="vg-motivos">{g.itens.map((a) => <LinhaMotivo key={a.id} a={a} ancora={ancora} nome={nome} lugar={lugar} />)}</ul>
                 </details>
               </li>
             )))}
-          {grupos.length > 6 && <li className="vg-motivo vg-meta">{`Mais ${grupos.length - 6} motivo(s) nos cards.`}</li>}
+          {ocultos > 0 && <li className="vg-motivo vg-meta">{`Mais ${ocultos} motivo(s) nos cards.`}</li>}
         </ul>
       ) : <div className="amb-txt">{`Nada fora do normal nas fontes monitoradas para a sua posição (${estado.setores.length} domínios checados).`}</div>}
       {anterior && Date.now() - anterior.ts > 10 * 60_000 && (
@@ -376,17 +383,17 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const mapaSit = <MapaSituacao key="situacao" cards={cards} centro={centro} casa={casa} abertoInicial={modo !== "normal"} />;
   // posicao fixa em qualquer fase (so a enfase muda): cabine de 3 colunas e, embaixo, matriz, diario, fontes e mais
   const conteudo: Record<Coluna, ReactNode[]> = {
-    alertas: [brief, acoesLista, proc, cad, stat],
+    alertas: [<AvisosVisao key="avisos" avisos={cards.avisos} ancora={link} />, brief, acoesLista, proc, cad, stat],
     agora: [<CardsContexto key="cards" estado={estado} cards={cards} agora={agora} />, mapaSit],
     vem: [prep, seguir, prox, semana, vant],
   };
   const foco = FOCO[fase];
-  // resumo no topo: o proximo evento das 48 h (o de menor hora) e a primeira acao da lista unica
-  const proximo = eventos48h(cards, agora).reduce<Evento | null>((m, e) => (!m || e.ini < m.ini ? e : m), null);
+  // resumo no topo: os eventos das 48 h (ele escolhe o proximo que nao repete a manchete) e a primeira acao da lista unica
+  const eventos = eventos48h(cards, agora);
   return (
     <section className={`visao modo-${modo} fase-${fase}${entrada ? " entrada" : ""}`} data-modo={modo} data-fase={fase} aria-labelledby="tit-visao">
       <h2 id="tit-visao">Visão geral</h2>
-      <Resumo estado={estado} motivos={motivos(estado, cards)} evento={proximo} acao={plano[0] ?? null} nAcoes={plano.length}
+      <Resumo estado={estado} motivos={motivos(estado, cards)} lugar={lugar} eventos={eventos} acao={plano[0] ?? null} nAcoes={plano.length}
         agora={agora} ancora={link} />
       <div className="vg-cabine">
         {COLUNAS.map((col) => (

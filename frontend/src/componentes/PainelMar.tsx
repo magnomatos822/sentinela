@@ -118,7 +118,7 @@ export function PainelMar({ dados, erro, detalhes }: { dados: MarCosta | null; e
       </>
       )}
 
-      <Bloco titulo="Fontes e método" fechado>
+      <Bloco titulo="Fontes e método" classe="largo" fechado>
         <div className="sub">
           {`Modelo Open-Meteo Marine (célula a ${dados.celula_km ?? "?"} km; você a ${dados.costa_km ?? "?"} km da costa). `}
           Horários de maré aproximados (±30 min): para navegação use a tábua oficial (no Brasil, Marinha/DHN).

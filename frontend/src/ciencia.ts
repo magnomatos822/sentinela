@@ -64,14 +64,33 @@ export function darCiencia(lista: Pick<Alarme, "id" | "nivel">[], lugar = "minha
   avisar();
 }
 
-/** 3+ motivos do mesmo card viram um grupo (evita avalanche); a ordem segue a do primeiro de cada card. */
-export function agrupar<T extends { card: string }>(lista: T[], minimo = 3): { card: string; itens: T[] }[] {
-  const grupos: { card: string; itens: T[] }[] = [];
+/** Prioridade da lista de alarmes: nivel (mais grave primeiro), depois novo antes de ciente, depois a ordem de origem
+ *  (estavel). Quem acabou de chegar sobe; o que ja teve ciencia desce, como numa lista de alarmes de sala de controle. */
+export function ordenar<T extends { nivel: number; estado: EstadoAlarme }>(lista: T[]): T[] {
+  return lista.map((a, i) => ({ a, i }))
+    .sort((x, y) => y.a.nivel - x.a.nivel || Number(y.a.estado === "novo") - Number(x.a.estado === "novo") || x.i - y.i)
+    .map((x) => x.a);
+}
+
+/** 3+ motivos do mesmo card viram um grupo (evita avalanche); a ordem segue a do primeiro de cada card. `protegido`: o que
+ *  nunca entra em grupo fechado (aviso oficial, Alerta e Perigo): fica solto, na sua posicao. Dentro do grupo a ordem de
+ *  entrada e mantida, entao com a lista ja ordenada o primeiro item do grupo e o mais grave/novo. */
+export function agrupar<T extends { card: string }>(lista: T[], minimo = 3, protegido: (m: T) => boolean = () => false): { card: string; itens: T[] }[] {
+  const grupos: { card: string; itens: T[]; solto: boolean }[] = [];
   for (const m of lista) {
-    const g = grupos.find((x) => x.card === m.card);
-    if (g) g.itens.push(m); else grupos.push({ card: m.card, itens: [m] });
+    if (protegido(m)) { grupos.push({ card: m.card, itens: [m], solto: true }); continue; }
+    const g = grupos.find((x) => !x.solto && x.card === m.card);
+    if (g) g.itens.push(m); else grupos.push({ card: m.card, itens: [m], solto: false });
   }
-  return grupos.flatMap((g) => (g.itens.length >= minimo ? [g] : g.itens.map((m) => ({ card: g.card, itens: [m] }))));
+  return grupos.flatMap((g) => (!g.solto && g.itens.length >= minimo ? [{ card: g.card, itens: g.itens }] : g.itens.map((m) => ({ card: g.card, itens: [m] }))));
+}
+
+/** O evento das 48 h e o mesmo alerta de um motivo? "Aviso de Baixa Umidade" x "Baixa Umidade (Perigo Potencial) na sua
+ *  localizacao": o nome do evento, sem "aviso de", aparece no texto do motivo. Serve para o resumo nao repetir o que ja disse. */
+export function mesmoAlerta(evento: { rotulo: string }, motivo: { texto: string }): boolean {
+  const limpo = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+  const nome = limpo(evento.rotulo).replace(/^aviso de /, "");
+  return nome.length >= 4 && limpo(motivo.texto).includes(nome);
 }
 
 // --- diario ---------------------------------------------------------------------------------------------------------

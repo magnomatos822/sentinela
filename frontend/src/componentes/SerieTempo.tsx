@@ -1,5 +1,5 @@
 // Serie temporal comum do painel: passado (apagado) | linha "agora" | previsao (viva), no fuso do navegador.
-import { useState } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import { useLargura } from "../useLargura";
 
 export interface Serie {
@@ -43,14 +43,75 @@ export function dividir(pontos: Serie["pontos"], agora: number) {
   return { passado, previsao };
 }
 
-function linha(pontos: Serie["pontos"], x: (t: number) => number, y: (v: number) => number): string {
-  let d = "", aberto = false;
+type Pt = { x: number; y: number };
+
+/** Trechos contiguos da serie (um buraco, v null, abre outro trecho), ja em pixels. */
+function trechos(pontos: Serie["pontos"], x: (t: number) => number, y: (v: number) => number): Pt[][] {
+  const saida: Pt[][] = [];
+  let atual: Pt[] | null = null;
   for (const p of pontos) {
-    if (p.v === null) { aberto = false; continue; }
-    d += `${aberto ? "L" : "M"}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`;
-    aberto = true;
+    if (p.v === null) { atual = null; continue; }
+    if (!atual) { atual = []; saida.push(atual); }
+    atual.push({ x: x(p.t), y: y(p.v) });
+  }
+  return saida;
+}
+
+const f1 = (v: number) => v.toFixed(1);
+const reta = (r: Pt[]) => r.map((q, i) => `${i ? "L" : "M"}${f1(q.x)} ${f1(q.y)}`).join("");
+
+/** Tangentes da cubica monotonica (Fritsch-Carlson): a curva passa por todos os pontos e nunca ultrapassa o valor de
+ *  dois pontos vizinhos (sem "barriga" que invente um pico ou um vale que o dado nao tem). */
+function tangentes(p: Pt[]): number[] {
+  const n = p.length;
+  const h = Array.from({ length: n - 1 }, (_, i) => p[i + 1].x - p[i].x);
+  const s = h.map((hi, i) => (hi ? (p[i + 1].y - p[i].y) / hi : 0));
+  const t = new Array<number>(n).fill(0);
+  t[0] = s[0]; t[n - 1] = s[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = s[i - 1] * s[i] <= 0 ? 0 : (s[i - 1] + s[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (s[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / s[i], b = t[i + 1] / s[i], q = a * a + b * b;
+    if (q > 9) { const k = 3 / Math.sqrt(q); t[i] = k * a * s[i]; t[i + 1] = k * b * s[i]; }
+  }
+  return t;
+}
+
+/** Caminho SVG suave por uma sequencia de pontos (px): M e depois um C por intervalo. 1 ponto: so o M; 2: reta. */
+export function curvaMonotona(p: Pt[]): string {
+  const n = p.length;
+  if (n < 3) return reta(p);
+  const t = tangentes(p);
+  let d = `M${f1(p[0].x)} ${f1(p[0].y)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const k = (p[i + 1].x - p[i].x) / 3;
+    d += `C${f1(p[i].x + k)} ${f1(p[i].y + t[i] * k)} ${f1(p[i + 1].x - k)} ${f1(p[i + 1].y - t[i + 1] * k)} ${f1(p[i + 1].x)} ${f1(p[i + 1].y)}`;
   }
   return d;
+}
+
+/** y da linha desenhada na posicao x (px), ou null fora do trecho. Com as tangentes em tercos de x a cubica tem x
+ *  linear no parametro, entao o ponto "agora" cai exatamente sobre a curva, nao sobre uma reta entre os pontos. */
+export function yNaLinha(r: Pt[], x: number, suave: boolean): number | null {
+  if (r.length < 2 || x < r[0].x || x > r[r.length - 1].x) return null;
+  const i = Math.max(0, r.findIndex((_, k) => k < r.length - 1 && x <= r[k + 1].x));
+  const h = r[i + 1].x - r[i].x;
+  const u = h ? (x - r[i].x) / h : 0;
+  if (!suave || r.length < 3) return r[i].y + (r[i + 1].y - r[i].y) * u;
+  const t = tangentes(r), k = h / 3, v = 1 - u;
+  return v ** 3 * r[i].y + 3 * v * v * u * (r[i].y + t[i] * k) + 3 * v * u * u * (r[i + 1].y - t[i + 1] * k) + u ** 3 * r[i + 1].y;
+}
+
+const trecho = (r: Pt[], suave: boolean) => (suave ? curvaMonotona(r) : reta(r));
+
+function linha(pontos: Serie["pontos"], x: (t: number) => number, y: (v: number) => number, suave = false): string {
+  return trechos(pontos, x, y).map((r) => trecho(r, suave)).join("");
+}
+
+/** Area entre a linha e a base (y em px), um poligono fechado por trecho; trecho de 1 ponto nao tem area. */
+function area(pontos: Serie["pontos"], x: (t: number) => number, y: (v: number) => number, base: number, suave = false): string {
+  return trechos(pontos, x, y).filter((r) => r.length >= 2)
+    .map((r) => `${trecho(r, suave)}L${f1(r[r.length - 1].x)} ${f1(base)}L${f1(r[0].x)} ${f1(base)}Z`).join("");
 }
 
 const rotuloHora = (t: number) => {
@@ -82,13 +143,15 @@ export function rotuloEixo(v: number, passo: number): string {
   return v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas, useGrouping: false });
 }
 
-export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.toFixed(1), marcas = [], altura = 160, semDados, teto }: {
+export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.toFixed(1), marcas = [], altura = 160, semDados, teto, suave = true }: {
   titulo: string; series: Serie[]; agora: number; unidade: string; formato?: (v: number) => string; marcas?: Marca[]; altura?: number;
   teto?: number; // limite natural do eixo y (ex.: 100 para %)
+  suave?: boolean; // curva monotonica (sem inventar picos); false = linha reta entre os pontos
   semDados?: string; // texto quando nenhuma serie tem valor (ex.: baia abrigada sem ondas no modelo)
 }) {
   const [ref, largura] = useLargura<HTMLDivElement>(720);
   const [foco, setFoco] = useState<number | null>(null);
+  const gid = useId().replace(/:/g, "");   // ids de gradiente e recorte unicos por grafico
   const todos = series.flatMap((s) => s.pontos);
   const ts = todos.map((p) => p.t);
   if (!ts.length) return null;
@@ -121,11 +184,39 @@ export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.
     setFoco(ts.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a), ts[0]));
   };
   const valorEm = (s: Serie, t: number) => s.pontos.find((p) => p.t === t)?.v ?? null;
+  // teclado: as setas andam pelos instantes da serie (o tooltip e role="status": o leitor de tela anuncia o valor)
+  const instantes = [...new Set(ts)].sort((a, b) => a - b);
+  const maisPerto = (t: number) => instantes.reduce((m, c) => (Math.abs(c - t) < Math.abs(m - t) ? c : m), instantes[0]);
+  const teclar = (e: KeyboardEvent<SVGSVGElement>) => {
+    const i = foco === null ? -1 : instantes.indexOf(foco);
+    const ir = (k: number) => { e.preventDefault(); setFoco(instantes[Math.min(instantes.length - 1, Math.max(0, k))]); };
+    if (e.key === "ArrowRight") ir(i < 0 ? instantes.indexOf(maisPerto(agora)) : i + 1);
+    else if (e.key === "ArrowLeft") ir(i < 0 ? instantes.indexOf(maisPerto(agora)) : i - 1);
+    else if (e.key === "Home") ir(0);
+    else if (e.key === "End") ir(instantes.length - 1);
+    else if (e.key === "Escape" && foco !== null) { e.preventDefault(); setFoco(null); }
+  };
+  const xAgora = x(agora), base = y(y0);
 
   return (
     <div className="serie" ref={ref}>
       <div className="grafico-tit">{titulo}</div>
-      <svg width={largura} height={altura} role="img" aria-label={`${titulo}: passado à esquerda da linha "agora", previsão à direita`}>
+      <svg width={largura} height={altura} role="group" tabIndex={0} onKeyDown={teclar} onBlur={() => setFoco(null)}
+        onFocus={(e) => {   // so com teclado: um clique com o mouse nao deve abrir o tooltip por conta do foco
+          let teclado = true;
+          try { teclado = e.currentTarget.matches(":focus-visible"); } catch { /* sem :focus-visible: trata como teclado */ }
+          if (teclado && foco === null) setFoco(maisPerto(agora));
+        }}
+        aria-label={`${titulo}: passado à esquerda da linha "agora", previsão à direita. Use as setas para ler cada valor.`}>
+        <defs>
+          <linearGradient id={`${gid}g`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={M.topo} y2={altura - M.base}>
+            <stop offset="0" style={{ stopColor: series[0]?.classe === "s-secundaria" ? "var(--laranja)" : "var(--acento)", stopOpacity: 0.3 }} />
+            <stop offset="1" style={{ stopColor: series[0]?.classe === "s-secundaria" ? "var(--laranja)" : "var(--acento)", stopOpacity: 0 }} />
+          </linearGradient>
+          {/* passado e previsao sao a MESMA curva recortada no "agora": a juncao fica lisa */}
+          <clipPath id={`${gid}p`}><rect x={0} y={0} width={Math.max(0, xAgora)} height={altura} /></clipPath>
+          <clipPath id={`${gid}f`}><rect x={Math.max(0, xAgora)} y={0} width={Math.max(0, largura - xAgora)} height={altura} /></clipPath>
+        </defs>
         {ticksY.map((v) => (
           <g key={v}>
             <line className="grade" x1={M.esq} x2={largura - M.dir} y1={y(v)} y2={y(v)} />
@@ -139,12 +230,18 @@ export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.
             <text x={x(agora) + 4} y={M.topo - 2}>agora</text>
           </g>
         )}
-        {series.map((s) => {
-          const { passado, previsao } = dividir(s.pontos, agora);
+        {series.map((s, i) => {
+          const d = linha(s.pontos, x, y, suave);
+          const dA = i === 0 ? area(s.pontos, x, y, base, suave) : "";
+          const runAgora = trechos(s.pontos, x, y).find((r) => r.length >= 2 && xAgora >= r[0].x && xAgora <= r[r.length - 1].x);
+          const yAgora = runAgora ? yNaLinha(runAgora, xAgora, suave) : null;
           return (
             <g key={s.nome} className={s.classe}>
-              <path className="passado" d={linha(passado, x, y)} />
-              <path className="previsao" d={linha(previsao, x, y)} />
+              {dA && <path className="area passado" d={dA} clipPath={`url(#${gid}p)`} style={{ fill: `url(#${gid}g)` }} />}
+              {dA && <path className="area previsao" d={dA} clipPath={`url(#${gid}f)`} style={{ fill: `url(#${gid}g)` }} />}
+              <path className="passado" d={d} pathLength={1} clipPath={`url(#${gid}p)`} />
+              <path className="previsao" d={d} pathLength={1} clipPath={`url(#${gid}f)`} />
+              {yAgora !== null && <circle className="agora-ponto" cx={xAgora} cy={yAgora} r={5} />}
             </g>
           );
         })}
@@ -169,6 +266,10 @@ export function SerieTempo({ titulo, series, agora, unidade, formato = (v) => v.
           });
         })()}
         {foco !== null && <line className="foco" x1={x(foco)} x2={x(foco)} y1={M.topo} y2={altura - M.base} />}
+        {foco !== null && series.map((s) => {
+          const v = valorEm(s, foco);
+          return v === null ? null : <g key={s.nome} className={s.classe}><circle className="ponto-foco" cx={x(foco)} cy={y(v)} r={4.5} /></g>;
+        })}
         <rect className="alvo" x={M.esq} y={0} width={Math.max(0, largura - M.esq - M.dir)} height={altura}
           onPointerMove={mover} onPointerLeave={() => setFoco(null)} />
       </svg>

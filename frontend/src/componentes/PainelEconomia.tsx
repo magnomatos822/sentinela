@@ -238,7 +238,7 @@ export function PainelEconomia({ dados, erro, detalhes }: { dados: EconomiaCard 
             </>
           )}
         </Bloco>
-        <Bloco titulo="Fontes e método" fechado>
+        <Bloco titulo="Fontes e método" classe="largo" fechado>
           <div className="sub">
             FAO (mensal), Banco Central (diário/semanal), IBGE: safra LSPA e IPCA (mensais), páginas de status das maquininhas (ao vivo) e
             imprensa (24 h). Heurísticas de triagem, não previsão econômica.

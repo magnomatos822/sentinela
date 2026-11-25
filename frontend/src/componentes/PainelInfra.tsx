@@ -324,7 +324,7 @@ export function PainelInfra({ dados, erro, internet }: { dados: InfraCard | null
     ...(internet ? [internet] : []),
     { chave: "energia", el: <Bloco key="energia" titulo="Energia elétrica (ONS)" erro={e.energia} classe="largo" nivel={nv("energia")} id={id("energia")}>{en && <BlocoEnergia e={en} agora={agora} />}</Bloco> },
     { chave: "agua", el: <Bloco key="agua" titulo="Água: reservatórios (ANA)" erro={e.agua} classe="largo" nivel={nv("agua")} id={id("agua")}>{dados.agua && <BlocoAgua a={dados.agua} />}</Bloco> },
-    { chave: "combustivel", el: <Bloco key="combustivel" titulo="Combustível (ANP)" erro={e.combustivel} nivel={nv("combustivel")} id={id("combustivel")}>{dados.combustivel && <BlocoCombustivel c={dados.combustivel} />}</Bloco> },
+    { chave: "combustivel", el: <Bloco key="combustivel" titulo="Combustível (ANP)" erro={e.combustivel} classe="largo" nivel={nv("combustivel")} id={id("combustivel")}>{dados.combustivel && <BlocoCombustivel c={dados.combustivel} />}</Bloco> },
     { chave: "alimentos", el: <Bloco key="alimentos" titulo="Preço dos alimentos (IBGE)" erro={e.alimentos} fechado>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco> },
     ...(dados.radar && (dados.radar.cobertura || e.radar) ? [{ chave: "radar",
       el: <Bloco key="radar" titulo="Quedas de internet (Cloudflare Radar)" erro={e.radar} classe="largo" nivel={nv("radar")} id={id("radar")}><BlocoRadar r={dados.radar} agora={agora} /></Bloco> }] : []),
@@ -336,7 +336,7 @@ export function PainelInfra({ dados, erro, internet }: { dados: InfraCard | null
       <Atencao motivos={dados.motivos} nivel={dados.nivel} porBloco={dados.motivos_bloco} card="infra" alvos={pecas.map((p) => p.chave)} />
       <div className="amb-grade">
         {pecas.map((p) => p.el)}
-        <Bloco titulo="Fontes e método" fechado>
+        <Bloco titulo="Fontes e método" classe="largo" fechado>
           <div className="sub">
             {internet && "Internet: medida própria da rede do servidor, visão regional pela IODA, Cinturão Digital (ETICE, só no Ceará) e clima espacial da NOAA. "}
             Carga verificada e programada pelo ONS (a cada 30 min, ~1 min de atraso) e energia armazenada diária do subsistema;

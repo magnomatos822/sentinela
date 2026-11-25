@@ -155,7 +155,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
   ) });
 
   pecas.push({ chave: "respiratorios", el: (
-    <Bloco key="respiratorios" titulo="Vírus respiratórios" erro={e.respiratorios}>
+    <Bloco key="respiratorios" titulo="Vírus respiratórios" erro={e.respiratorios} classe="largo">
       {g && (!g.cobertura ? <div className="amb-na">{`A FluNet (OMS) não tem dados recentes para ${g.pais ?? "o seu país"}.`}</div> : (
         <>
           {g.ultima && (
@@ -265,7 +265,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
       <div className="amb-grade">
         {pecas.map((p) => p.el)}
         {dados.ar && dados.ar.polen.length > 0 && <Bloco titulo="Pólen" fechado><BlocoPolen polen={dados.ar.polen} /></Bloco>}
-        <Bloco titulo="Fontes e método" fechado>
+        <Bloco titulo="Fontes e método" classe="largo" fechado>
           <div className="sub">
             {"Ar pelo CAMS (~40 km); calor e UV da previsão do card Tempo; fumaça cruza incêndios do card Riscos com o PM2.5; "
               + "arboviroses pelo InfoDengue (Fiocruz/FGV, municípios do Brasil); vírus respiratórios pela FluNet (OMS); estoque de medicamentos pelo BNAFAR/Hórus (DATASUS, municípios do Brasil); surtos pela OMS"

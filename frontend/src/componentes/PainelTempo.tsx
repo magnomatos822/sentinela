@@ -145,7 +145,7 @@ export function PainelTempo({ dados, erro, detalhes, padrao = false, tendencias 
         </Bloco>
       </div>
 
-      <Bloco titulo="Fontes e método" fechado>
+      <Bloco titulo="Fontes e método" classe="largo" fechado>
         <div className="sub">
           {`Previsão Open-Meteo (modelos nacionais combinados) para ${dados.lat.toFixed(2)}, ${dados.lon.toFixed(2)}`}
           {padrao ? " (posição aproximada: permita a localização no navegador ou escolha um lugar na barra lateral)" : ""}

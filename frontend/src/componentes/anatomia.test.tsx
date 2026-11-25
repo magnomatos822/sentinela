@@ -2,6 +2,7 @@
 // bloco e "Fontes e metodo" por ultimo em todos os cards.
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import css from "../tema.css?raw";
 import { ProvedorLocalizacao } from "../localizacao";
 import { avisos } from "../teste/avisos";
 import { infraCard, riscosCard, saudeCard } from "../teste/blocos";
@@ -58,7 +59,44 @@ describe("rodapé padrão", () => {
       const ultimo = blocos.at(-1)!;
       expect(ultimo.querySelector("summary")?.textContent).toBe("Fontes e método");
       expect(ultimo.open).toBe(false);
+      expect(ultimo.classList.contains("largo")).toBe(true);   // "Fontes e metodo" sempre em linha inteira
       cleanup();
     }
+  });
+});
+
+// Grade de 2 colunas dentro do card: o que tem mapa, tabela, serie ou texto longo ocupa a linha inteira (classe `largo`)
+describe("grade de blocos: linha inteira", () => {
+  const largos = (c: HTMLElement) => Object.fromEntries([...c.querySelectorAll<HTMLElement>(".amb-grade > details.amb-bloco, .amb-grade > section.amb-bloco")]
+    .map((b) => [b.querySelector("summary")?.firstChild?.textContent ?? b.getAttribute("aria-label") ?? "", b.classList.contains("largo")]));
+
+  it("Riscos: mapa, tabelas e série em linha inteira (nenhum bloco de tabela fica na meia coluna)", () => {
+    const { container } = render(<PainelRiscos dados={riscosCard()} erro={null} detalhes={[]} />);
+    const l = largos(container);
+    for (const nome of ["Desastres perto de você (GDACS)", "Sismos", "Rios e cheias", "Fontes e método"]) expect([nome, l[nome]]).toEqual([nome, true]);
+    expect(container.querySelector(".amb-grade > section.amb-bloco.largo")).toBeTruthy();       // o mapa
+  });
+
+  it("Saúde e Infraestrutura: séries e tabelas em linha inteira; blocos curtos ficam na meia coluna", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const s = largos(render(<PainelSaude dados={saudeCard()} erro={null} detalhes={[]} />).container);
+    expect(s["Qualidade do ar"]).toBe(true);
+    expect(s["Calor e frio"]).toBe(false);                                                         // numeros curtos: meia coluna
+    cleanup();
+    const i = largos(render(<PainelInfra dados={infraCard()} erro={null} />).container);
+    for (const nome of ["Energia elétrica (ONS)", "Água: reservatórios (ANA)", "Combustível (ANP)"]) expect([nome, i[nome]]).toEqual([nome, true]);
+  });
+});
+
+describe("casca do card e grade no CSS", () => {
+  it("card elevado e container para a grade por largura do card (a lateral muda o espaço útil)", () => {
+    expect(css).toMatch(/\.card\{[^}]*container-type:inline-size[^}]*background:var\(--sup-3\)[^}]*box-shadow:var\(--sombra-card\)/);
+    expect(css).toMatch(/\.amb-grade\{display:grid;grid-template-columns:minmax\(0,1fr\);gap:var\(--e-4\);align-items:start\}/);
+    expect(css).toMatch(/@container \(min-width:760px\)\{\.amb-grade\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\}/);
+    expect(css).toMatch(/\.amb-bloco\.largo\{grid-column:1\/-1\}/);
+  });
+  it("bloco anormal só ganha borda e barra do nível (cor só para estado); alto contraste tira a sombra", () => {
+    expect(css).toMatch(/\.amb-bloco\.bloco-anormal\{border:1px solid var\(--c\);box-shadow:inset 3px 0 0 var\(--c\)\}/);
+    expect(css).toMatch(/@media \(forced-colors:active\)\{\.card\{box-shadow:none\}\}/);
   });
 });

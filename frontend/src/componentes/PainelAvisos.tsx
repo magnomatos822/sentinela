@@ -149,7 +149,7 @@ export function PainelAvisos({ dados, erro, detalhes }: { dados: Avisos | null; 
       {dados.longe_no_pais > 0 && (
         <div className="sub">{`${dados.longe_no_pais} aviso(s) em outras regiões do país, longe de você (não mostrados).`}</div>
       )}
-      <Bloco titulo="Fontes e método" fechado>
+      <Bloco titulo="Fontes e método" classe="largo" fechado>
         <div className="sub">
           Serviço meteorológico oficial pelo país: INMET no Brasil, NWS nos EUA e, nos demais, o agregador da Organização
           Meteorológica Mundial (WMO SWIC, ~50 serviços nacionais em CAP). &quot;Atinge você&quot; é geométrico: sua posição dentro

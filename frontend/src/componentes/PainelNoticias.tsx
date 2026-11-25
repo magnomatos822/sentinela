@@ -122,7 +122,7 @@ export function PainelNoticias({ dados, erro, detalhes }: { dados: NoticiasCard 
             ? <Lista itens={p.itens} agora={agora} filtro={filtro} vazio="Sem manchetes da edição do seu país." max={8} />
             : <div className="amb-na">Sem país identificado para este ponto (alto-mar?).</div>)}
         </Bloco>
-        <Bloco titulo="Fontes e método" fechado>
+        <Bloco titulo="Fontes e método" classe="largo" fechado>
         <div className="sub">
         Sua cidade e seu país pelo Google News (edição do seu país); mundo pelos feeds de BBC, Guardian, Al Jazeera, NYT, DW,
         France 24 e Folha. Categorias por palavras-chave (podem errar); a mesma história em vários veículos aparece uma vez.

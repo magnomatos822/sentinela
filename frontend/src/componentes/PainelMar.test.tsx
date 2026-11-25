@@ -22,7 +22,8 @@ describe("PainelMar", () => {
     expect(container.querySelectorAll(".serie")).toHaveLength(3);
     expect(container.querySelectorAll(".serie .agora")).toHaveLength(3);
     expect(container.querySelectorAll(".serie .marca")).toHaveLength(2);        // preamar e baixa-mar rotuladas
-    expect(container.querySelectorAll(".serie path.passado")).toHaveLength(5);  // 1 (maré) + 2 (ondas) + 2 (vento)
+    expect(container.querySelectorAll(".serie path.passado:not(.area)")).toHaveLength(5);  // 1 (maré) + 2 (ondas) + 2 (vento)
+    expect(container.querySelectorAll(".serie path.area.passado")).toHaveLength(3);        // area so na primeira serie de cada grafico
     expect(screen.getByText(/tábua oficial/)).toBeTruthy();
   });
 

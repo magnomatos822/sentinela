@@ -1,6 +1,6 @@
 // Gestao de alarmes e diario (frontend/src/ciencia.ts).
 import { afterEach, describe, expect, it } from "vitest";
-import { agrupar, alarmes, assinatura, darCiencia, lerDiario, novos, registrarDiario } from "./ciencia";
+import { agrupar, alarmes, assinatura, darCiencia, lerDiario, mesmoAlerta, novos, ordenar, registrarDiario } from "./ciencia";
 import { estadoTeste } from "./teste/dados";
 
 const AGORA = Date.parse("2026-11-20T15:00:00Z");
@@ -33,6 +33,31 @@ describe("ciência de alarmes", () => {
     const g = agrupar([m("a", 1, "riscos"), m("b", 1, "clima"), m("c", 1, "riscos"), m("d", 1, "riscos")]);
     expect(g.map((x) => [x.card, x.itens.length])).toEqual([["riscos", 3], ["clima", 1]]);
     expect(agrupar([m("a"), m("b")]).map((x) => x.itens.length)).toEqual([1, 1]);
+  });
+});
+
+describe("prioridade da lista de alarmes", () => {
+  it("ordena por nível; no mesmo nível o novo sobe e o ciente desce; empate mantém a ordem de origem", () => {
+    const lista = [m("a", 1, "avisos"), m("b", 1, "saude"), m("c", 2, "mar"), m("d", 1, "riscos"), m("e", 1, "economia")];
+    darCiencia(alarmes([m("a", 1, "avisos"), m("e", 1, "economia")], "minha", AGORA), "minha", AGORA);   // a e e ja tem ciencia
+    expect(ordenar(alarmes(lista, "minha", AGORA)).map((x) => `${x.texto}:${x.estado}`)).toEqual(["c:novo", "b:novo", "d:novo", "a:ciente", "e:ciente"]);
+  });
+
+  it("agrupar: oficial e grave nunca entram em grupo fechado; o resto agrupa 3 ou mais do mesmo card", () => {
+    const lista = [m("aviso 1", 1, "avisos"), m("aviso 2", 1, "avisos"), m("aviso 3", 1, "avisos"), m("grave", 2, "riscos"),
+      m("r1", 1, "riscos"), m("r2", 1, "riscos"), m("r3", 1, "riscos")];
+    const g = agrupar(lista, 3, (x) => x.card === "avisos" || x.nivel >= 2);
+    expect(g.map((x) => [x.card, x.itens.map((i) => i.texto)])).toEqual([
+      ["avisos", ["aviso 1"]], ["avisos", ["aviso 2"]], ["avisos", ["aviso 3"]], ["riscos", ["grave"]], ["riscos", ["r1", "r2", "r3"]]]);
+    expect(agrupar(lista).map((x) => x.itens.length)).toEqual([3, 4]);   // sem protecao: o comportamento de antes
+  });
+
+  it("mesmo alerta: o nome do evento (sem 'aviso de') aparece no texto do motivo", () => {
+    const motivo = { texto: "Baixa Umidade (Perigo Potencial) na sua localização" };
+    expect(mesmoAlerta({ rotulo: "Aviso de Baixa Umidade" }, motivo)).toBe(true);
+    expect(mesmoAlerta({ rotulo: "Calor alto" }, motivo)).toBe(false);
+    expect(mesmoAlerta({ rotulo: "Aviso de baixa umidade" }, { texto: "BAIXA UMIDADE ..." })).toBe(true);   // caixa e acento
+    expect(mesmoAlerta({ rotulo: "Sol" }, { texto: "Sol forte" })).toBe(false);                            // nome curto demais para casar
   });
 });
 

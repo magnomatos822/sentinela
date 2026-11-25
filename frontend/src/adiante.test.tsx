@@ -109,7 +109,7 @@ describe("Visão geral · adiante", () => {
     const sem = cards({ tempo: p(comChuva(27, 15)), saude: p(saudeCard({ mosquitos: null })) });
     const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral: 0 }} cards={sem} ponto={POS} pos={POS} casa={CASA} />);
     expect(container.querySelector(".visao")?.getAttribute("data-modo")).toBe("atencao");
-    expect(posicoes(container)).toMatchObject({ alertas: ["vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], vem: ["vg-prep", "vg-48", "vg-semana"], foco: "vg-col-alertas" });
+    expect(posicoes(container)).toMatchObject({ alertas: ["vg-avisos", "vg-brief", "vg-preparo", "vg-proc", "vg-cadeia", "vg-status"], vem: ["vg-prep", "vg-48", "vg-semana"], foco: "vg-col-alertas" });
     expect(container.querySelector(".vg-prep-tit")?.textContent).toBe("Chuva forte às 15:00");
   });
 

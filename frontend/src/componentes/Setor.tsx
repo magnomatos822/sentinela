@@ -10,6 +10,8 @@ import { PainelRiscos } from "./PainelRiscos";
 import { PainelSaude } from "./PainelSaude";
 import { PainelTempo } from "./PainelTempo";
 import { EstadoChip, SeloFrescor } from "./Estado";
+import { FaixaNumeros } from "./FaixaNumeros";
+import { faixaDoSetor } from "../faixas";
 import { INTERVALO_CARD, frescor } from "../frescor";
 import { ICONE_DOMINIO, Icone } from "../icones";
 import { diaHoraNumerico } from "../formato";
@@ -48,6 +50,8 @@ export function Setor({ setor, avisos, tempo, saude, riscos, mar, conectividade,
       </h2>
       <p className="res">{setor.resumo}</p>
       <MemoriaCrise velho={p?.dados?.velho_de} />
+      <FaixaNumeros faixa={faixaDoSetor(setor.chave, { avisos: avisos?.dados, tempo: tempo?.dados, mar: mar?.dados, riscos: riscos?.dados,
+        saude: saude?.dados, conectividade: conectividade?.dados, infra: infra?.dados, economia: economia?.dados })} />
       {setor.radar && <MapaAereo foto={setor.radar} />}
       {setor.chave === "conectividade" && (
         <PainelConectividade dados={conectividade?.dados ?? null} erro={conectividade?.erro ?? null} detalhes={setor.detalhes}
