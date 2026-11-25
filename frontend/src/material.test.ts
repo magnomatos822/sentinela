@@ -102,6 +102,21 @@ describe("tema MUI a partir de tokens.css", () => {
     for (const t of tamanhos) expect([12, 14, 16, 20, 28]).toContain(t);
   });
 
+  // Tabelas (C3): cabecalho no estilo dos rotulos da faixa de numeros, sem moldura propria dentro de bloco, texto que quebra e
+  // so numero e hora sem quebra, hover neutro (cor so para estado).
+  it("tabelas: cabeçalho em caixa alta pelo tema MUI; tema.css sem moldura própria no bloco e sem nowrap geral", () => {
+    const cel = (materialTheme.components as { MuiTableCell: { styleOverrides: { head: Record<string, unknown> } } }).MuiTableCell.styleOverrides.head;
+    expect(cel).toMatchObject({ textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--fraco)" });
+    expect(css).toMatch(/\.MuiTable-root \.MuiTableCell-root\{padding:var\(--e-2\) var\(--e-3\)\}/);                 // escala de espacamento
+    expect(css).toMatch(/\.amb-bloco \.MuiTableContainer-root\{background:transparent;border:0;border-radius:0\}/);   // o painel do bloco e a caixa
+    expect(css).toMatch(/\.amb-bloco \.MuiTable-root \.MuiTableCell-root:first-child\{padding-left:0\}/);
+    expect(css).toMatch(/\.amb-bloco \.MuiTableHead-root \.MuiTableCell-root\{border-bottom:1px solid var\(--linha-forte\)\}/);
+    expect(css).not.toMatch(/\.saude-tabela \.MuiTableCell-root\{white-space:nowrap\}/);                              // o nowrap geral saiu
+    expect(css).toMatch(/\.saude-tabela \.MuiTableCell-alignRight\{white-space:nowrap\}/);                          // so numero e hora
+    const hover = css.match(/\.amb-bloco \.MuiTableBody-root \.MuiTableRow-root:hover\{([^}]*)\}/)![1];
+    expect(hover).toBe("background:var(--sup)");                                                                       // neutro, sem acento
+  });
+
   it("tema.css usa só a escala de tipos e os tokens (sem apelidos de cor)", () => {
     const px = [...css.matchAll(/\bfont(?:-size)?:[^;}]*?(?<![\d.])(\d+(?:\.\d+)?)px/g)].map((m) => m[1]);
     expect(px).toEqual([]);

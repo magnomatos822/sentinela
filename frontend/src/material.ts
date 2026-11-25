@@ -83,7 +83,7 @@ export const materialTheme = createTheme({
       defaultProps: { size: "small" },
       styleOverrides: {
         root: { borderColor: "var(--linha)", color: "var(--texto)", fontVariantNumeric: "tabular-nums" },
-        head: { color: "var(--fraco)", fontWeight: Number(CLARO["peso-forte"]), fontSize: px(CLARO["fs-1"]) },
+        head: { color: "var(--fraco)", fontWeight: Number(CLARO["peso-forte"]), fontSize: px(CLARO["fs-1"]), textTransform: "uppercase", letterSpacing: "0.04em" },
       },
     },
     MuiAlert: { defaultProps: { variant: "outlined" } },
