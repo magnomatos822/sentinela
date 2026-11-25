@@ -47,3 +47,30 @@ describe("Minha casa", () => {
     expect(screen.getByText("Vendo sua casa")).toBeTruthy();
   });
 });
+
+describe("Lateral: navegação primeiro, local num cartão", () => {
+  const monta = () => {
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => (u === "/api/conta/casa" ? resp({ casa: null })
+      : resp({ lat: -3.7, lon: -38.5, fonte: "padrao", pais: { codigo: "BR", nome: "Brasil" } }))));
+    return render(<ProvedorLocalizacao><Lateral estado={estadoTeste()} aba="sec-00" eu={EU} /></ProvedorLocalizacao>).container;
+  };
+
+  it("a navegação vem antes do local, e o Modo Rua é um botão neutro com seta", async () => {
+    const c = monta();
+    await act(async () => {});
+    const filhos = [...c.querySelector(".lateral")!.children].map((e) => e.className.split(" ")[0]);
+    expect(filhos.indexOf("itens")).toBeLessThan(filhos.indexOf("loc-cartao"));
+    expect(filhos.indexOf("lateral-topo")).toBeLessThan(filhos.indexOf("itens"));
+    expect(c.querySelector(".modo-rua")?.textContent).toMatch(/Modo Rua/);
+    expect(c.textContent).not.toMatch(/[◎☰➜]/);                                           // sem glifos de texto: ícones SVG
+  });
+
+  it("posição aproximada (falta permitir o navegador): o cartão já vem aberto, com nome e origem no resumo", async () => {
+    const c = monta();
+    await act(async () => {});
+    const cartao = c.querySelector<HTMLDetailsElement>(".loc-cartao")!;
+    expect(cartao.open).toBe(true);
+    expect(cartao.querySelector("summary .loc-cartao-nome")?.textContent).toBe("Brasil");
+    expect(cartao.querySelector("summary .loc-cartao-origem")?.textContent).toBe("posição aproximada");
+  });
+});

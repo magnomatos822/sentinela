@@ -73,7 +73,7 @@ describe("Painel", () => {
     expect(container.querySelector(".loc-val")?.textContent).toBe("Brasil");
     expect(screen.getByText("-3.717, -38.536 · posição aproximada (permita a localização)")).toBeTruthy();
     expect(container.textContent).not.toMatch(/\.env/);                  // detalhe de instalacao nao aparece
-    fireEvent.click(screen.getByText("◎ Usar minha localização")); // jsdom nao tem geolocalizacao
+    fireEvent.click(screen.getByText("Usar minha localização")); // jsdom nao tem geolocalizacao
     expect(screen.getByText("localização do navegador só funciona em https ou localhost")).toBeTruthy();
     vi.unstubAllGlobals();
   });

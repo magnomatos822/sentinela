@@ -31,6 +31,21 @@ describe("barra de status", () => {
     expect(barra.querySelector(".bs-offline")?.textContent).toBe("sem conexão");
   });
 
+  it("segmentos: fase em 4 pontos (só o atual cheio), lugar e fontes sempre presentes; avisos só numa 2ª linha quando existem", () => {
+    const sem = render(<BarraStatus estado={{ ...estadoTeste(), geral: 0 }} cards={cards()} lugar="x" agora={AGORA} />).container;
+    expect(sem.querySelectorAll(".bs-passos i")).toHaveLength(4);
+    expect(sem.querySelectorAll(".bs-passos i.atual")).toHaveLength(1);
+    expect(sem.querySelector(".bs-passos")?.getAttribute("aria-hidden")).toBe("true");   // a palavra "Fase: X" diz o mesmo
+    expect(sem.querySelector(".bs-principal .bs-lugar")).toBeTruthy();
+    expect(sem.querySelector(".bs-principal .bs-fontes")).toBeTruthy();
+    expect(sem.querySelector(".bs-avisos")).toBeNull();                                 // nada a avisar: sem segunda linha
+    cleanup();
+    const com = render(<BarraStatus estado={{ ...estadoTeste(), geral: 0 }} cards={cards()} lugar="x" offline novos={2} agora={AGORA} />).container;
+    expect(com.querySelector(".bs-avisos .bs-novos")?.textContent).toBe("2 novo(s)");
+    expect(com.querySelector(".bs-avisos .bs-offline")?.textContent).toBe("sem conexão");
+    expect(com.querySelector(".bs-principal .bs-offline")).toBeNull();
+  });
+
   it("faixa mestre: fase da operação em palavra, ao lado do nível", () => {
     const um = render(<BarraStatus estado={estadoTeste()} cards={cards()} lugar="x" agora={AGORA} />);
     expect(um.container.querySelector(".bs-fase")?.textContent).toBe("Fase: Resposta");   // Atencao medido

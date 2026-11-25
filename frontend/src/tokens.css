@@ -7,6 +7,9 @@
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   /* escala de tipos (5 tamanhos) e pesos: nada fora disso */
   --fs-1: 12px; --fs-2: 14px; --fs-3: 16px; --fs-4: 20px; --fs-5: 28px; --peso: 400; --peso-forte: 600;
+  --fs-6: 40px; --fs-7: 56px; /* destaque: numero-chave (6) e nivel geral (7); texto corrido nunca usa */
+  /* espacamento: 4 8 12 16 24 32 */
+  --e-1: 4px; --e-2: 8px; --e-3: 12px; --e-4: 16px; --e-5: 24px; --e-6: 32px;
   --fundo: #f2f4f7; --sup: #ffffff; --sup2: #f7f8fa; --linha: #e3e7ec; --linha-forte: #cfd5dd;
   --texto: #0f141a; --fraco: #5b6573; --acento: #1a56db; --acento-bg: #e8effd;
   --n0: #15803d; --n1: #8a6200; --n2: #c2410c; --n3: #b91c1c;
@@ -14,30 +17,39 @@
   /* selo preenchido: claro -> medio -> escuro (quem nao distingue matiz le a escala pela claridade); -t = tinta sobre ele */
   --n1-f: #fde047; --n2-f: #f97316; --n3-f: #991b1b; --n1-t: #0f141a; --n2-t: #0f141a; --n3-t: #ffffff;
   --sos: #d11f1f; --laranja: #c2410c; --sobre-cor: #ffffff; --sombra: none; --sombra-alta: 0 4px 16px rgba(15, 20, 26, .12);
-  --raio: 8px; --raio-p: 6px; /* superficies planas: sombra so em menu ou janela que flutua (--sombra-alta) */
+  --raio: 8px; --raio-p: 6px; --raio-g: 14px; /* --raio-g: paineis elevados */
+  /* camadas: --fundo (pagina) < --sup (superficie) < --sup-3 (painel elevado, com --sombra-card). Controles e cartoes comuns
+     seguem planos; so o painel da cabine sobe. Em alto contraste a sombra some e a borda assume. */
+  --sup-3: #ffffff; --sombra-card: 0 1px 2px rgba(15, 20, 26, .06), 0 6px 16px rgba(15, 20, 26, .07);
+  /* escalas das proprias fontes (EPA, OMS): iguais nos dois temas */
+  --aqi-1: #00e400; --aqi-2: #ffff00; --aqi-3: #ff7e00; --aqi-4: #ff0000; --aqi-5: #8f3f97; --aqi-6: #7e0023;
+  --uv-1: #3ea72d; --uv-2: #fff300; --uv-3: #f18b00; --uv-4: #e53210; --uv-5: #b567a4;
   /* categorias de ponto */
   --c-saude: #d63a3a; --c-policia: #2559c9; --c-farmacia: #148a55; --c-posto: #b26a00; --c-transp: #6d48c7; --c-bomb: #d4561c;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="claro"]) {
-    --fundo: #0d1015; --sup: #161a21; --sup2: #1c212a; --linha: #262c36; --linha-forte: #343c48;
+    --fundo: #0a0d12; --sup: #161a21; --sup2: #1c212a; --linha: #262c36; --linha-forte: #343c48;
     --texto: #eef1f5; --fraco: #98a2b0; --acento: #7aa7ff; --acento-bg: #1a2741;
     --n0: #4ccb7f; --n1: #f5d04a; --n2: #ff9a3d; --n3: #ff6262;
     --n0-bg: #11241a; --n1-bg: #29250f; --n2-bg: #2d1d10; --n3-bg: #2f1617;
     --n1-f: #facc15; --n2-f: #f97316; --n3-f: #991b1b; --n1-t: #0d1015; --n2-t: #0d1015; --n3-t: #ffffff;
     --sos: #e03131; --laranja: #ff8a3d; --sobre-cor: #0d1015; --sombra: none; --sombra-alta: 0 8px 24px rgba(0, 0, 0, .45);
     --c-saude: #ff7a7a; --c-policia: #7aa7ff; --c-farmacia: #4ccb8f; --c-posto: #f0b33f; --c-transp: #b49bff; --c-bomb: #ff9a63;
+    --sup-3: #1b2029; --sombra-card: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 8px 20px rgba(0, 0, 0, .4);
     color-scheme: dark;
   }
 }
 :root[data-tema="escuro"] {
-  --fundo: #0d1015; --sup: #161a21; --sup2: #1c212a; --linha: #262c36; --linha-forte: #343c48;
+  --fundo: #0a0d12; --sup: #161a21; --sup2: #1c212a; --linha: #262c36; --linha-forte: #343c48;
   --texto: #eef1f5; --fraco: #98a2b0; --acento: #7aa7ff; --acento-bg: #1a2741;
   --n0: #4ccb7f; --n1: #f5d04a; --n2: #ff9a3d; --n3: #ff6262;
   --n0-bg: #11241a; --n1-bg: #29250f; --n2-bg: #2d1d10; --n3-bg: #2f1617;
   --n1-f: #facc15; --n2-f: #f97316; --n3-f: #991b1b; --n1-t: #0d1015; --n2-t: #0d1015; --n3-t: #ffffff;
   --sos: #e03131; --laranja: #ff8a3d; --sobre-cor: #0d1015; --sombra: none; --sombra-alta: 0 8px 24px rgba(0, 0, 0, .45);
   --c-saude: #ff7a7a; --c-policia: #7aa7ff; --c-farmacia: #4ccb8f; --c-posto: #f0b33f; --c-transp: #b49bff; --c-bomb: #ff9a63;
+  --sup-3: #1b2029; --sombra-card: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 8px 20px rgba(0, 0, 0, .4);
   color-scheme: dark;
 }
+@media (prefers-contrast: more) { :root:root { --sombra-card: none; } } /* alto contraste: a borda separa, nao a sombra */

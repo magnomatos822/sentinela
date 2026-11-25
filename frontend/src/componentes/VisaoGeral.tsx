@@ -21,6 +21,7 @@ import { EstadoChip } from "./Estado";
 import { FalhasEmCadeia } from "./FalhasEmCadeia";
 import { BlocoStatus, Procedimentos } from "./Status";
 import { Planos } from "./Planos";
+import { Resumo } from "./Resumo";
 import { etapasAbertas, registrarCrises, terminadas, tipoDoGuia, type TipoPlano } from "../planos";
 import { periodicoDoSetor, procedimentos, statusDaTela } from "../status";
 import { ha } from "./PainelNoticias";
@@ -28,6 +29,8 @@ import { TendenciasVisao } from "./Tendencias";
 
 /** "SEC-06" -> "sec-06" */
 export const idAba = (codigo: string) => codigo.toLowerCase();
+const CHAVE_ENTROU = "sentinela:entrou";   // a entrada animada so acontece na primeira abertura da sessao
+const jaEntrou = () => { try { return sessionStorage.getItem(CHAVE_ENTROU) === "1"; } catch { return true; } };
 const HIST_RAIO_KM = 25; // o historico so vale perto do ponto de coleta (.env)
 const SETA = { sobe: "▲", desce: "▼", estavel: "▬" } as const;
 const rot = (n: Nivel) => ROTULO[String(n)];
@@ -306,6 +309,8 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   casa?: Ponto | null; // casa da conta
   lugar?: string; // "minha" ou o nome do lugar escolhido: "desde sua ultima visita" e guardado por lugar
 }) {
+  const entrada = useRef(!jaEntrou()).current;
+  useEffect(() => { try { sessionStorage.setItem(CHAVE_ENTROU, "1"); } catch { /* sem armazenamento: sem animar de novo */ } }, []);
   const link = ancora ?? ((k: string) => {
     const s = estado.setores.find((x) => x.chave === k);
     return s ? `#${idAba(s.codigo)}` : null;
@@ -376,9 +381,13 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
     vem: [prep, seguir, prox, semana, vant],
   };
   const foco = FOCO[fase];
+  // resumo no topo: o proximo evento das 48 h (o de menor hora) e a primeira acao da lista unica
+  const proximo = eventos48h(cards, agora).reduce<Evento | null>((m, e) => (!m || e.ini < m.ini ? e : m), null);
   return (
-    <section className={`visao modo-${modo} fase-${fase}`} data-modo={modo} data-fase={fase} aria-labelledby="tit-visao">
+    <section className={`visao modo-${modo} fase-${fase}${entrada ? " entrada" : ""}`} data-modo={modo} data-fase={fase} aria-labelledby="tit-visao">
       <h2 id="tit-visao">Visão geral</h2>
+      <Resumo estado={estado} motivos={motivos(estado, cards)} evento={proximo} acao={plano[0] ?? null} nAcoes={plano.length}
+        agora={agora} ancora={link} />
       <div className="vg-cabine">
         {COLUNAS.map((col) => (
           <section key={col.chave} className={`vg-col vg-col-${col.chave}${foco === col.chave ? " foco" : ""}`} aria-labelledby={`vg-col-${col.chave}`}>

@@ -6,7 +6,9 @@ export function posicoes(c: HTMLElement) {
   return {
     colunas: [...c.querySelectorAll(".vg-cabine > .vg-col")].map((n) => n.className.split(" ")[1]),
     alertas: col("alertas"), agora: col("agora"), vem: col("vem"),
-    baixo: [...c.querySelectorAll(".visao > :not(h2):not(.vg-cabine)")].map(nome),
+    // resumo: entre o titulo e a cabine, sempre; "baixo" e o que vem depois da cabine
+    topo: [...c.querySelectorAll(".visao > .vg-resumo")].map(nome),
+    baixo: [...c.querySelectorAll(".visao > :not(h2):not(.vg-cabine):not(.vg-resumo)")].map(nome),
     foco: c.querySelector(".vg-col.foco")?.className.split(" ")[1] ?? null,
   };
 }

@@ -1,6 +1,7 @@
 import { useAlagamentos, useTempestade, useAvisos, useConectividade, useEstado, useOffline, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
 import { ajustarEstado, deAvisos, deConectividade, deEconomia, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
 import { BarraAbas } from "./componentes/BarraAbas";
+import { Esqueleto } from "./componentes/Esqueleto";
 import { BarraStatus } from "./componentes/BarraStatus";
 import { Lateral, horaLocal } from "./componentes/Lateral";
 import { Setor } from "./componentes/Setor";
@@ -51,13 +52,7 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
   const cards = { avisos, tempo, saude, riscos, mar, conectividade: conect, infra, noticias, tendencias, economia, tempestade, alagamentos };
   const lugarChave = loc.lugar ? loc.lugar.nome : "minha";
 
-  if (!estado) {
-    return (
-      <div className="carregando" role="status">
-        <span>{erro ? `AGUARDANDO BACKEND · ${erro}` : "INICIANDO VARREDURA"}</span>
-      </div>
-    );
-  }
+  if (!estado) return <Esqueleto erro={erro} />;
 
   const setor = estado.setores.find((s) => idAba(s.codigo) === aba);
   const ancora = (chave: string) => {

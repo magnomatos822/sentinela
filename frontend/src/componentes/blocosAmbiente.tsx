@@ -10,9 +10,10 @@ import { EstadoChip } from "./Estado";
 import { diaHoraNumerico, diaSemanaHora as quando, profundidade } from "../formato";
 
 // faixas do AQI (EPA) em segmentos de mesma largura, para a escala ser legivel tambem no topo
-const FAIXAS_AQI: [number, number, string][] = [[0, 50, "#00e400"], [51, 100, "#ffff00"], [101, 150, "#ff7e00"],
-  [151, 200, "#ff0000"], [201, 300, "#8f3f97"], [301, 500, "#7e0023"]];
-const COR_UV = (uv: number) => (uv < 3 ? "#3ea72d" : uv < 6 ? "#fff300" : uv < 8 ? "#f18b00" : uv < 11 ? "#e53210" : "#b567a4");
+// cores das escalas oficiais (EPA, OMS) vivem em tokens.css (--aqi-N, --uv-N)
+const FAIXAS_AQI: [number, number, string][] = [[0, 50, "var(--aqi-1)"], [51, 100, "var(--aqi-2)"], [101, 150, "var(--aqi-3)"],
+  [151, 200, "var(--aqi-4)"], [201, 300, "var(--aqi-5)"], [301, 500, "var(--aqi-6)"]];
+const COR_UV = (uv: number) => `var(--uv-${uv < 3 ? 1 : uv < 6 ? 2 : uv < 8 ? 3 : uv < 11 ? 4 : 5})`;
 
 /** Posicao (0..1) do AQI na escala de segmentos iguais. */
 export function posicaoAqi(aqi: number): number {
@@ -288,6 +289,7 @@ export function Reserva({ erro, detalhes, oque }: { erro: string | null; detalhe
   return (
     <>
       <div className="sub">{erro ? `${oque} para sua localização indisponível (${erro}) · mostrando a última coleta` : `buscando ${oque} para sua localização…`}</div>
+      {!erro && <div className="esq-linhas" aria-hidden="true"><i className="esqueleto" /><i className="esqueleto" /><i className="esqueleto" /></div>}
       <ul>
         {detalhes.map((d, i) => (
           <li key={i}>{d.u && /^https?:\/\//i.test(d.u) ? <a href={d.u} target="_blank" rel="noopener noreferrer">{d.t}</a> : d.t}</li>

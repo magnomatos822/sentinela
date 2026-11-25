@@ -26,10 +26,17 @@ export const D = {
   casa: "M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10",
   posto: "M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M4 21h12M7 8h6M15 10l3 2v6a1.5 1.5 0 0 0 3 0V9l-3-3",
 } as const;
-export type NomeIcone = keyof typeof D;
+/** Desenhos que so o painel usa (navegacao e busca); o teste de paridade com o Modo Rua olha so `D`. */
+const SO_PAINEL = {
+  busca: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M20 20l-4-4",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  seta: "M5 12h14M13 6l6 6-6 6",
+  alvo: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 1v3M12 20v3M1 12h3M20 12h3",
+} as const;
+export type NomeIcone = keyof typeof D | keyof typeof SO_PAINEL;
 
 /** Forma por nivel (WCAG 1.4.1: nunca so cor): circulo, triangulo, losango, octogono; sem dados = "i". */
-export const FORMA_NIVEL: Record<string, NomeIcone> = { "0": "ok", "1": "atencao", "2": "alerta", "3": "perigo", null: "info" };
+export const FORMA_NIVEL: Record<string, keyof typeof D> = { "0": "ok", "1": "atencao", "2": "alerta", "3": "perigo", null: "info" };
 
 /** Icone de cada contexto (chave do setor). */
 export const ICONE_DOMINIO: Record<string, NomeIcone> = {
@@ -41,7 +48,7 @@ export function Icone({ nome, className = "ic", titulo }: { nome: NomeIcone; cla
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden={titulo ? undefined : true} role={titulo ? "img" : undefined}>
       {titulo && <title>{titulo}</title>}
-      <path d={D[nome]} />
+      <path d={nome in D ? D[nome as keyof typeof D] : SO_PAINEL[nome as keyof typeof SO_PAINEL]} />
     </svg>
   );
 }

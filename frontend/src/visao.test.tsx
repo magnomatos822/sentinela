@@ -93,6 +93,26 @@ describe("visão geral: lógica", () => {
 });
 
 describe("visão geral: tela", () => {
+  it("entrada animada só na primeira abertura da sessão", () => {
+    sessionStorage.clear();
+    const um = render(<VisaoGeral estado={estadoTeste()} cards={cards()} ponto={null} />).container;
+    expect(um.querySelector(".visao")?.className).toContain("entrada");
+    cleanup();
+    const dois = render(<VisaoGeral estado={estadoTeste()} cards={cards()} ponto={null} />).container;   // voltou de outro contexto
+    expect(dois.querySelector(".visao")?.className).not.toContain("entrada");
+  });
+
+  it("resumo no topo, entre o título e a cabine, no Normal e na crise (posição fixa; só a enfase muda)", () => {
+    for (const geral of [0, 3] as const) {
+      const { container } = render(<VisaoGeral estado={{ ...estadoTeste(), geral }} cards={cards()} ponto={null} />);
+      const filhos = [...container.querySelector(".visao")!.children].map((n) => n.tagName === "H2" ? "h2" : n.className.split(" ")[0]);
+      expect(filhos.slice(0, 3)).toEqual(["h2", "vg-resumo", "vg-cabine"]);
+      expect(container.querySelector(".vg-resumo .vg-res-palavra")?.textContent).toBe(geral === 0 ? "Normal" : "Perigo");
+      cleanup();
+    }
+  });
+
+
   it("briefing, matriz com histórico perto do ponto de coleta e fontes", async () => {
     const e = estadoTeste();
     gravarVistos({ ...e, setores: e.setores.map((s) => ({ ...s, nivel: 0 })) }, Date.now() - 2 * 3_600_000);

@@ -13,7 +13,7 @@ describe("tema MUI a partir de tokens.css", () => {
   };
   const contraste = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   it("cores de nível legíveis (≥ 4,5:1) e separadas no grafite", () => {
-    for (const t of [CLARO, ESCURO]) for (const n of ["n0", "n1", "n2", "n3"]) for (const fundo of ["sup", "fundo"]) {
+    for (const t of [CLARO, ESCURO]) for (const n of ["n0", "n1", "n2", "n3"]) for (const fundo of ["sup", "sup-3", "fundo"]) {
       expect([n, fundo, contraste(t[n], t[fundo]) >= 4.5]).toEqual([n, fundo, true]);
     }
     expect(lum(ESCURO.n1) - lum(ESCURO.n2)).toBeGreaterThan(0.1);
@@ -58,6 +58,21 @@ describe("tema MUI a partir de tokens.css", () => {
     }
   });
 
+  // Camadas: pagina < superficie < painel elevado, separadas o bastante para a sombra nao ser a unica pista (a borda faz o resto).
+  it("camadas, escala de destaque, espaçamento e alto contraste (tokens aditivos)", () => {
+    for (const t of [CLARO, ESCURO]) {
+      expect(contraste(t.sup, t.fundo)).toBeGreaterThanOrEqual(1.1);
+      expect(contraste(t["sup-3"], t.fundo)).toBeGreaterThanOrEqual(1.1);
+      expect(t["sombra-card"]).not.toBe("none");
+      expect(t["raio-g"]).toBe("14px");
+    }
+    expect(["fs-6", "fs-7"].map((k) => CLARO[k])).toEqual(["40px", "56px"]);     // so destaque; o MUI segue em 12..28
+    expect(["e-1", "e-2", "e-3", "e-4", "e-5", "e-6"].map((k) => CLARO[k])).toEqual(["4px", "8px", "12px", "16px", "24px", "32px"]);
+    expect(Object.keys(CLARO).filter((k) => /^(aqi|uv)-/.test(k))).toHaveLength(11);   // escalas oficiais, iguais nos dois temas
+    expect(ESCURO["aqi-1"]).toBe(CLARO["aqi-1"]);
+    expect(tokens).toMatch(/@media \(prefers-contrast: more\) \{ :root:root \{ --sombra-card: none; \} \}/);
+  });
+
   it("marcas pequenas levam forma por nível e há modo de alto contraste", () => {
     for (const n of ["n0", "n1", "n2", "n3", "nx"]) expect(css).toMatch(new RegExp(`\\.${n}\\{--forma:`));
     expect(css).toMatch(/\.led,\.dot\{clip-path:var\(--forma/);
@@ -68,7 +83,7 @@ describe("tema MUI a partir de tokens.css", () => {
 
   it("lê os blocos claro e grafite", () => {
     expect(lerTokens(tokens, ":root {")).toMatchObject({ acento: "#1a56db", n0: "#15803d", "fs-2": "14px", "raio-p": "6px" });
-    expect(ESCURO).toMatchObject({ acento: "#7aa7ff", fundo: "#0d1015", "fs-2": "14px" }); // escuro herda escala do claro
+    expect(ESCURO).toMatchObject({ acento: "#7aa7ff", fundo: "#0a0d12", "fs-2": "14px" }); // escuro herda escala do claro
     expect(() => lerTokens(tokens, ":root[data-tema=\"x\"]")).toThrow(/bloco ausente/);
   });
 

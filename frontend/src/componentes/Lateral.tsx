@@ -51,7 +51,7 @@ function OutroLugar() {
       <form className="loc-busca" onSubmit={buscar} role="search">
         <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ver outro lugar…"
           aria-label="Ver outro lugar" minLength={2} maxLength={120} required />
-        <button type="submit">buscar</button>
+        <button type="submit"><Icone nome="busca" />buscar</button>
       </form>
       {msg && <div className="sub">{msg}</div>}
       {achados && achados.length > 0 && (
@@ -133,31 +133,58 @@ function MinhaCasa() {
   );
 }
 
+type Loc = ReturnType<typeof useLocal>;
+// resposta malformada de /api/local (ex.: {} de uma copia antiga) nao pode derrubar o painel
+const localValido = (loc: Loc) => (loc.local && typeof loc.local.lat === "number" && typeof loc.local.lon === "number" ? loc.local : null);
+const nomeDoLugar = (loc: Loc) => {
+  const local = localValido(loc);
+  return loc.lugar ? loc.lugar.nome.split(",").slice(0, 2).join(",") : local ? (local.pais ? local.pais.nome : "fora das fronteiras conhecidas") : "…";
+};
+
 function SuaLocalizacao() {
   const loc = useLocal();
-  // resposta malformada de /api/local (ex.: {} de uma copia antiga) nao pode derrubar o painel
-  const local = loc.local && typeof loc.local.lat === "number" && typeof loc.local.lon === "number" ? loc.local : null;
+  const local = localValido(loc);
   const origem = loc.fonte === "casa" ? "sua casa (sem localização do navegador)" : loc.fonte === "lugar" ? (loc.lugar?.casa ? "sua casa" : "lugar escolhido")
     : loc.fonte === "navegador" ? `navegador${loc.precisaoM ? ` · ±${Math.round(loc.precisaoM)} m` : ""}`
       : "posição aproximada (permita a localização)";
   const titulo = loc.fonte === "lugar" ? (loc.lugar?.casa ? "Vendo sua casa" : "Vendo outro lugar") : "Sua localização";
-  const nome = loc.lugar ? loc.lugar.nome.split(",").slice(0, 2).join(",") : local ? (local.pais ? local.pais.nome : "fora das fronteiras conhecidas") : "…";
+  const nome = nomeDoLugar(loc);
   return (
     <div className={`loc${loc.fonte === "lugar" ? " outro" : ""}`}>
       <div className="sub">{titulo}</div>
       <div className="loc-val">{nome}</div>
       {local && <div className="sub">{`${local.lat.toFixed(3)}, ${local.lon.toFixed(3)} · ${origem}`}</div>}
       {loc.fonte === "lugar" ? (
-        <button type="button" onClick={loc.voltarParaMinha}>◎ Voltar para minha localização</button>
+        <button type="button" onClick={loc.voltarParaMinha}><Icone nome="alvo" />Voltar para minha localização</button>
       ) : loc.fonte === "servidor" ? (
         <button type="button" onClick={loc.usarNavegador} disabled={loc.buscando}>
-          {loc.buscando ? "Localizando…" : "◎ Usar minha localização"}
+          <Icone nome="alvo" />{loc.buscando ? "Localizando…" : "Usar minha localização"}
         </button>
       ) : null}
       {loc.erro && loc.fonte !== "lugar" && <div className="loc-erro">{loc.erro}</div>}
       <OutroLugar />
       <MinhaCasa />
     </div>
+  );
+}
+
+/** Local num cartao recolhido (so o nome e a origem): a navegacao vem primeiro. Abre sozinho quando pede acao: vendo outro
+ *  lugar, posicao aproximada (falta permitir o navegador) ou erro; e no celular quando "detalhes" abre a lateral. */
+function CartaoLocal({ forcar }: { forcar: boolean }) {
+  const loc = useLocal();
+  const pede = loc.fonte === "lugar" || loc.fonte === "servidor" || !!loc.erro;
+  const [aberto, setAberto] = useState(pede || forcar);
+  useEffect(() => { if (pede || forcar) setAberto(true); }, [pede, forcar]);
+  const origem = loc.fonte === "navegador" ? "sua posição" : loc.fonte === "lugar" ? "outro lugar" : loc.fonte === "casa" ? "sua casa" : "posição aproximada";
+  return (
+    <details className={`loc-cartao${loc.fonte === "lugar" ? " outro" : ""}`} open={aberto} onToggle={(e) => setAberto(e.currentTarget.open)}>
+      <summary>
+        <Icone nome="local" className="ic" />
+        <span className="loc-cartao-nome">{nomeDoLugar(loc)}</span>
+        <span className="loc-cartao-origem">{origem}</span>
+      </summary>
+      <SuaLocalizacao />
+    </details>
   );
 }
 
@@ -185,7 +212,6 @@ export function Lateral({ estado, aba, eu = null }: { estado: Estado; aba: strin
           {aberta ? "fechar" : "detalhes"}
         </button>
       </div>
-      <SuaLocalizacao />
       <div className="itens" ref={itens}>
         <Item id="sec-00" nome="Visão geral" nivel={estado.geral} ativo={aba === "sec-00"} icone="escudo" />
         {estado.setores.map((s) => (
@@ -195,6 +221,7 @@ export function Lateral({ estado, aba, eu = null }: { estado: Estado; aba: strin
       </div>
       {/* Modo Rua: pagina leve para o celular fora de casa (crise/public/rua/); no Firebase (https) tem GPS e offline */}
       <a className="modo-rua" href={eu ? "#modo-rua" : "/crise/rua/"}>Estou fora de casa · Modo Rua</a>
+      <CartaoLocal forcar={aberta} />
       {eu && (
         <div className="conta-lateral">
           <span className="sub conta-usuario" aria-label="Usuário conectado">Usuário: <strong>{eu.login}</strong> · {eu.nome}</span>

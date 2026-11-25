@@ -1,6 +1,7 @@
 // Barra de abas do celular (ate 820 px; no desktop fica escondida pelo CSS e a barra lateral faz o papel):
 // Visao geral · Atencao agora (o contexto de nivel mais alto) · Contextos (lista completa) · Modo Rua. Toque de 48 px.
 import { useEffect, useState } from "react";
+import { Icone } from "../icones";
 import { ROTULO, cls, type Estado } from "../tipos";
 import { idAba } from "./VisaoGeral";
 
@@ -39,9 +40,9 @@ export function BarraAbas({ estado, aba, modoRua }: { estado: Estado; aba: strin
         <span className="aba n0 aba-calma"><i className="led" /><span>Tudo normal</span></span>
       )}
       <button type="button" className={`aba${aberto ? " ativo" : ""}`} aria-expanded={aberto} aria-controls="abas-lista" onClick={() => setAberto(!aberto)}>
-        <span className="aba-ic" aria-hidden="true">☰</span><span>Contextos</span>
+        <Icone nome="menu" className="ic aba-ic" /><span>Contextos</span>
       </button>
-      <a className="aba aba-rua" href={modoRua}><span className="aba-ic" aria-hidden="true">➜</span><span>Modo Rua</span></a>
+      <a className="aba aba-rua" href={modoRua}><Icone nome="seta" className="ic aba-ic" /><span>Modo Rua</span></a>
     </nav>
   );
 }

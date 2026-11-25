@@ -10,7 +10,7 @@ describe("barra de abas do celular", () => {
     const { container } = render(<BarraAbas estado={estadoTeste()} aba="sec-00" modoRua="#modo-rua" />);
     const abas = [...container.querySelectorAll(".aba")];
     // no exemplo, Notícias está em perigo (2) e ganha de Alertas oficiais (atenção, 1)
-    expect(abas.map((a) => a.textContent)).toEqual(["Visão geral", "Notícias", "☰Contextos", "➜Modo Rua"]);
+    expect(abas.map((a) => a.textContent)).toEqual(["Visão geral", "Notícias", "Contextos", "Modo Rua"]);
     expect(abas[0].getAttribute("aria-current")).toBe("page");
     expect(abas[1].getAttribute("href")).toBe("#sec-09");
     expect(abas[1].className).toContain("n2");

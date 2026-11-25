@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { adiante, entradaDosCards, idaParaCasa, luzDosCards, duracao, hora } from "../adiante";
 import { cadeias, modoVisao } from "../cascata";
 import { lerDiario } from "../ciencia";
-import { RECUPERACAO_H, ROTULO_FASE, faseOperacao } from "../fase";
+import { RECUPERACAO_H, ROTULO_FASE, faseOperacao, type Fase } from "../fase";
 import { terminadas } from "../planos";
 import { Icone } from "../icones";
 import { cls, type Estado, type Ponto } from "../tipos";
@@ -39,36 +39,45 @@ export function BarraStatus({ estado, cards = {}, lugar, lugarChave = "minha", p
   // tempestade com raios a caminho (observada) vem antes do Prepare-se (previsao)
   const tp = c.tempestade?.dados;
   const cel = tp?.cobertura ? tp.celulas.find((x) => x.chega) : null;
+  const passos = Object.keys(ROTULO_FASE) as Fase[];   // normal > preparacao > resposta > recuperacao: o atual vem cheio
+  const temAviso = novos > 0 || !!cel || !!j || offline;
   return (
     <div className={`geral barra-status ${cls(estado.geral)}`} role="status">
-      <EstadoChip nivel={estado.geral} grande />
-      <span className={`bs-fase fase-${fase}`} title="Fase da operação: muda a ênfase da tela, nunca a posição das seções">
-        {`Fase: ${ROTULO_FASE[fase]}`}
-      </span>
-      <span className="geral-resumo">
-        {fora.length ? `${fora.length} fora do normal: ${fora.map((s) => s.titulo).join(", ")}` : "Todos os domínios dentro do normal"}
-      </span>
-      {novos > 0 && <a className="bs-novos" href="#sec-00">{`${novos} novo(s)`}</a>}
-      {cel && (
-        <a className={`bs-tempestade ${cls(tp!.nivel)}`} title={tp!.motivos[0]}
-          href={`#${(estado.setores.find((s) => s.chave === "clima")?.codigo ?? "sec-00").toLowerCase()}`}>
-          <Icone nome="raio" />
-          {cel.eta_min ? `Tempestade: chega em ~${cel.eta_min} min` : "Tempestade sobre você"}
-        </a>
-      )}
-      {j && !cel && (
-        <span className="bs-prep" title={j.acao}>
-          <Icone nome="relogio" />
-          {j.prazo != null && j.prazo > agora ? `${j.titulo} · ${duracao((j.prazo - agora) / 60_000)} para agir` : j.titulo}
+      <div className="bs-principal">
+        <EstadoChip nivel={estado.geral} grande />
+        <span className={`bs-fase fase-${fase}`} title="Fase da operação: muda a ênfase da tela, nunca a posição das seções">
+          <span className="bs-passos" aria-hidden="true">{passos.map((p) => <i key={p} className={p === fase ? "atual" : ""} />)}</span>
+          {`Fase: ${ROTULO_FASE[fase]}`}
         </span>
-      )}
-      <span className="bs-meta">
-        <span className="bs-lugar"><Icone nome="local" />{`${lugar} · ${hora(agora)}`}</span>
-        <span className={`bs-fontes ${f.fora.length ? "n1" : ""}`} title={f.fora.length ? `Fora do ar: ${f.fora.join(", ")}` : undefined}>
-          {`${f.ok}/${f.total} fontes`}
+        <span className="geral-resumo">
+          {fora.length ? `${fora.length} fora do normal: ${fora.map((s) => s.titulo).join(", ")}` : "Todos os domínios dentro do normal"}
         </span>
-        {offline && <span className="bs-offline n1"><Icone nome="sinal" />sem conexão</span>}
-      </span>
+        <span className="bs-meta">
+          <span className="bs-lugar"><Icone nome="local" />{`${lugar} · ${hora(agora)}`}</span>
+          <span className={`bs-fontes ${f.fora.length ? "n1" : ""}`} title={f.fora.length ? `Fora do ar: ${f.fora.join(", ")}` : undefined}>
+            {`${f.ok}/${f.total} fontes`}
+          </span>
+        </span>
+      </div>
+      {temAviso && (
+        <div className="bs-avisos">
+          {novos > 0 && <a className="bs-novos" href="#sec-00">{`${novos} novo(s)`}</a>}
+          {cel && (
+            <a className={`bs-tempestade ${cls(tp!.nivel)}`} title={tp!.motivos[0]}
+              href={`#${(estado.setores.find((s) => s.chave === "clima")?.codigo ?? "sec-00").toLowerCase()}`}>
+              <Icone nome="raio" />
+              {cel.eta_min ? `Tempestade: chega em ~${cel.eta_min} min` : "Tempestade sobre você"}
+            </a>
+          )}
+          {j && !cel && (
+            <span className="bs-prep" title={j.acao}>
+              <Icone nome="relogio" />
+              {j.prazo != null && j.prazo > agora ? `${j.titulo} · ${duracao((j.prazo - agora) / 60_000)} para agir` : j.titulo}
+            </span>
+          )}
+          {offline && <span className="bs-offline n1"><Icone nome="sinal" />sem conexão</span>}
+        </div>
+      )}
     </div>
   );
 }
