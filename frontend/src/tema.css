@@ -215,7 +215,7 @@ border:1px solid var(--linha)} /* a cor oficial fica no quadrado da severidade e
 .av-nota.n1{color:var(--n1);border-color:var(--n1)}
 
 /* --- card de condicoes ambientais --- */
-.ambiente{display:flex;flex-direction:column;gap:14px}
+.ambiente{display:flex;flex-direction:column;gap:var(--e-4)}
 .amb-grade{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--e-4);align-items:start}
 .amb-bloco{display:block;padding:var(--e-4);background:var(--sup2);border:1px solid var(--linha);border-radius:var(--raio);min-width:0}
 .amb-bloco.largo{grid-column:1/-1}
@@ -284,14 +284,14 @@ border-bottom:1px dashed var(--linha)}.polu-val{grid-column:2;font-size:var(--fs
 .legenda .l-passado{border-top:2.5px solid var(--acento);opacity:.4}
 
 /* --- card mar e costa --- */
-.mar{display:flex;flex-direction:column;gap:16px}
-.mar-agora{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.mar-med{border-radius:var(--raio-p);padding:10px 12px;background:var(--sup);border:1px solid var(--linha)}
-.mar-med .rot,.mar-mares .rot{font:600 var(--fs-2) var(--fonte);color:var(--fraco)}
-.mar-val{display:flex;align-items:center;gap:8px;font:600 var(--fs-3) var(--fonte);color:var(--texto);margin:2px 0}
+.mar{display:flex;flex-direction:column;gap:var(--e-4)}
+.mar-agora{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--e-3)}
+.mar-med{border-radius:var(--raio);padding:var(--e-3) var(--e-4);background:var(--sup2);border:1px solid var(--linha)}
+.mar-med .rot,.mar-mares .rot,.tempo-dia .rot{font:600 var(--fs-1) var(--fonte);color:var(--fraco);text-transform:uppercase;letter-spacing:.04em}
+.mar-val{display:flex;align-items:center;gap:var(--e-2);font:600 var(--fs-4) var(--fonte);color:var(--texto);margin:2px 0}
 .seta path{fill:var(--acento)}
-.mar-mares{border-radius:var(--raio-p);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;
-padding:12px 14px;background:var(--sup2);border:1px solid var(--linha)}
+.mar-mares{border-radius:var(--raio);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:var(--e-4);
+padding:var(--e-4);background:var(--sup2);border:1px solid var(--linha)}
 .mar-lua{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font:600 var(--fs-2) var(--fonte);color:var(--fraco)}
 
 /* --- barras diarias (eventos) --- */
@@ -316,17 +316,16 @@ background:transparent;border:1px solid var(--linha);padding:5px 10px}
 .seletor-janela button:hover{color:var(--acento);border-color:var(--acento)}
 .seletor-janela button.ativo{color:var(--sobre-cor);background:var(--acento);border-color:var(--acento)}
 /* Tempo */
-.tempo{display:flex;flex-direction:column;gap:12px}
-.tempo-agora{display:flex;align-items:center;gap:16px}
-.tempo-temp{font:600 var(--fs-5) var(--fonte);color:var(--texto)}
+.tempo{display:flex;flex-direction:column;gap:var(--e-4)}
+.tempo-agora{display:flex;align-items:center;gap:var(--e-4);padding:var(--e-4);background:var(--sup2);border:1px solid var(--linha);border-radius:var(--raio)}
+.tempo-temp{font:600 var(--fs-6)/1.1 var(--fonte);color:var(--texto);font-variant-numeric:tabular-nums}
 .tempo-cond{font:600 var(--fs-2) var(--fonte);color:var(--acento)}
 .ic-tempo{flex:none;overflow:visible;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .ic-astro{stroke:var(--n1)}.ic-nuvem{stroke:var(--texto)}.ic-gota{stroke:var(--acento)}.ic-neve{stroke:var(--fraco)}
 .ic-raio{stroke:var(--n1);fill:var(--n1-bg)}
 .tempo-dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
-.tempo-dia{border-radius:var(--raio-p);display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;background:var(--sup);
+.tempo-dia{border-radius:var(--raio);display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:var(--e-3) var(--e-4);background:var(--sup2);
 border:1px solid var(--linha);font-family:var(--fonte)}
-.tempo-dia .rot{font:600 var(--fs-2) var(--fonte);color:var(--fraco)}
 .tempo-dia:first-child{border-color:var(--acento)}
 .tempo-max{font:600 var(--fs-3) var(--fonte);color:var(--texto)}
 .tempo-dia .fraco{font-size:var(--fs-2)}
@@ -996,3 +995,12 @@ font:var(--peso-forte) var(--fs-1) var(--fonte);text-decoration:underline;cursor
 .amb-bloco .MuiTableBody-root .MuiTableRow-root:hover{background:var(--sup)}
 .saude-tabela .MuiTableCell-alignRight{white-space:nowrap}
 @media (max-width:600px){.MuiTable-root .MuiTableCell-root{padding:var(--e-2) 6px}}
+
+/* Mar e Tempo no mesmo padrao dos outros cards, so estilo (C4b): medidas e dias como os numeros da faixa (fundo --sup2, rotulo em caixa
+   alta), o numero do "agora" do Tempo no degrau --fs-6, e a tabela de mares sem moldura propria dentro do painel das mares */
+.mar-mares .MuiTableContainer-root{background:transparent;border:0;border-radius:0}
+.mar-mares .MuiTable-root .MuiTableCell-root:first-child{padding-left:0}
+.mar-mares .MuiTable-root .MuiTableCell-root:last-child{padding-right:0}
+.mar-mares .MuiTableHead-root .MuiTableCell-root{border-bottom:1px solid var(--linha-forte)}
+.mar-mares .MuiTableBody-root .MuiTableRow-root:last-child .MuiTableCell-root{border-bottom:0}
+.mar-mares .MuiTableBody-root .MuiTableRow-root:hover{background:var(--sup)}

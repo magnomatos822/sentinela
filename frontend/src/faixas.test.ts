@@ -32,26 +32,37 @@ describe("faixa de números por card", () => {
     expect(faixaDoSetor("avisos", { avisos: avisos({ cobertura: false, ativos: [] }) })).toEqual({ numeros: [], aviso: SEM_COBERTURA });
   });
 
-  it("tempo: temperatura, sensação, chance de chuva (máxima das próximas 24 h) e vento com rajada; sem nível por número", () => {
+  it("tempo: só o que o cabeçalho do card não mostra (chuva, UV, máxima de hoje); sem temperatura, sensação nem vento", () => {
     const t = tempoCard();
     const f = faixaDoSetor("clima", { tempo: t });
-    expect(rotulos(f)).toEqual(["Temperatura", "Sensação", "Chance de chuva", "Vento"]);
-    expect(pec(f, "Temperatura").valor).toBe(Math.round(t.agora!.temp!).toLocaleString("pt-BR"));
-    expect(pec(f, "Temperatura").unidade).toBe("°C");
-    expect(pec(f, "Chance de chuva")).toMatchObject({ valor: "60", unidade: "%" });             // o fixture tem 60% nas horas finais
-    expect(pec(f, "Vento")).toMatchObject({ valor: "18", unidade: "km/h", detalhe: "rajadas até 32 km/h" });
-    expect(f!.numeros.every((n) => n.nivel === undefined)).toBe(true);                          // o nivel do Tempo e do card inteiro
-    // sem previsao de chuva nas proximas 24 h: "—", sem unidade
-    const sem = faixaDoSetor("clima", { tempo: tempoCard({ serie: t.serie.map((p) => ({ ...p, chuva_prob: null })) }) });
+    expect(rotulos(f)).toEqual(["Chance de chuva", "Chuva prevista", "UV máximo", "Máxima de hoje"]);
+    for (const repetido of ["Temperatura", "Sensação", "Vento"]) expect(rotulos(f)).not.toContain(repetido);   // ja estao em tempo-agora / mar-agora
+    expect(pec(f, "Chance de chuva")).toMatchObject({ valor: "60", unidade: "%" });                   // o fixture tem 60% nas horas finais
+    expect(pec(f, "Chuva prevista")).toMatchObject({ valor: "2,5", unidade: "mm", detalhe: "soma das próximas 24 h" });   // 2,5 mm a +16 h
+    expect(pec(f, "UV máximo")).toMatchObject({ valor: "11", detalhe: "Extremo" });
+    expect(pec(f, "Máxima de hoje")).toMatchObject({ valor: "31", unidade: "°C", detalhe: "mínima de 24 °C" });
+    expect(f!.numeros.every((n) => n.nivel === undefined)).toBe(true);                                // o nivel do Tempo e do card inteiro
+    // sem previsao nas proximas 24 h: "—", sem unidade
+    const sem = faixaDoSetor("clima", { tempo: tempoCard({ serie: t.serie.map((p) => ({ ...p, chuva_prob: null, chuva: null })) }) });
     expect(pec(sem, "Chance de chuva")).toMatchObject({ valor: "—", unidade: undefined });
+    expect(pec(sem, "Chuva prevista")).toMatchObject({ valor: "—", unidade: undefined });
+    // sem UV e sem dias: "—" nessas pecas, o resto segue
+    const parcial = faixaDoSetor("clima", { tempo: tempoCard({ uv: null, dias: [] }) });
+    expect(pec(parcial, "UV máximo").valor).toBe("—");
+    expect(pec(parcial, "Máxima de hoje")).toMatchObject({ valor: "—", unidade: undefined, detalhe: undefined });
     expect(faixaDoSetor("clima", { tempo: tempoCard({ agora: null as unknown as TempoCard["agora"] }) })).toBeNull();
   });
 
-  it("mar: só no litoral; maré e amplitude com 2 casas, onda com 1 e o período", () => {
-    const f = faixaDoSetor("mar", { mar: marCosta() });
-    expect(rotulos(f)).toEqual(["Maré agora", "Onda", "Amplitude de hoje"]);
-    expect(pec(f, "Amplitude de hoje")).toMatchObject({ valor: "2,36", unidade: "m" });
-    expect(pec(f, "Onda").unidade).toBe("m");
+  it("mar: só no litoral; maré agora e a próxima maré (tipo, hora e altura), sem repetir onda nem amplitude da tela", () => {
+    const m = marCosta();
+    const f = faixaDoSetor("mar", { mar: m });
+    expect(rotulos(f)).toEqual(["Maré agora", "Próxima maré"]);
+    for (const repetido of ["Onda", "Amplitude de hoje"]) expect(rotulos(f)).not.toContain(repetido);   // ja estao em mar-agora e "Mare de hoje"
+    expect(pec(f, "Maré agora").unidade).toBe("m");
+    expect(pec(f, "Próxima maré").valor).toMatch(/^\d\d:\d\d$/);
+    expect(pec(f, "Próxima maré").detalhe).toBe("Preamar, +1,11 m");                                    // proximas_mares[0] do fixture
+    expect(pec(faixaDoSetor("mar", { mar: marCosta({ proximas_mares: [{ t: "2026-11-10T22:42:00-03:00", altura: -0.98, tipo: "baixa" }] }) }), "Próxima maré").detalhe).toBe("Baixa-mar, -0,98 m");
+    expect(pec(faixaDoSetor("mar", { mar: marCosta({ proximas_mares: [] }) }), "Próxima maré")).toMatchObject({ valor: "—", detalhe: undefined });
     expect(faixaDoSetor("mar", { mar: marCosta({ litoral: false }) })).toBeNull();
   });
 

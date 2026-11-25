@@ -2,6 +2,7 @@
 // um numero so aparece quando o backend ja da o nivel daquele bloco (`niveis[bloco]`, a regua unica); nunca se recalcula limiar
 // no frontend (AGENTS.md). Onde o backend so da o nivel do card inteiro (Tempo, Mar, Economia) o numero fica neutro, para nao
 // rotular a temperatura como "Atencao" por causa de uma chuva. Falta de dado vira "—"; fora da cobertura, a frase da regra 3.
+import { hora } from "./formato";
 import type { Avisos, Conectividade, EconomiaCard, InfraCard, MarCosta, Nivel, RiscosCard, SaudeCard, TempoCard } from "./tipos";
 
 export interface Numero {
@@ -37,26 +38,30 @@ function avisosFaixa(d: Avisos): Faixa {
   ] };
 }
 
+/** O cabecalho do card Tempo ja mostra a temperatura, a sensacao e a grade de medidas (umidade, vento...): a faixa traz so o que
+ *  ele nao mostra. Mar segue a mesma regra: a grade "mar-agora" ja tem onda, vento e agua. */
 function tempoFaixa(d: TempoCard): Faixa | null {
-  const a = d.agora;
-  if (!a) return null;
+  if (!d.agora) return null;
   const t0 = Date.parse(d.atualizado);
-  const probs = d.serie.filter((p) => { const t = Date.parse(p.t); return t > t0 && t <= t0 + 24 * H && p.chuva_prob != null; }).map((p) => p.chuva_prob as number);
+  const prox = d.serie.filter((p) => { const t = Date.parse(p.t); return t > t0 && t <= t0 + 24 * H; });
+  const probs = prox.map((p) => p.chuva_prob).filter((v): v is number => v != null);
+  const chuvas = prox.map((p) => p.chuva).filter((v): v is number => v != null);
+  const hoje = d.dias[0];
   return { numeros: [
-    { rotulo: "Temperatura", valor: num(a.temp), unidade: a.temp == null ? undefined : "°C", detalhe: a.condicao ?? undefined },
-    { rotulo: "Sensação", valor: num(a.sensacao), unidade: a.sensacao == null ? undefined : "°C" },
     { rotulo: "Chance de chuva", valor: probs.length ? num(Math.max(...probs)) : T, unidade: probs.length ? "%" : undefined, detalhe: "máxima nas próximas 24 h" },
-    { rotulo: "Vento", valor: num(a.vento), unidade: a.vento == null ? undefined : "km/h", detalhe: a.rajada == null ? undefined : `rajadas até ${num(a.rajada)} km/h` },
+    { rotulo: "Chuva prevista", valor: chuvas.length ? num(chuvas.reduce((s, v) => s + v, 0), 1) : T, unidade: chuvas.length ? "mm" : undefined, detalhe: "soma das próximas 24 h" },
+    { rotulo: "UV máximo", valor: num(d.uv?.max), detalhe: d.uv?.categoria ?? undefined },
+    { rotulo: "Máxima de hoje", valor: num(hoje?.max), unidade: hoje?.max == null ? undefined : "°C", detalhe: hoje?.min == null ? undefined : `mínima de ${num(hoje.min)} °C` },
   ] };
 }
 
 function marFaixa(d: MarCosta): Faixa | null {
   if (!d.litoral || !d.agora) return null;
+  const prox = d.proximas_mares[0];
   return { numeros: [
     { rotulo: "Maré agora", valor: num(d.agora.mare, 2), unidade: d.agora.mare == null ? undefined : "m", detalhe: "em relação ao nível médio" },
-    { rotulo: "Onda", valor: num(d.agora.onda, 1), unidade: d.agora.onda == null ? undefined : "m",
-      detalhe: d.agora.onda_periodo == null ? undefined : `período de ${num(d.agora.onda_periodo)} s` },
-    { rotulo: "Amplitude de hoje", valor: num(d.amplitude_hoje, 2), unidade: d.amplitude_hoje == null ? undefined : "m" },
+    { rotulo: "Próxima maré", valor: prox ? hora(prox.t) : T,
+      detalhe: prox ? `${prox.tipo === "alta" ? "Preamar" : "Baixa-mar"}, ${prox.altura >= 0 ? "+" : ""}${num(prox.altura, 2)} m` : undefined },
   ] };
 }
 

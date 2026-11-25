@@ -117,6 +117,18 @@ describe("tema MUI a partir de tokens.css", () => {
     expect(hover).toBe("background:var(--sup)");                                                                       // neutro, sem acento
   });
 
+  // Mar e Tempo no padrao dos outros cards, so estilo (C4b): sem mudar a estrutura dos paineis
+  it("Mar e Tempo: medidas e dias como a faixa de números, 'agora' no degrau de destaque, tabela de marés sem moldura própria", () => {
+    expect(css).toMatch(/\.mar-med\{border-radius:var\(--raio\);padding:var\(--e-3\) var\(--e-4\);background:var\(--sup2\);border:1px solid var\(--linha\)\}/);
+    expect(css).toMatch(/\.mar-med \.rot,\.mar-mares \.rot,\.tempo-dia \.rot\{[^}]*text-transform:uppercase;letter-spacing:\.04em\}/);
+    expect(css).toMatch(/\.tempo-dia\{[^}]*padding:var\(--e-3\) var\(--e-4\);background:var\(--sup2\);/);
+    expect(css).toMatch(/\.tempo-agora\{[^}]*background:var\(--sup2\);border:1px solid var\(--linha\);border-radius:var\(--raio\)\}/);
+    expect(css).toMatch(/\.tempo-temp\{font:600 var\(--fs-6\)\/1\.1 var\(--fonte\)/);
+    expect(css).toMatch(/\.mar-mares \.MuiTableContainer-root\{background:transparent;border:0;border-radius:0\}/);
+    expect(css).toMatch(/\.mar-mares \.MuiTableBody-root \.MuiTableRow-root:hover\{background:var\(--sup\)\}/);   // hover neutro
+    expect(css).not.toMatch(/\.(mar|tempo)\{[^}]*gap:1[0-9]px/);                                                    // espacamento pela escala --e-*
+  });
+
   it("tema.css usa só a escala de tipos e os tokens (sem apelidos de cor)", () => {
     const px = [...css.matchAll(/\bfont(?:-size)?:[^;}]*?(?<![\d.])(\d+(?:\.\d+)?)px/g)].map((m) => m[1]);
     expect(px).toEqual([]);
