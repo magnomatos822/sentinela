@@ -163,3 +163,18 @@ def test_primeiro_admin_pode_ser_criado_por_variavel_de_ambiente(monkeypatch, ca
     hash_guardado = c.execute("SELECT senha_hash FROM usuarios").fetchone()[0]
     assert contas.confere_senha("senha-admin-forte", hash_guardado)
     c.close()
+
+
+def test_login_com_tabela_de_sessoes_de_outra_versao():
+    """Banco criado por outra versao (sessoes com a coluna `visto`): o login continua funcionando."""
+    import sqlite3
+    db = sqlite3.connect(config.DB_PATH)
+    db.executescript("""CREATE TABLE sessoes(token_hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, criado TEXT NOT NULL,
+                        expira TEXT NOT NULL, visto TEXT)""")
+    db.close()
+    c = contas.con()
+    c.execute("INSERT INTO usuarios(login, nome, senha_hash, admin, criado) VALUES('ana', 'Ana', 'x', 0, '2026-01-01')")
+    uid = c.execute("SELECT id FROM usuarios WHERE login='ana'").fetchone()["id"]
+    token = contas.criar_sessao(c, uid)
+    assert contas.usuario_da_sessao(c, token)["login"] == "ana"
+    c.close()

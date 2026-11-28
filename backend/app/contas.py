@@ -176,7 +176,8 @@ def entrar(c, login, senha, ip="", agora=None):
 
 def criar_sessao(c, usuario_id):
     token = secrets.token_urlsafe(32)
-    c.execute("INSERT INTO sessoes VALUES(?,?,?,?)", (_hash_token(token), usuario_id, _iso(_agora()),
+    # colunas nomeadas: um banco criado por outra versao pode ter colunas a mais (ex.: `visto`), e o login nao pode cair
+    c.execute("INSERT INTO sessoes(token_hash, usuario_id, criado, expira) VALUES(?,?,?,?)", (_hash_token(token), usuario_id, _iso(_agora()),
                                                       _iso(_agora() + timedelta(days=SESSAO_DIAS))))
     c.execute("DELETE FROM sessoes WHERE expira < ?", (_iso(_agora()),))
     c.commit()
