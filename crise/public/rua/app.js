@@ -1,11 +1,12 @@
 // Modo Rua · app: abas (#agora #perto #viagem #guias #sos #ajustes), senha, GPS, bussola, vigia e acoes.
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
-import { ajustesContexto, contexto, direcaoDoQuaternion, direcaoDoSensor, direcaoPeloGps, distanciaKm, mediaCircular } from "./logica.js";
+import { aceitarLeitura, ajustesContexto, apoiosCobrem, contexto, direcaoDoQuaternion, direcaoDoSensor, direcaoPeloGps, distanciaKm, mediaCircular,
+  precisaConsultarPais, velocidadeDerivada } from "./logica.js";
 import { FICHAS } from "./cenarios.js";
 import { limparFeito } from "./adiante.js";
 import { apagarMapa, avisoRede, baixarMapa, lerMeta, planoDaArea } from "./mapa-offline.js";
 import { anoDecimal, declinacao } from "./wmm.js";
-import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarAcesso, buscarPerto, cabecalho, juntarPontos, carregarVigia, chaveGuardada,
+import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarAcesso, buscarPais, buscarPerto, cabecalho, juntarPontos, carregarVigia, chaveGuardada,
   chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, falhaPacote, gravar, guardarChave, ler, marcarChaveLembrada,
   marcarChaveSessao, modoRuaDaConta, pacotesRetrato } from "./rua.js";
 import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos, situacao } from "./telas.js";
@@ -66,7 +67,7 @@ export async function iniciar(doc = document) {
   const navegacao = navegacaoSalva && navegacaoSalva.destino ? { ...navegacaoSalva, modo: null, rota: null, carregando: false, erro: null }
     : navegacaoSalva ? { destino: navegacaoSalva, modo: null, rota: null, carregando: false, erro: null } : null;
   const estado = { r: null, vigia: null, vigiaErro: null, pos: null, posT: null, precisao: null, direcao: null, direcaoT: null, bussolaFonte: null, online: navigator.onLine,
-    perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
+    perto: ler(ARMAZEM.perto), pertoEm: ler(ARMAZEM.pertoEm), paisAqui: ler(ARMAZEM.pais), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
     navegacao, acesso: ler(ARMAZEM.acesso), filtro: null, aberto: null, guia: null, lembrada: false, agora: Date.now(),
     velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null, feito: limparFeito(ler(ARMAZEM.feito)),
     mapa: { meta: lerMeta(), baixando: null, erro: null },
@@ -227,16 +228,17 @@ export async function iniciar(doc = document) {
     const r = direcaoPeloGps({ direcao: estado.direcao, fonte: estado.bussolaFonte, t: estado.direcaoT }, coords, t);
     estado.direcao = r.direcao; estado.bussolaFonte = r.fonte; estado.direcaoT = r.t;
   };
-  let ultimaBusca = 0;
+  let ultimaBusca = 0, ultimaPais = 0;
   let anterior = null;   // ultima leitura, para a velocidade quando o aparelho nao informa
   const aoPosicao = (p) => {
-      estado.pos = { lat: p.coords.latitude, lon: p.coords.longitude };
-      estado.precisao = p.coords.accuracy;
       const t = p.timestamp || Date.now();
-      if (typeof p.coords.speed === "number" && p.coords.speed >= 0) estado.velocidade = p.coords.speed * 3.6;
-      else if (anterior && t - anterior.t >= 1000) estado.velocidade = (distanciaKm(anterior, estado.pos) / ((t - anterior.t) / 3600000));
-      anterior = { ...estado.pos, t };
-      estado.velocidadeT = t;
+      const leitura = { lat: p.coords.latitude, lon: p.coords.longitude, t, precisao: p.coords.accuracy };
+      if (!aceitarLeitura(anterior, leitura)) return;   // fora de ordem ou muito pior que uma boa recente (dois vigias)
+      estado.pos = { lat: leitura.lat, lon: leitura.lon };
+      estado.precisao = leitura.precisao;
+      const vel = typeof p.coords.speed === "number" && p.coords.speed >= 0 ? p.coords.speed * 3.6 : velocidadeDerivada(anterior, leitura);
+      if (vel != null) { estado.velocidade = vel; estado.velocidadeT = t; }   // sem velocidade confiavel, a antiga expira (30 s)
+      anterior = leitura;
       estado.posT = t;   // hora da leitura: o SMS diz de quando e a posicao
       rumoGps(p.coords, t);
       const casa = estado.casaPropria || (estado.r && estado.r.rua && estado.r.rua.casa);
@@ -247,13 +249,23 @@ export async function iniciar(doc = document) {
       if ((longe || aj.rural) && navigator.onLine && Date.now() - ultimaBusca > aj.cacheMin * 60000) {
         ultimaBusca = Date.now();
         const pacote = (estado.r && estado.r.rua && estado.r.rua.pontos && estado.r.rua.pontos.lista) || [];
+        const centro = { lat: Number(estado.pos.lat.toFixed(2)), lon: Number(estado.pos.lon.toFixed(2)), km: aj.caixaKm };   // a caixa da busca
         buscarPerto(estado.pos, undefined, aj.caixaKm).then((l) => {
-          estado.perto = longe ? l : juntarPontos(pacote, l); gravar(ARMAZEM.perto, estado.perto); desenhar();
+          estado.perto = longe ? l : juntarPontos(pacote, l); gravar(ARMAZEM.perto, estado.perto);
+          estado.pertoEm = centro; gravar(ARMAZEM.pertoEm, centro);   // que lugar essa busca cobre (contexto sem dados != rural)
+          desenhar();
         }).catch(() => {});
         if (aj.rural) buscarAcesso(estado.pos).then((a) => { estado.acesso = a; gravar(ARMAZEM.acesso, a); desenhar(); }).catch(() => {});
       } else if (!longe && !aj.rural) estado.perto = null;
+      // pais onde esta (telefones de emergencia do SOS): consulta ao andar > 20 km; falha espera 10 min
+      if (navigator.onLine && precisaConsultarPais(estado.paisAqui, estado.pos) && Date.now() - ultimaPais > 10 * 60000) {
+        ultimaPais = Date.now();
+        buscarPais(estado.pos).then((p) => { if (p) { estado.paisAqui = p; gravar(ARMAZEM.pais, p); desenhar(); } }).catch(() => {});
+      }
       // contexto urbano/rural: reclassifica com os apoios do aparelho; so muda apos 2 leituras seguidas no novo (debounce, evita piscar)
-      const c = contexto(estado.pos, pontosDe(estado), estado.ctxAnt);
+      const cobre = apoiosCobrem(estado.pos, { casa, pacoteKm: LONGE_DO_PACOTE_KM, pertoEm: estado.pertoEm,
+        pacoteTemPontos: !!(estado.r && estado.r.rua && estado.r.rua.pontos && (estado.r.rua.pontos.lista || []).length) });
+      const c = contexto(estado.pos, pontosDe(estado), estado.ctxAnt, cobre);
       if (c.ctx !== estado.ctxAnt) { estado.ctxConf++; estado.ctxPendente = c.ctx; } else { estado.ctxConf = 0; estado.ctxPendente = null; }
       if (estado.ctxConf >= 2 && estado.ctxPendente) { estado.ctxAnt = estado.ctx; estado.ctx = estado.ctxPendente; estado.ctxConf = 0; }
       else if (estado.ctx === null) { estado.ctx = c.ctx; estado.ctxAnt = c.ctx; }   // primeira classificacao imediata
@@ -369,7 +381,8 @@ export async function iniciar(doc = document) {
     const crise = f ? { tipo: p.tipo, nivel: p.nivel, titulo: f.titulo, acao: f.acao, preferidos: f.preferidos } : null;
     nav.modo = modo; nav.planejando = true; desenhar(true);
     try {
-      await planejarCaminho(estado.pos, { nome: destino.nome || (destino.tipo === "casa" ? "Casa" : "Destino"), lat: destino.lat, lon: destino.lon },
+      await planejarCaminho(estado.pos, { nome: destino.nome || (destino.tipo === "casa" ? "Casa" : "Destino"), tipo: destino.tipo || null,
+        lat: destino.lat, lon: destino.lon },   // tipo "casa": o servico de rotas recebe 3 casas (marcarPrivado)
         modo, crise, (texto) => { nav.aviso = texto; if (estado.navegacao === nav) desenhar(true); }, estado.r);
       if (estado.navegacao !== nav) return;
       estado.navegacao = null; gravar(ARMAZEM.navegacao, null);

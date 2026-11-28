@@ -9,7 +9,7 @@ import { lerOverpass } from "./rua.js";
 import { alertas, amostrar, avisosNaRota, escuroNaRota, lerRota, maiorTrechoSem, passoPara, progresso, projetar,
   proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, checkin, textoSmsChegada, LIMIAR, FORA_A_PE_KM, PERTO_A_PE_KM, PERTO_DA_ROTA_KM,
   grausManobra, alcanceDirigindo, manobraAFrente, modoDirigindo, FORA_CARRO_KM, reancorar, formaManobra, linhaDaRota,
-  linhaGrossa, pontoNaLinha, anuncioVoz, semVia, pedagiosNaRota, chuvaForte, alagouDoPacote, areasEvitar, alagouNaRota } from "./viagem.js";
+  linhaGrossa, pontoNaLinha, anuncioVoz, semVia, pedagiosNaRota, chuvaForte, alagouDoPacote, areasEvitar, alagouNaRota, marcarPartida, marcarPrivado, destinoParaServico } from "./viagem.js";
 
 const ARMAZEM = { plano: "rua-viagem", contatos: "rua-contatos", pontos: "rua-pontos-cache-v1", voz: "rua-voz-dirigindo" };
 const VALIDADE_PONTOS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -83,6 +83,7 @@ async function calcularRota(o, d, modo = "veiculo", evitar = []) {
   // origem com 3 casas (~100 m) a pe e de carro, decisao do usuario registrada no AGENTS.md: com ~1 km a rota comecava
   // em outra rua e as primeiras manobras nao batiam
   const ori = { lat: Number(o.lat.toFixed(3)), lon: Number(o.lon.toFixed(3)) };
+  d = destinoParaServico(d);   // casa: 3 casas (~100 m), como a origem; lugar publico: exato
   // chuva forte: desvia dos pontos que ja alagaram. So o Valhalla aceita area a evitar; sem rota assim, cai na normal
   if (evitar && evitar.length) {
     const q = { locations: [ori, { lat: d.lat, lon: d.lon }], costing: modo === "a_pe" ? "pedestrian" : "auto", units: "kilometers",
@@ -255,6 +256,7 @@ async function pontosAoLongo(linha, aoParcial) {
 
 /** Monta o plano completo; cada fonte falha sozinha (o plano diz o que nao pode conferir). */
 export async function planejar(origem, destino, saidaMs, aviso = () => {}, modo = "veiculo", r = null) {
+  destino = marcarPrivado(destino, r && r.rua && r.rua.casa);   // a casa nao vai exata ao servico de rotas (nem no recalculo)
   const alagou = alagouDoPacote(r), chuva = chuvaForte(r, saidaMs);
   const evitar = chuva ? areasEvitar(alagou, origem, destino) : [];
   aviso(evitar.length ? `Chuva forte: calculando a rota desviando de ${evitar.length} ponto(s) que já alagaram…` : "Calculando a rota…");
@@ -1143,6 +1145,8 @@ export function montarViagem(raiz, estado) {
         }
       }
       vigiarRota(agora);
+      const partiu = marcarPartida(plano.atual, estado.pos, agora);   // check-in conta de quando saiu de fato
+      if (partiu !== plano.atual) { plano.atual = partiu; gravar(ARMAZEM.plano, partiu); }
       const aPe = plano.atual.modo === "a_pe";
       if ((dirigindo || aPe) && !mapaVivo && typeof document !== "undefined") mapaVivo = new MapaVivo(document);
       if (!dirigindo && !aPe && mapaVivo) mapaVivo.desligar();

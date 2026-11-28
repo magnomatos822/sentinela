@@ -71,6 +71,12 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   vale até 2030 — trocar pelo WMM2030 então); o rumo do GPS já é verdadeiro. Nota de teste: o Firefox sem tela não captura WebGL; para ver o mapa numa captura, copie o canvas com
   `preserveDrawingBuffer` para uma imagem. Lógica pura em `rua/viagem.js` (testes em `frontend/src/viagem.test.js` com respostas reais salvas em
   `frontend/src/teste/viagem/`). Fora do escopo por exigirem chave numa página pública: TomTom (interdições) e FIRMS.
+- **Casa como destino e check-in (11/2026).** Destino que é a casa (`tipo: "casa"` ou a até 200 m da casa do pacote,
+  `marcarPrivado`) vai ao OSRM/Valhalla com 3 casas, como a origem (`destinoParaServico`, também no recálculo); a chegada
+  continua contra o destino exato, que fica no aparelho. O check-in conta de quando a pessoa saiu (`marcarPartida`: 100 m
+  sobre a rota grava `partiu`); sem partida nunca pergunta "Está tudo bem?", e plano esquecido (12 h após a chegada
+  prevista) não pergunta nada. Limiares copiados do `config.py` (`LIMIAR` aqui, `LIM` em `adiante.js`) conferidos em
+  `frontend/src/limiaresParidade.test.js`.
 - **Chuva forte e pontos que já alagaram (11/2026).**
   - `chuvaForte(pacote)` em `viagem.js` liga com qualquer um destes:
     - diagnóstico de chuva/tempestade;

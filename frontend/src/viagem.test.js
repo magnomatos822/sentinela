@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { alertas, amostrar, avisosNaRota, decodificar, dentroAnel, escuroNaRota, horaInmet, lerRota, maiorTrechoSem, naoConferido, passoPara,
   progresso, projetar, proximoAFrente, riscoPorKm, rotaNoBrasil, tempoNaRota, textoSmsViagem, kmAcumulado, grausManobra, PERTO_A_PE_KM,
   FORA_A_PE_KM, alcanceDirigindo, manobraAFrente, modoDirigindo, formaManobra, reancorar, FORA_CARRO_KM, linhaDaRota, linhaGrossa, pontoNaLinha,
-  anuncioVoz, semVia, pedagiosNaRota, checkin, CHECKIN } from "../../crise/public/rua/viagem.js";
+  anuncioVoz, semVia, pedagiosNaRota, checkin, CHECKIN, marcarPartida, marcarPrivado, destinoParaServico } from "../../crise/public/rua/viagem.js";
 import { apoiosAPe, montarConsultaPontos, ordemApoios, perfilViagem, renderPlano } from "../../crise/public/rua/viagem-ui.js";
 import { textoManobra } from "../../crise/public/rua/viagem.js";
 import { coresNoite, zoomPara } from "../../crise/public/rua/mapa-vivo.js";
@@ -366,14 +366,46 @@ describe("viagem a pé", () => {
 
   it("check-in: a caminho, chegou (≤ 50 m) e atrasado (prevista + max(10 min, 30 %))", () => {
     const meio = { lat: linha[7].lat, lon: linha[7].lon };
+    const saiu = { ...plano, partiu: SAIDA };
     const prevista = SAIDA + SEG * 1000;
     const margem = Math.max(CHECKIN.margem_min * 60000, SEG * 1000 * CHECKIN.margem_frac);
-    expect(checkin(plano, meio, SAIDA + 5 * 60000)).toEqual({ estado: "a_caminho", prevista });
-    expect(checkin(plano, meio, prevista + margem - 1000).estado).toBe("a_caminho");
-    expect(checkin(plano, meio, prevista + margem + 1000).estado).toBe("atrasado");
-    expect(checkin(plano, null, prevista + margem + 1000).estado).toBe("atrasado");        // sem posicao: so o relogio
-    expect(checkin(plano, { lat: plano.destino.lat + 0.0003, lon: plano.destino.lon }, prevista + margem + 1000).estado).toBe("chegou");
+    expect(checkin(saiu, meio, SAIDA + 5 * 60000)).toEqual({ estado: "a_caminho", prevista });
+    expect(checkin(saiu, meio, prevista + margem - 1000).estado).toBe("a_caminho");
+    expect(checkin(saiu, meio, prevista + margem + 1000).estado).toBe("atrasado");
+    expect(checkin(saiu, null, prevista + margem + 1000).estado).toBe("atrasado");        // sem posicao: so o relogio
+    expect(checkin(saiu, { lat: plano.destino.lat + 0.0003, lon: plano.destino.lon }, prevista + margem + 1000).estado).toBe("chegou");
     expect(checkin(null, meio)).toBeNull();
+  });
+
+  it("casa não vai exata ao serviço de rotas: tipo casa ou a até 200 m dela vai com 3 casas; lugar público, exato", () => {
+    const casa = { lat: -3.717123, lon: -38.535987 };
+    const paraCasa = marcarPrivado({ tipo: "casa", nome: "Casa", lat: casa.lat, lon: casa.lon });
+    expect(paraCasa.privado).toBe(true);
+    expect(destinoParaServico(paraCasa)).toMatchObject({ lat: -3.717, lon: -38.536 });
+    expect(paraCasa.lat).toBe(casa.lat);                                                   // o plano guarda o exato (chegada)
+    const vizinho = marcarPrivado({ nome: "Rua X, 10", lat: casa.lat + 0.001, lon: casa.lon }, casa);   // ~110 m: digitou a casa
+    expect(vizinho.privado).toBe(true);
+    const terminal = { nome: "Terminal", lat: -3.79, lon: -38.59 };
+    expect(marcarPrivado(terminal, casa)).toBe(terminal);
+    expect(destinoParaServico(terminal)).toBe(terminal);
+    expect(marcarPrivado(null)).toBeNull();
+  });
+
+  it("check-in conta de quando saiu de fato: plano sem partida nunca atrasa; partida tardia empurra a chegada", () => {
+    const margem = Math.max(CHECKIN.margem_min * 60000, SEG * 1000 * CHECKIN.margem_frac);
+    const muitoDepois = SAIDA + SEG * 1000 + margem + 3_600_000;
+    expect(checkin(plano, null, muitoDepois).estado).toBe("a_caminho");                  // planejou e nao saiu: "Avisar que saí"
+    const tarde = { ...plano, partiu: SAIDA + 3_600_000 };                               // saiu 1 h depois do planejado
+    expect(checkin(tarde, null, SAIDA + SEG * 1000 + margem + 1000).estado).toBe("a_caminho");
+    expect(checkin(tarde, null, SAIDA + 3_600_000 + SEG * 1000 + margem + 1000).estado).toBe("atrasado");
+    // plano de ontem esquecido no aparelho: nada
+    expect(checkin({ ...plano, partiu: SAIDA }, null, SAIDA + SEG * 1000 + 13 * 3_600_000)).toBeNull();
+    // partida: a >= 100 m do inicio, sobre a rota; antes disso (ou fora dela) nao marca
+    expect(marcarPartida(plano, { lat: linha[0].lat, lon: linha[0].lon }, SAIDA)).toBe(plano);
+    const marcado = marcarPartida(plano, { lat: linha[7].lat, lon: linha[7].lon }, SAIDA + 120000);
+    expect(marcado.partiu).toBe(SAIDA + 120000);
+    expect(marcarPartida(marcado, { lat: linha[9].lat, lon: linha[9].lon }, SAIDA + 999999)).toBe(marcado);   // so a primeira vez
+    expect(marcarPartida(plano, { lat: linha[7].lat + 0.05, lon: linha[7].lon }, SAIDA)).toBe(plano);          // longe da rota
   });
 
   it("crise no caminho: faixa, apoios da crise primeiro e check-in com SMS", () => {
@@ -391,7 +423,7 @@ describe("viagem a pé", () => {
     expect(decodeURIComponent(saiu.getAttribute("href"))).toMatch(/^sms:\?&body=Saí às \d\d:\d\d para Terminal do Siqueira, Fortaleza/);
     expect(raiz.querySelector(".estrada-frente .linha-sub").textContent).toMatch(/^Saúde · /);   // apagão: saúde antes da farmácia
     // atrasado: pergunta se esta tudo bem, com "estou bem" e "preciso de ajuda" (posicao no SMS)
-    renderPlano(pl, raiz, meio, SAIDA + SEG * 1000 + 30 * 60000, { pontos: LOCAIS });
+    renderPlano({ ...pl, partiu: SAIDA }, raiz, meio, SAIDA + SEG * 1000 + 30 * 60000, { pontos: LOCAIS });   // saiu na hora
     expect(raiz.querySelector(".checkin strong").textContent).toMatch(/^Está tudo bem\? A chegada prevista era \d\d:\d\d\.$/);
     expect([...raiz.querySelectorAll(".checkin a")].map((a) => a.textContent)).toEqual(["Estou bem", "Preciso de ajuda"]);
     expect(decodeURIComponent(raiz.querySelectorAll(".checkin a")[1].getAttribute("href"))).toContain("PRECISO DE AJUDA.");

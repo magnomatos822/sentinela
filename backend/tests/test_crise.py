@@ -34,6 +34,21 @@ def test_sal_da_instalacao_e_estavel_e_o_iv_muda():
     assert a["sal"] == b["sal"] and a["iv"] != b["iv"] and a["dados"] != b["dados"]
 
 
+def test_tabela_de_emergencia_bem_formada():
+    """Cada pais com codigo ISO de 2 letras, nomes preenchidos e numeros so com digitos (e espacos); UE inteira no 112."""
+    import re
+    for pais, lista in crise.EMERGENCIA.items():
+        assert re.fullmatch(r"[A-Z]{2}", pais) and lista, pais
+        for nome, numero in lista:
+            assert nome.strip() and re.fullmatch(r"\d[\d ]*", numero), (pais, nome, numero)
+        assert len({n for _, n in lista}) == len(lista), pais          # sem numero repetido no mesmo pais
+    ue = ("AT", "BE", "BG", "HR", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HU", "IE", "IT", "LT", "LU", "LV",
+          "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK")
+    assert all(any(n == "112" for _, n in crise.EMERGENCIA[p]) for p in ue)
+    assert crise.EMERGENCIA["EC"] == [("Emergências (ECU 911)", "911")]   # 101/102/131 desativados no Equador
+    assert [n for _, n in crise.EMERGENCIA["CL"]] == ["131", "133", "132"]
+
+
 def test_montar_isola_falhas_e_traz_emergencia(monkeypatch):
     def cai(*a, **k):
         raise TimeoutError()
@@ -48,6 +63,9 @@ def test_montar_isola_falhas_e_traz_emergencia(monkeypatch):
     assert r["servicos"]["pendente"] is True and r["geral"] is None      # sem estado e sem cards: sem nivel
     assert {"nome": "SAMU", "numero": "192"} in r["emergencia"] and {"nome": "Defesa Civil", "numero": "199"} in r["emergencia"]
     assert crise.montar(lat=38.72, lon=-9.14)["emergencia"][0] == {"nome": "Emergência", "numero": "112"}   # Lisboa
+    assert r["pais"] == "BR"                                                    # Modo Rua: numeros do pais onde a pessoa esta
+    assert r["emergencia_paises"]["US"] == [{"nome": "Emergências", "numero": "911"}]
+    assert {"nome": "SAMU", "numero": "192"} in r["emergencia_paises"]["BR"]
 
 
 def test_rota_exige_senha_e_devolve_pacote(monkeypatch):

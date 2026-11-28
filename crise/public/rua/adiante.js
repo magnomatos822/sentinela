@@ -10,7 +10,7 @@ import { FICHAS, minutosPara } from "./cenarios.js";
 export const H = 3_600_000;
 const MIN = 60_000;
 
-// espelham backend/app/config.py
+// espelham backend/app/config.py (conferido em frontend/src/limiaresParidade.test.js)
 export const LIM = {
   chuvaMmH: 10,            // RUA_CHUVA_FORTE_MMH
   chuvaDia: [50, 100],     // LIMIAR["chuva_dia_mm"]
@@ -21,7 +21,7 @@ export const LIM = {
   aguaPct: 20,             // ANA_VOLUME_BAIXO_PCT
   earPct: 25,              // ONS_EAR_BAIXA_PCT
   farmaciaPct: -20,        // -SAUDE_ESTOQUE_QUEDA_PCT
-  dengue: 3,               // SAUDE_INFODENGUE[0]: transmissao sustentada
+  dengue: 3,               // SAUDE_INFODENGUE[1]: transmissao sustentada
 };
 export const HORAS_PREVISAO = 12;   // rua.previsao_compacta
 export const JANELA_PREPARO_H = 48; // sinal com nivel nesta janela poe a tela em "Prepare-se"

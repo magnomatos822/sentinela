@@ -36,7 +36,17 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   cada 5 min, ao voltar para a frente e ao voltar a rede — `recarregarPacote`, só reabre quando os bytes mudam
   (`mesmosBytes`), porque os `.bin` ficam fora do manifesto e a atualização do app não os traz; sem bússola, o rumo vem do
   GPS a cada leitura em movimento e expira 20 s parado — `direcaoPeloGps` em `logica.js`; o SMS e o SOS dizem a hora da
-  leitura do GPS — `posT`, com "há N min" quando passa de 5 min), `icones.js` = ícones SVG montados
+  leitura do GPS — `posT`, com "há N min" quando passa de 5 min; os dois vigias do GPS (econômico e o preciso da Viagem)
+  passam por `aceitarLeitura` — só a mais nova, e a muito pior que uma boa de menos de 30 s é recusada — e a velocidade
+  derivada só sai entre leituras de ≤ 50 m, `velocidadeDerivada`; contexto sem dados de apoios para o lugar — longe da casa
+  sem busca feita ali, Overpass fora — mantém o anterior (ou urbano) em vez de virar rural: `apoiosCobrem`, com o centro da
+  última busca em `rua-perto-em`; SOS com os números do país onde a pessoa está: o pacote leva `pais` e
+  `emergencia_paises` (`crise.montar`), o aparelho consulta o país no Nominatim reverso com 2 casas ao andar > 20 km —
+  `buscarPais`, guardado em `rua-pais`, vale até 50 km — e, fora do país da casa, mostra os de lá com aviso, ou o 112 quando a
+  tabela não tem o país: `numerosEmergencia`; a tabela `crise.EMERGENCIA` cobre Brasil, Portugal, EUA, América do Sul
+  (menos Guiana e Suriname), México, Canadá, Reino Unido, Suíça, Japão, China, Austrália, Nova Zelândia, África do Sul e
+  a UE inteira no 112, cada número com fonte oficial do país (11/2026, listadas no código), na ordem de importância — os 3
+  primeiros viram os botões grandes do SOS), `icones.js` = ícones SVG montados
   pelo DOM. A aba Agora é desenhada pelo cenário (abaixo). Tema claro de alto contraste ou grafite seguindo o celular,
   `data-tema` fixa (ajustes). Configuração (casa, contatos, bússola, tema, esquecer senha) fica fora da tela de crise.
 - Por crise e por contexto (11/2026, fases 1–3 de "repensar o Modo Rua"):

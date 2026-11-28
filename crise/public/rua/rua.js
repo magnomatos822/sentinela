@@ -1,12 +1,13 @@
 // Modo Rua · dados: pacote cifrado da casa (estado + pontos), chave lembrada no aparelho, vigia na nuvem e pontos
 // buscados perto de voce (longe da casa). A tela fica em telas.js e a navegacao em app.js.
-// A posicao atual nao vai para o servidor; so o Overpass recebe a area arredondada (~1 km) quando voce esta longe ou no rural.
+// A posicao atual nao vai para o servidor; so o Overpass recebe a area arredondada (~1 km) quando voce esta longe ou no rural,
+// e o Nominatim a mesma area para saber o pais (telefones de emergencia).
 import { abrir, abrirChaveV3, baixar, cabecalho, derivar, eBinario } from "../cofre.js";
 import { distanciaKm } from "./logica.js";
 
 export { abrir, abrirChaveV3, cabecalho, derivar };
 
-export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", navegacao: "rua-navegacao", acesso: "rua-acesso", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u", feito: "rua-feito" };
+export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", pertoEm: "rua-perto-em", pais: "rua-pais", navegacao: "rua-navegacao", acesso: "rua-acesso", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u", feito: "rua-feito" };
 export const ID_PESSOAL = /^[A-Za-z0-9]{8,40}$/;   // pasta do pacote pessoal (U4) no Firebase: /u/<id>/
 export const LONGE_DO_PACOTE_KM = 13;   // o pacote cobre 15 km da casa; alem disso busca perto de voce (com rede)
 const CHAVE_SESSAO = "rua-chave-sessao:";
@@ -184,6 +185,20 @@ async function overpass(q, fetch_, prazo) {
     const r = await fetch_(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`, { signal: ctl.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+/** Pais onde a pessoa esta (para os telefones de emergencia): Nominatim reverso com a posicao em 2 casas (~1 km, regra 7)
+ * e zoom de pais. Mar ou falha: null. */
+export async function buscarPais(pos, fetch_ = globalThis.fetch, agora = Date.now()) {
+  const la = Number(pos.lat.toFixed(2)), lo = Number(pos.lon.toFixed(2));
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch_(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=3&accept-language=pt-BR&lat=${la}&lon=${lo}`,
+      { signal: ctl.signal, headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const a = ((await r.json()) || {}).address || {};
+    return a.country_code ? { codigo: String(a.country_code).toUpperCase(), nome: a.country || null, lat: la, lon: lo, em: agora } : null;
   } finally { clearTimeout(t); }
 }
 

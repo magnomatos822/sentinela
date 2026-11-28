@@ -25,11 +25,48 @@ from . import avisos, cache, config, infraestrutura, local, mar, noticias, risco
 from .config import CASA_LAT, CASA_LON
 
 SENHA_MIN = 12
-EMERGENCIA = {  # telefones por pais (codigo ISO); demais: 112 (numero de emergencia GSM, funciona em quase todo o mundo)
+# Telefones por pais (codigo ISO), na ordem de importancia: o Modo Rua mostra os 3 primeiros grandes e o resto em "Mais
+# numeros". Demais paises: 112 (numero de emergencia GSM, chega ao servico local na maioria dos paises).
+# Cada numero conferido em fonte oficial do proprio pais (11/2026); nao acrescente sem fonte oficial — numero errado
+# nesta tela e perigoso. Fontes: argentina.gob.ar/tema/emergencias; gub.uy (SINAE) e minterior.gub.uy; Lei 4739 e
+# paraguay.gov.py (PY); gob.cl e chile.gob.cl; policia.bo e Direccion Nacional de Bomberos (BO: sem numero de ambulancia
+# nacional confirmado, so 110/119); gob.pe/547-telefonos-de-emergencia e gob.pe (SAMU); funcionpublica.gov.co e
+# policia.gov.co (123); ecu911.gob.ec (Decreto 988; 101/102/131 desativados); ven911.gob.ve (Gaceta 41.738); gob.mx/911;
+# parks.canada.ca e rcmp-grc.gc.ca; conselhos e NHS do Reino Unido (999/112); digital-strategy.ec.europa.eu/en/policies/112
+# (UE); ch.ch e bakom.admin.ch; jnto.go.jp e mofa.go.jp; infrastructure.gov.au (Triple Zero); police.govt.nz e govt.nz;
+# tourism.gov.za e westerncape.gov.za; governos de Pequim, Xangai e Shaanxi (CN).
+_UE_112 = [("Emergência (número europeu)", "112")]
+EMERGENCIA = {
     "BR": [("SAMU", "192"), ("Bombeiros", "193"), ("Polícia Militar", "190"), ("Defesa Civil", "199"),
            ("Polícia Rodoviária Federal", "191"), ("CVV (apoio emocional)", "188")],
     "PT": [("Emergência", "112"), ("SNS 24 (saúde)", "808 24 24 24")],
-    "US": [("Emergency", "911")],
+    "US": [("Emergências", "911")],
+    # America do Sul
+    "AR": [("Emergências (polícia; nem todas as províncias)", "911"), ("Emergência médica (SAME, maioria das províncias)", "107"),
+           ("Bombeiros", "100")],
+    "UY": [("Emergências (polícia e bombeiros)", "911")],
+    "PY": [("Emergências", "911"), ("Emergência médica (SEME)", "141"), ("Bombeiros Voluntários", "132")],
+    "CL": [("Ambulância (SAMU)", "131"), ("Carabineros (polícia)", "133"), ("Bombeiros", "132")],
+    "BO": [("Polícia (Radio Patrulla)", "110"), ("Bombeiros", "119")],
+    "PE": [("Ambulância (SAMU)", "106"), ("Polícia", "105"), ("Bombeiros", "116")],
+    "CO": [("Emergências", "123")],
+    "EC": [("Emergências (ECU 911)", "911")],
+    "VE": [("Emergências (VEN 911)", "911")],
+    # America do Norte
+    "MX": [("Emergências", "911")],
+    "CA": [("Emergências", "911")],
+    # Europa fora da UE
+    "GB": [("Emergências (polícia, ambulância, bombeiros)", "999"), ("Emergência (número europeu)", "112")],
+    "CH": [("Ambulância", "144"), ("Polícia", "117"), ("Bombeiros", "118"), ("Emergência (número europeu)", "112")],
+    # Asia, Oceania, Africa
+    "JP": [("Ambulância e bombeiros", "119"), ("Polícia", "110")],
+    "CN": [("Ambulância", "120"), ("Polícia", "110"), ("Bombeiros", "119")],
+    "AU": [("Emergências (Triple Zero)", "000"), ("Emergência (só celular)", "112")],
+    "NZ": [("Emergências", "111")],
+    "ZA": [("Polícia (SAPS)", "10111"), ("Ambulância", "10177"), ("Emergência (celular)", "112")],
+    # Uniao Europeia: 112 em todos os paises-membros (Portugal acima, com o SNS 24)
+    **{k: _UE_112 for k in ("AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT",
+                            "LV", "LT", "LU", "MT", "NL", "PL", "RO", "SK", "SI", "ES", "SE")},
 }
 
 
@@ -138,6 +175,9 @@ def montar(estado=None, lat=None, lon=None):
         "servicos": _seguro(lambda: _servicos(la, lo)),
         "rua": _seguro(lambda: rua.montar(la, lo)),   # Modo Rua (crise/public/rua/): casa, diagnostico, pontos seguros
         "emergencia": [{"nome": n, "numero": t} for n, t in EMERGENCIA.get(pais.get("codigo"), [("Emergência", "112")])],
+        # o Modo Rua usa os numeros do pais onde a pessoa ESTA (fora do pais da casa): leva a tabela toda (pequena)
+        "pais": pais.get("codigo"),
+        "emergencia_paises": {k: [{"nome": n, "numero": t} for n, t in v] for k, v in EMERGENCIA.items()},
     }
 
 

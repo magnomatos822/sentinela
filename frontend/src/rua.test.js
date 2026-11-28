@@ -3,10 +3,10 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { GUIAS, ORDEM, ordemPara, passosDe } from "../../crise/public/rua/guias.js";
-import { FONTE_GPS, GPS_RUMO_VALIDO_MS, direcaoPeloGps } from "../../crise/public/rua/logica.js";
+import { FONTE_GPS, GPS_RUMO_VALIDO_MS, LEITURA, aceitarLeitura, apoiosCobrem, direcaoPeloGps, numerosEmergencia, paisValido, precisaConsultarPais, velocidadeDerivada } from "../../crise/public/rua/logica.js";
 import { mesmosBytes } from "../../crise/public/rua/app.js";
 import { chegada, contexto, ajustesContexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, mediaCircular, minutosAPe, minutosVeiculo, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
-import { abrir, acessoMaisPerto, buscarAcesso, buscarPerto, caixaDe, derivar, entrarConta, falhaPacote, juntarPontos, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
+import { abrir, acessoMaisPerto, buscarAcesso, buscarPais, buscarPerto, caixaDe, derivar, entrarConta, falhaPacote, juntarPontos, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
 
 const FORTALEZA = { lat: -3.72, lon: -38.54 };
 const min = (ms) => Math.round(ms / 60000);
@@ -107,6 +107,58 @@ describe("Modo Rua: contas no aparelho", () => {
     expect(textoSms("ajuda", pos, agora, "x", agora - 40 * 60000)).toBe(
       "PRECISO DE AJUDA. Minha posição às 18:00 (há 40 min): -3.7312,-38.5268 https://maps.google.com/?q=-3.7312,-38.5268 x");
     expect(textoSms("bem", pos, agora, null, agora + 5000)).toContain("às 18:40:");   // relogio do GPS adiantado: nunca no futuro
+  });
+
+  it("dois vigias do GPS: só a leitura mais nova, e a muito pior recusada perto de uma boa recente", () => {
+    const boa = { lat: -3.75, lon: -38.54, t: 100_000, precisao: 10 };
+    expect(aceitarLeitura(null, boa)).toBe(true);
+    expect(aceitarLeitura(boa, { ...boa, t: 60_000 })).toBe(false);                       // leitura guardada de 1 min atras
+    expect(aceitarLeitura(boa, { ...boa, t: 100_000 })).toBe(false);                      // a mesma, pelo outro vigia
+    expect(aceitarLeitura(boa, { ...boa, t: 105_000, precisao: 40 })).toBe(true);         // um pouco pior: vale
+    expect(aceitarLeitura(boa, { ...boa, t: 105_000, precisao: 600 })).toBe(false);       // Wi-Fi a 600 m logo apos o GPS
+    expect(aceitarLeitura(boa, { ...boa, t: 100_000 + LEITURA.recenteMs + 1, precisao: 600 })).toBe(true);   // GPS sumiu: aceita
+    // velocidade so entre leituras precisas: salto de rede nao vira 'dirigindo'
+    const andou = { lat: -3.75 + 0.0001, lon: -38.54, t: 110_000, precisao: 8 };          // ~11 m em 10 s
+    expect(velocidadeDerivada(boa, andou)).toBeCloseTo(4, 0);
+    expect(velocidadeDerivada(boa, { ...andou, precisao: 300 })).toBeNull();
+    expect(velocidadeDerivada(boa, { ...andou, t: 100_500 })).toBeNull();
+    expect(velocidadeDerivada(null, andou)).toBeNull();
+  });
+
+  it("país onde a pessoa está: consulta ao andar > 20 km, vale até 50 km; Nominatim com 2 casas", async () => {
+    const aqui = { codigo: "BR", nome: "Brasil", lat: -3.75, lon: -38.54 };
+    expect(precisaConsultarPais(null, { lat: -3.75, lon: -38.54 })).toBe(true);
+    expect(precisaConsultarPais(aqui, { lat: -3.8, lon: -38.54 })).toBe(false);           // ~6 km
+    expect(precisaConsultarPais(aqui, { lat: -4.0, lon: -38.54 })).toBe(true);            // ~28 km
+    expect(precisaConsultarPais(aqui, null)).toBe(false);
+    expect(paisValido(aqui, { lat: -4.0, lon: -38.54 })).toBe(aqui);
+    expect(paisValido(aqui, { lat: -5.0, lon: -38.54 })).toBeNull();                      // ~140 km: nao se sabe
+    const r = { pais: "BR", emergencia: [{ nome: "SAMU", numero: "192" }], emergencia_paises: { US: [{ nome: "Emergency", numero: "911" }] } };
+    expect(numerosEmergencia(r, aqui)).toMatchObject({ fora: false, gsm: false });
+    expect(numerosEmergencia(r, { codigo: "US", nome: "Estados Unidos" })).toEqual({ lista: [{ nome: "Emergency", numero: "911" }], fora: true, pais: "Estados Unidos", gsm: false });
+    expect(numerosEmergencia(r, { codigo: "AR" }).lista).toEqual([{ nome: "Emergência", numero: "112" }]);
+    expect(numerosEmergencia({ emergencia: [{ nome: "SAMU", numero: "192" }] }, { codigo: "US" }).fora).toBe(false);   // pacote antigo
+    let url = null;
+    const resp = (corpo) => async (u) => { url = u; return { ok: true, json: async () => corpo }; };
+    const p = await buscarPais({ lat: 25.761681, lon: -80.191788 }, resp({ address: { country: "Estados Unidos", country_code: "us" } }), 1000);
+    expect(p).toEqual({ codigo: "US", nome: "Estados Unidos", lat: 25.76, lon: -80.19, em: 1000 });
+    expect(url).toContain("lat=25.76&lon=-80.19");                                       // so a area (~1 km)
+    expect(url).toContain("zoom=3");
+    expect(await buscarPais({ lat: 0, lon: -30 }, resp({ error: "Unable to geocode" }))).toBeNull();   // mar
+  });
+
+  it("contexto sem dados de apoios para o lugar não vira rural", () => {
+    const pos = { lat: -3.75, lon: -38.54 }, casa = { lat: -3.72, lon: -38.54 };
+    expect(contexto(pos, [], null, false)).toEqual({ ctx: "urbano", serv1: 0, serv3: 0, semDados: true });
+    expect(contexto(pos, [], "rural", false).ctx).toBe("rural");                           // mantem o anterior
+    expect(contexto(pos, [], null, true).ctx).toBe("rural");                               // busca vazia de verdade: rural
+    const longe = { lat: -5.2, lon: -39.3 };
+    expect(apoiosCobrem(pos, { casa, pacoteTemPontos: true })).toBe(true);                // perto da casa, pacote com pontos
+    expect(apoiosCobrem(pos, { casa, pacoteTemPontos: false })).toBe(false);
+    expect(apoiosCobrem(longe, { casa, pacoteTemPontos: true })).toBe(false);             // longe e sem busca
+    expect(apoiosCobrem(longe, { casa, pacoteTemPontos: true, pertoEm: { lat: -5.2, lon: -39.3, km: 10 } })).toBe(true);
+    expect(apoiosCobrem(longe, { pertoEm: { lat: -3.75, lon: -38.54, km: 3 } })).toBe(false);   // busca de outro lugar
+    expect(apoiosCobrem(null, { casa, pacoteTemPontos: true })).toBe(false);
   });
 
   it("pacote recarregado com o app aberto só redesenha quando os bytes mudam", () => {

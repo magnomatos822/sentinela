@@ -360,6 +360,35 @@ describe("Modo Rua · SOS", () => {
     expect(raiz.querySelector(".ligar-bt").getAttribute("href")).toBe("tel:112");   // sem lista: 112
     expect(raiz.textContent).toContain("Sem contatos salvos");
   });
+
+  it("fora do país da casa: os números de onde a pessoa está, com aviso; país sem tabela: 112", () => {
+    const raiz = document.createElement("div");
+    const paises = { BR: [{ nome: "SAMU", numero: "192" }], US: [{ nome: "Emergency", numero: "911" }] };
+    const miami = { lat: 25.76, lon: -80.19 };
+    const e = estado({ pos: miami, paisAqui: { codigo: "US", nome: "Estados Unidos", lat: 25.76, lon: -80.19 } });
+    Object.assign(e.r, { pais: "BR", emergencia_paises: paises });
+    renderSos(e, raiz);
+    expect([...raiz.querySelectorAll(".ligar-bt")].map((a) => a.getAttribute("href"))).toEqual(["tel:911"]);
+    expect(raiz.textContent).toContain("Você está em Estados Unidos: estes são os números daqui, não os do país da casa.");
+    // os 3 primeiros da tabela sao os grandes, mesmo fora de 190/192/193/112/911 (policia da Africa do Sul: 10111)
+    const za = estado({ pos: { lat: -33.92, lon: 18.42 }, paisAqui: { codigo: "ZA", nome: "África do Sul", lat: -33.92, lon: 18.42 } });
+    Object.assign(za.r, { pais: "BR", emergencia_paises: { ZA: [{ nome: "Polícia (SAPS)", numero: "10111" },
+      { nome: "Ambulância", numero: "10177" }, { nome: "Emergência (celular)", numero: "112" }] } });
+    renderSos(za, raiz);
+    expect([...raiz.querySelectorAll(".ligar-bt")].map((a) => a.getAttribute("href"))).toEqual(["tel:10111", "tel:10177", "tel:112"]);
+    // pais sem tabela: 112 com a explicacao
+    const ar = estado({ pos: { lat: -34.6, lon: -58.38 }, paisAqui: { codigo: "AR", nome: "Argentina", lat: -34.6, lon: -58.38 } });
+    Object.assign(ar.r, { pais: "BR", emergencia_paises: paises });
+    renderSos(ar, raiz);
+    expect(raiz.querySelector(".ligar-bt").getAttribute("href")).toBe("tel:112");
+    expect(raiz.textContent).toContain("112 é o número de emergência dos celulares");
+    // pais consultado longe de onde a pessoa esta agora (sem rede para consultar de novo): volta aos da casa
+    const velho = estado({ paisAqui: { codigo: "US", nome: "Estados Unidos", lat: 25.76, lon: -80.19 } });
+    Object.assign(velho.r, { pais: "BR", emergencia_paises: paises });
+    renderSos(velho, raiz);
+    expect(raiz.querySelector(".ligar-bt").getAttribute("href")).toBe("tel:192");
+    expect(raiz.textContent).not.toContain("Você está em");
+  });
 });
 
 describe("Modo Rua · Guias e Ajustes", () => {

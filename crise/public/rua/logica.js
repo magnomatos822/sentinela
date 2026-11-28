@@ -92,7 +92,10 @@ export const CONTEXTO = { urbano_1km: 6, urbano_3km: 15, rural_3km: 2 };
 /** Contexto do ponto pela densidade de apoios a 1 km e 3 km, com histerese: na faixa intermediaria mantem o contexto
  * anterior (`ant`) para nao piscar durante o deslocamento periurbano <-> rural. `ant` null = primeira classificacao
  * (cai no urbano, que e o comportamento atual). Devolve tambem as contagens para o selo da tela. */
-export function contexto(pos, pontos, ant = null) {
+export function contexto(pos, pontos, ant = null, cobre = true) {
+  // sem dados de apoios para este lugar (longe da casa sem rede, Overpass fora): contar zero nao quer dizer rural;
+  // mantem o contexto anterior (ou o urbano, o comportamento padrao) e avisa
+  if (!cobre) return { ctx: ant || "urbano", serv1: 0, serv3: 0, semDados: true };
   let s1 = 0, s3 = 0;
   for (const p of pontos || []) {
     if (typeof p.lat !== "number" || typeof p.lon !== "number") continue;
@@ -105,6 +108,14 @@ export function contexto(pos, pontos, ant = null) {
   else if (s3 <= CONTEXTO.rural_3km) ctx = "rural";
   else ctx = ant === "rural" ? "rural" : "urbano";
   return { ctx, serv1: s1, serv3: s3 };
+}
+
+/** Os apoios do aparelho cobrem a posicao? Pacote da casa (com pontos) ate `pacoteKm` da casa, ou a ultima busca perto
+ * de voce (`pertoEm` = centro arredondado e meia-largura da caixa). Busca que voltou vazia cobre: ai e rural de verdade. */
+export function apoiosCobrem(pos, { casa = null, pacoteTemPontos = false, pacoteKm = 13, pertoEm = null } = {}) {
+  if (!pos) return false;
+  if (casa && pacoteTemPontos && distanciaKm(pos, casa) <= pacoteKm) return true;
+  return !!(pertoEm && distanciaKm(pos, pertoEm) <= pertoEm.km);
 }
 
 /** O que muda por contexto: raio dos apoios, caixa de busca, modo para o tempo de chegada e guia extra. */
@@ -177,6 +188,27 @@ export function textoSms(tipo, pos, agora = Date.now(), extra = null, posT = nul
   return `${inicio} Minha posição às ${hm(lida)}${velha}: ${ll} https://maps.google.com/?q=${ll}${fim}`;
 }
 
+/** Leituras do GPS: dois vigias (o economico, que aceita leitura de ate 1 min, e o preciso da aba Viagem) entregam no
+ * mesmo lugar, fora de ordem. Vale so a mais nova e, com uma leitura boa ha menos de 30 s, a muito pior (rede/Wi-Fi com
+ * centenas de metros) e recusada: faria a posicao voltar e a velocidade disparar. Sem leitura boa recente, aceita. */
+export const LEITURA = { recenteMs: 30000, piorFator: 3, piorMinM: 100, velocidadeMaxPrecisaoM: 50 };
+export function aceitarLeitura(ant, nova) {
+  if (!ant) return true;
+  if (!(nova.t > ant.t)) return false;
+  const ruim = Number.isFinite(nova.precisao) && Number.isFinite(ant.precisao)
+    && nova.precisao > Math.max(LEITURA.piorMinM, ant.precisao * LEITURA.piorFator);
+  return !(ruim && nova.t - ant.t < LEITURA.recenteMs);
+}
+
+/** Velocidade (km/h) entre duas leituras aceitas, so quando as duas sao precisas (<= 50 m) e distam >= 1 s; senao null
+ * (salto de uma posicao de rede nao vira "dirigindo"). */
+export function velocidadeDerivada(ant, nova) {
+  if (!ant || !(nova.t - ant.t >= 1000)) return null;
+  const precisa = (x) => Number.isFinite(x.precisao) && x.precisao <= LEITURA.velocidadeMaxPrecisaoM;
+  if (!precisa(ant) || !precisa(nova)) return null;
+  return distanciaKm(ant, nova) / ((nova.t - ant.t) / 3_600_000);
+}
+
 /** Rumo pelo GPS (so quando nao ha bussola): o `heading` vale enquanto a pessoa anda; parada, o GPS nao informa e o
  * rumo antigo expira em GPS_RUMO_VALIDO_MS (a seta volta a ser relativa ao norte, com o "N", em vez de mentir).
  * Leitura de bussola (fonte que nao e o GPS) sempre manda. `atual` = {direcao, fonte, t}; `coords` null so expira. */
@@ -189,6 +221,22 @@ export function direcaoPeloGps(atual, coords, t) {
   if (valido) return { direcao: h, fonte: FONTE_GPS, t };
   if (atual.fonte === FONTE_GPS && t - (atual.t ?? 0) > GPS_RUMO_VALIDO_MS) return { direcao: null, fonte: null, t: null };
   return atual;
+}
+
+// --- telefones de emergencia do pais onde a pessoa ESTA (AGENTS.md, regras 1-3) -----------------------------------------
+// O pacote traz os do pais da casa (`emergencia`) e a tabela por pais (`emergencia_paises`). O pais atual vem de uma
+// consulta com a posicao arredondada (rua.js `buscarPais`), refeita ao andar mais de 20 km e guardada para usar sem rede
+// enquanto a pessoa estiver a ate 50 km dela; fora disso, sem saber, ficam os numeros da casa.
+export const PAIS = { consultarKm: 20, validoKm: 50 };
+export const precisaConsultarPais = (ant, pos) => !!pos && (!ant || distanciaKm(ant, pos) > PAIS.consultarKm);
+export const paisValido = (ant, pos) => (ant && pos && ant.codigo && distanciaKm(ant, pos) <= PAIS.validoKm ? ant : null);
+const GSM = [{ nome: "Emergência", numero: "112" }];
+/** {lista, fora (outro pais que o da casa), pais (nome), gsm (so o 112, sem tabela para esse pais)} */
+export function numerosEmergencia(r, paisAqui) {
+  const casa = (r && r.emergencia && r.emergencia.length ? r.emergencia : GSM);
+  if (!paisAqui || !r || !r.pais || paisAqui.codigo === r.pais) return { lista: casa, fora: false, pais: null, gsm: casa === GSM };
+  const daqui = r.emergencia_paises && r.emergencia_paises[paisAqui.codigo];
+  return { lista: daqui && daqui.length ? daqui : GSM, fora: true, pais: paisAqui.nome || paisAqui.codigo, gsm: !(daqui && daqui.length) };
 }
 
 /** Link sms: para varios numeros ("?&body=" funciona no Android e no iPhone). */

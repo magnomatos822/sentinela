@@ -43,6 +43,9 @@ Regras:
 
 - Todo trajeto do Modo Rua, a pé e de carro, inclusive no recálculo (`calcularRota` em `rua/viagem-ui.js`; o Ir do
   plano e os pontos da aba Perto usam o mesmo motor): a origem vai ao Valhalla/OSRM com 3 casas (~100 m).
+- Destino que é a casa (`tipo: "casa"` ou a até 200 m da casa do pacote; `marcarPrivado`/`destinoParaServico` em
+  `rua/viagem.js`, também no recálculo): vai ao Valhalla/OSRM com 3 casas (~100 m), nunca exato; a chegada é conferida
+  contra o ponto exato, que fica só no aparelho.
 - Mapa do modo dirigindo: o servidor de peças (OpenFreeMap) vê a área do mapa.
 - Rota com chuva forte: os quadrados em volta dos pontos que já alagaram perto do trajeto (incidentes públicos) vão ao
   Valhalla como `exclude_polygons`.

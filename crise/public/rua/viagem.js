@@ -2,7 +2,8 @@
 // fontes (OSRM/Valhalla, Open-Meteo, INMET, Overpass, Nominatim) ficam em viagem-ui.js; aqui nada usa rede.
 import { distanciaKm, duracao, luz, tempestadeDoPacote } from "./logica.js";
 
-// sensacao_c: os mesmos limites do card Tempo (backend config.LIMIAR); conforto_c so aconselha (agua, sombra) a pe
+// sensacao_c: os mesmos limites do card Tempo (backend config.LIMIAR); conforto_c so aconselha (agua, sombra) a pe.
+// Os que vem do config.py sao conferidos em frontend/src/limiaresParidade.test.js.
 export const LIMIAR = { chuva_mmh: 10, rajada_kmh: 60, visibilidade_m: 1000, trovoada: [95, 96, 99], sensacao_c: [41, 46], conforto_c: 32, uv_alto: 8 };
 export const PERTO_DA_ROTA_KM = 3;
 export const PERTO_A_PE_KM = 0.3;      // apoio de pedestre: no maximo uns 4 min de desvio
@@ -430,14 +431,39 @@ export function alagouNaRota(alagou, linha, limiteKm = ALAGOU.naRotaKm) {
 
 /** Check-in com a familia: chegou (a ate 50 m do destino), atrasado (passou da chegada prevista + 10 min ou 30 % do
  *  tempo do trajeto, o que for maior) ou a caminho. A pagina so oferece o SMS: web nao envia sozinha. */
-export const CHECKIN = { chegou_km: 0.05, margem_min: 10, margem_frac: 0.3 };
+// A conta parte de quando a pessoa SAIU (`partiu`: andou 100 m na rota), nao da saida planejada: plano feito as 14 h
+// com saida as 15 h, ou o de ontem guardado no aparelho, perguntavam "Esta tudo bem?" sem motivo. Recalculo poe `saida`
+// na hora da rota nova (duracao = o que falta), por isso vale a mais nova das duas. Plano esquecido (12 h depois da
+// chegada prevista) nao pergunta nada.
+export const CHECKIN = { chegou_km: 0.05, margem_min: 10, margem_frac: 0.3, partiu_km: 0.1, esquecido_h: 12 };
 export function checkin(plano, pos, agora = Date.now()) {
   if (!plano || !plano.destino || !plano.rota) return null;
   const duracaoMs = plano.rota.segundos * 1000;
-  const prevista = plano.saida + duracaoMs;
+  const prevista = Math.max(plano.saida, plano.partiu ?? 0) + duracaoMs;
   if (pos && distanciaKm(pos, plano.destino) <= CHECKIN.chegou_km) return { estado: "chegou", prevista };
+  if (plano.partiu == null) return { estado: "a_caminho", prevista };   // ainda nao saiu: "Avisar que saí", nunca atrasado
+  if (agora - prevista > CHECKIN.esquecido_h * 3_600_000) return null;
   const margem = Math.max(CHECKIN.margem_min * 60000, duracaoMs * CHECKIN.margem_frac);
   return { estado: agora > prevista + margem ? "atrasado" : "a_caminho", prevista };
+}
+
+// --- privacidade da casa (AGENTS.md, regra 7) -------------------------------------------------------------------------
+// A excecao aprovada cobre so a ORIGEM com 3 casas. Rota da posicao ate a casa exata entrega o endereco ao servico de
+// rotas: destino que e a casa (tipo "casa" ou a ate 200 m dela) vai com 3 casas (~100 m); a ultima quadra a pessoa
+// conhece. A chegada (check-in, painel) continua contra o destino exato, que fica so no aparelho.
+export const CASA_PRIVADA_KM = 0.2;
+export function marcarPrivado(destino, casa = null) {
+  if (!destino || destino.privado) return destino;
+  const eCasa = destino.tipo === "casa" || (casa && distanciaKm(destino, casa) <= CASA_PRIVADA_KM);
+  return eCasa ? { ...destino, privado: true } : destino;
+}
+export const destinoParaServico = (d) => (d && d.privado ? { ...d, lat: Number(d.lat.toFixed(3)), lon: Number(d.lon.toFixed(3)) } : d);
+
+/** Marca a partida na primeira leitura a >= 100 m do inicio, sobre a rota (devolve o mesmo plano se nada muda). */
+export function marcarPartida(plano, pos, agora = Date.now()) {
+  if (!plano || plano.partiu != null || !pos || !plano.linha || !plano.linha.length) return plano;
+  const p = progresso(pos, plano.linha, plano.modo === "a_pe" ? FORA_A_PE_KM : FORA_CARRO_KM);
+  return p && !p.fora && p.km >= CHECKIN.partiu_km ? { ...plano, partiu: agora } : plano;
 }
 
 /** SMS de chegada para a familia. */

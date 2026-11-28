@@ -8,7 +8,7 @@ import { ICONE_TIPO, icone } from "./icones.js";
 import { FICHAS, acaoDe, cenario, plano, pontoPreferido } from "./cenarios.js";
 import { JANELA_PREPARO_H, aSeguir, adiante, diaLocal, rotuloDia } from "./adiante.js";
 import { avisoRede, mapaVelho, planoDaArea } from "./mapa-offline.js";
-import { distanciaKm, duracao, escolherDiagnostico, frescorPacote, linkSms, tempestadeDoPacote, luz, minutosAPe, pontoCardeal, VIGIA_MIN, PACOTE_MIN,
+import { distanciaKm, duracao, escolherDiagnostico, frescorPacote, linkSms, numerosEmergencia, paisValido, tempestadeDoPacote, luz, minutosAPe, pontoCardeal, VIGIA_MIN, PACOTE_MIN,
   pontosEssenciais, rumo, textoSms, ajustesContexto, minutosVeiculo } from "./logica.js";
 
 export const NIVEIS = [
@@ -604,14 +604,19 @@ export function renderPerto(e, raiz) {
 }
 
 // --- SOS --------------------------------------------------------------------------------------------------------
-const PRINCIPAIS = ["190", "192", "193", "112", "911"];
 export function renderSos(e, raiz) {
   raiz.textContent = "";
   raiz.appendChild(el("h1", "titulo perigo", "Pedir ajuda"));
   raiz.appendChild(el("p", "titulo-sub", "Toque para ligar. A ligação de emergência é gratuita e funciona sem crédito."));
-  const nums = (e.r && e.r.emergencia) || [{ nome: "Emergência", numero: "112" }];
-  const principais = nums.filter((t) => PRINCIPAIS.includes(String(t.numero))).slice(0, 3);
-  const lista = principais.length ? principais : nums.slice(0, 3);
+  // numeros do pais onde voce esta (fora do pais da casa, os da casa nao valem); sem saber o pais, os da casa
+  const em = numerosEmergencia(e.r, paisValido(e.paisAqui, e.pos));
+  const nums = em.lista;
+  if (em.fora) {
+    raiz.appendChild(el("p", "aviso-txt", `Você está em ${em.pais}: estes são os números daqui, não os do país da casa.`));
+  }
+  if (em.gsm) raiz.appendChild(el("p", "fraco", "112 é o número de emergência dos celulares: na maioria dos países chega ao serviço local."));
+  // a tabela (crise.EMERGENCIA) vem na ordem de importancia: os 3 primeiros grandes, o resto em "Mais numeros"
+  const lista = nums.slice(0, 3);
   const grade = el("div", "ligar");
   for (const t of lista) {
     const a = link("", tel(t.numero), "ligar-bt");
