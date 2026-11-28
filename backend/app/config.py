@@ -161,7 +161,12 @@ SAUDE_FUMACA_PM25 = 35                # ...com PM2.5 agora acima disso (ug/m3) -
 SAUDE_UV_RECOMENDA = 8                # UV maximo de hoje a partir do qual entra recomendacao (card Tempo)
 SAUDE_INFODENGUE = (2, 3, 4)          # nivel InfoDengue (cores dele): 2 atencao / 3 transmissao sustentada -> alerta / 4 epidemia -> perigo
 SAUDE_SEMANAS = 12                    # series semanais (InfoDengue, FluNet)
-SAUDE_GRIPE_ALTA_PCT = 10             # positividade de influenza (%) a partir da qual a temporada esta ativa
+MPOX_CACHE_S = 6 * 3600               # casos de mpox por pais (OMS, semanal ou mensal conforme o pais, ~1 mes de atraso)
+MPOX_SERIE_DIAS = 365                 # janela do grafico
+MPOX_COMPARA_DIAS = 91                # ultimos ~3 meses de dados x os ~3 meses anteriores (informativo, sem nivel)
+SINAN_MPOX_CACHE_S = 12 * 3600        # notificacoes de mpox por UF (e-SUS Sinan): republicado sem ritmo conhecido (o de
+                                      # 10/09/2026 tinha notificacoes ate 09/09); ano anterior quase nao muda
+SAUDE_GRIPE_ALTA_PCT = 10            # positividade de influenza (%) a partir da qual a temporada esta ativa
 # Medicamentos na rede municipal (BNAFAR/Horus, API DATASUS): a base so lista o que TEM em estoque, entao o sinal de
 # desabastecimento e a queda no numero de produtos distintos em relacao a uma posicao de >= 3 semanas atras (guardada
 # no SQLite a cada consulta nova).
@@ -227,6 +232,16 @@ ONS_CARGA_QUEDA_H = 6                 # horas olhadas para tras para achar a "ra
 ONS_PARADO_H = 2                      # ultimo ponto verificado mais velho que isso = ONS sem atualizar (informativo)
 ONS_EAR_BAIXA_PCT = 25                # energia armazenada do subsistema abaixo disso -> amarelo (risco de racionamento)
 ONS_EAR_CACHE_S = 3 * 3600
+# Quedas de energia registradas pelo ONS (interrupcao de carga, base SIPER, publicada uma vez por dia com ~1 dia de
+# atraso). O ONS nao publica regua de gravidade; o "agora" e o detector de carga acima.
+ONS_QUEDAS_CACHE_S = 3 * 3600
+QUEDAS_ATENCAO_H = 24                 # queda no estado do usuario = Atencao por 24 h (decisao do usuario, 11/2026)...
+ONS_QUEDAS_ATRASO_H = 24              # ...contadas da publicacao: a de 26/11 16:35 saiu 26,5 h depois, entao a janela e 48 h
+QUEDAS_ESTADO_DIAS = 365              # quedas no estado do usuario listadas (as mais recentes primeiro)
+QUEDAS_REGIAO_DIAS = 90               # quedas no subsistema que nao atingiram o estado
+QUEDAS_PAIS_DIAS = 365                # perturbacoes que atingiram 2+ estados em qualquer lugar do Brasil
+QUEDAS_LISTA = 10                     # itens por lista
+QUEDAS_MEDIA_ANOS = 5                 # janelas de 12 meses anteriores para a media do estado
 ANA_RAIO_KM = 100                     # reservatorios monitorados pela ANA a ate isso do usuario
 ANA_VOLUME_BAIXO_PCT = 20             # volume agregado (ponderado pela capacidade) abaixo disso -> amarelo
 ANA_MEDICAO_VELHA_DIAS = 15           # medicao mais velha que isso nao entra no agregado

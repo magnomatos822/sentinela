@@ -50,7 +50,20 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   fonte e link ao card de origem; ar CAMS; calor/frio e UV vindos do cache de Tempo; fumaça = incêndio ≤25 km do
   cache de Riscos + PM2.5 ≥ 35; dengue/chikungunya/zika pelo InfoDengue por município — `local.municipio(lat, lon)`,
   malha IBGE em `app/dados/municipios.json`, só Brasil, fora diz "não cobre sua região"; influenza/VSR pela FluNet
-  da OMS por país; medicamentos da rede municipal pelo BNAFAR/Hórus (API DATASUS, só Brasil; a base só lista o
+  da OMS por país; mpox = bloco `mpox`, casos e mortes confirmados por país da OMS (`xmart-api-public.who.int/MPX/V_MPX_VALIDATED_DAILY`,
+  filtro por ISO3, só o país sai do servidor; cache de 6 h em disco), publicado por semana para uns países (Brasil,
+  Argentina) e por mês para outros (Portugal, Lituânia) — a cadência sai dos últimos intervalos, porque alguns eram
+  semanais em 2022 — com ~1 mês de atraso (em 27/11/2026 o último do Brasil era a semana de 26/10); compara os últimos
+  91 dias de dados com os 91 anteriores, mostra o último período, o total desde 2022 e o gráfico de 12 meses;
+  no Brasil, no topo do bloco, confirmados (`classi_fin` 1) e prováveis (3) no estado e no município de residência
+  pelos microdados do e-SUS Sinan/Mpox (zip por ano em `s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/mpox/csv/`, ano
+  atual e anterior, ~130–175 KB cada; recorte pelo código IBGE do município — 2 primeiros dígitos = UF, 6 primeiros =
+  `id_mn_resi` —, nunca por texto; data = início dos sintomas, senão a notificação; 12 meses e janelas de 91 dias
+  contados da última notificação do arquivo, não de hoje; série por semana de sintomas; óbitos = `evolucao` 1; ano
+  ainda não publicado responde 403 e o bloco segue com o anterior; cache de 12 h em disco, cópia de até 60 dias);
+  o Ministério republica sem data fixa (em 27/11/2026 o arquivo era de 10/09, notificações até 09/09), então o bloco
+  diz a data e os dias; cada fonte cai sozinha (`erro_estado`, `erro_pais`); informativo, sem nível (nenhuma das duas
+  publica régua de gravidade); medicamentos da rede municipal pelo BNAFAR/Hórus (API DATASUS, só Brasil; a base só lista o
   que há em estoque, então cada consulta grava um snapshot em `saude_estoque` no SQLite e o sinal é a queda de
   produtos distintos frente à posição guardada ≥ 3 semanas antes); surtos OMS; pólen só Europa; o UV detalhado
   fica em Tempo) · Conectividade e
@@ -67,7 +80,19 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   operadora ou nacionais); entra no diagnóstico do Modo Rua (energia + internet do Radar = apagão regional; só internet =
   guia "sem sinal") e no vigia sem a operadora de casa (no GitHub o IP é da máquina do GitHub);
   só Brasil: energia = carga verificada × programada do ONS da UF — UFs sem série usam o subsistema — com alerta só
-  para queda repentina frente à programada (apagão regional) e energia armazenada do subsistema; água = reservatórios
+  para queda repentina frente à programada (apagão regional) e energia armazenada do subsistema; quedas registradas =
+  bloco `quedas`, interrupção de carga do ONS (dados abertos `interrupcao_carga`, CSV de ~0,8 MB com todo corte desde 2007:
+  rede de operação, ou só distribuição acima de 100 MW por 10 min; por estado, distribuidora, MW, tempo médio de recomposição
+  e energia não suprida; publicado uma vez por dia, ~1 dia de atraso; cache de 3 h em disco, cópia de até 30 dias se o ONS
+  cair), linhas agrupadas pelo código da perturbação (SIPER) porque uma falha em cadeia corta vários estados com o mesmo
+  código — o apagão nacional de 14/10/2025 é um código só, com os 27 estados, 8.187 MW; recortes por UF e subsistema, nunca
+  por texto: no estado em 12 meses (contagem × média das 5 janelas de 12 meses anteriores cobertas pelo registro), as 3 maiores
+  no estado em 5 anos, na região (subsistema) em 90 dias sem atingir o estado e as que atingiram 2+ estados no país em
+  12 meses fora do estado; o ONS não publica régua de gravidade e o registro chega depois da recomposição (a queda
+  acontecendo agora é a carga acima), então o nível é regra do usuário (11/2026): queda no estado = Atenção por 24 h depois
+  de publicada (`QUEDAS_ATENCAO_H`), contadas como início nas últimas 48 h porque o registro sai no dia seguinte
+  (`ONS_QUEDAS_ATRASO_H`; a de 26/11 16:35 entrou 26,5 h depois), nunca passa de Atenção; região e país são contexto; a ANEEL publica as interrupções da distribuição (`interrupcoes-de-energia-eletrica-nas-redes-de-distribuicao`),
+  mas são 250–400 MB por ano e com semanas de atraso, avaliada em 11/2026 e deixada de fora; água = reservatórios
   do SAR/ANA a ≤ 100 km, camadas inteiras baixadas e filtradas no servidor, última cópia boa em `ana_sar.json` ao lado
   do banco porque o serviço às vezes volta vazio; combustível = resumo semanal da ANP — XLSX lido com a biblioteca padrão, links lidos da página porque o nome muda toda semana, município casado pelo nome oficial do IBGE + UF, senão o estado —, amarelo com alta ≥ 10 % de gasolina/diesel S10/GLP no período publicado; alimentos = IPCA "alimentação no domicílio" do IBGE/SIDRA da área medida do estado, senão Brasil, informativo; abastecimento perto = OpenStreetMap/Overpass em rota própria `/api/servicos-perto`, consulta numa thread porque o servidor público leva ~36 s e o nginx corta em 60 s, a rota responde `pendente` e o painel pergunta de novo em 20 s; vias = TomTom Traffic Incidents com `TOMTOM_KEY`, global, caixa de 10 km no ponto arredondado, a mesma ocorrência nos dois sentidos vira uma, amarelo só com alagamento ou 3+ interdições começadas nas últimas 6 h — as antigas, como obras, são contexto, porque em Fortaleza há ~25 permanentes; no navegador o nível do card soma rede + infraestrutura) · Tráfego aéreo · Economia (`/api/economia?lat&lon`, `app/economia.py`: cadeia mundo → país → cidade → casa; mundo = índice de alimentos da FAO e câmbio da moeda local (Frankfurter/BCE); país = safra do IBGE (LSPA, estimativa atual × safra final do ano anterior, feijão com 3 safras, quebra = queda ≥ 10 % num básico) e Banco Central (Selic, PTAX — no máximo 20 nos "últimos" —, IPCA 12 m, Focus); cidade = IPCA por item da área medida do estado; casa = orçamento digitado pelo usuário, guardado só no navegador, e meios de pagamento: status das maquininhas Mercado Pago, Pagar.me e Cielo — a Cloudflare é só informativa porque vive "parcialmente degradada" —, relatos de falha de Pix ou cartão na imprensa em 24 h — amarelo com 5 ou mais veículos distintos — e queda regional de internet ou energia; vermelho com 2 ou mais maquininhas fora e queda regional; estoques da CONAB declarados sem fonte) · Notícias (`/api/noticias?lat&lon`, `app/noticias.py`: sua cidade = busca do Google News pelo nome oficial do município — código IBGE → API de localidades — + UF, fora do Brasil o estado/província; seu país = manchetes da edição do Google News pelo código do país; mundo = feeds internacionais só com categoria de crise; categorias por palavra inteira com exclusões, mesma história em várias fontes agrupada; gráfico de 6 h só com a cidade, porque RSS guarda poucas horas; categorias só da cidade (`SO_LOCAL`, nunca entram no mundo): `transporte`, `desordem` (ataques a ônibus, comércio fechado, frota recolhida, toque de recolher, arrastão, saques a lojas, ordem de facção, Força Nacional; "saque" sozinho fica de fora por causa do FGTS) e `protesto_violento` (quebra-quebra, barricadas, pneus queimados, confronto com a polícia, bloqueio de via, feridos, bombas de gás, balas de borracha, tumulto), com chip próprio e no topo da lista da cidade (`ordenarCidade`); informativo, sempre VERDE — texto nunca decide risco). Um dado novo entra no
   card do seu contexto, não vira card próprio. Cards de blocos usam `ambiente.consultar(card, …, blocos,

@@ -2,7 +2,7 @@
 import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import type { ReactNode } from "react";
 import { useJanela } from "../janela";
-import type { Detalhe, Recomendacao, SaudeCard } from "../tipos";
+import type { Detalhe, Mpox, MpoxEstado, Recomendacao, SaudeCard } from "../tipos";
 import { Atencao, Bloco, BlocoAr, BlocoPolen, Reserva, idBloco } from "./blocosAmbiente";
 import { BlocoCalorOficial } from "./Observatorio";
 import { SerieTempo } from "./SerieTempo";
@@ -54,6 +54,76 @@ export function HojeSaude({ recs, ancora }: { recs: Recomendacao[]; ancora?: (ch
         </div>
       )}
     </section>
+  );
+}
+
+const diaAno = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+const inteiro = (v: number) => v.toLocaleString("pt-BR");
+
+const variacaoPct = (agora: number, antes: number | null | undefined) =>
+  (antes ? ` (${agora >= antes ? "+" : ""}${Math.round((100 * (agora - antes)) / antes)}%)` : "");
+
+/** Mpox no estado e no municipio de residencia (e-SUS Sinan): confirmados + provaveis, com a data da publicacao. */
+function MpoxEstadoBloco({ s, agora }: { s: MpoxEstado; agora: number }) {
+  const { janela } = useJanela();
+  const meses = Math.round(s.compara_dias / 30);
+  return (
+    <section aria-label={`Mpox em ${s.uf_nome}`}>
+      <div className="aqi-cab">
+        <span className="aqi-num">{inteiro(s.confirmados_12m + s.provaveis_12m)}</span>
+        <span className="fraco">{`caso(s) em ${s.uf_nome} em 12 meses (${inteiro(s.confirmados_12m)} confirmado(s), ${inteiro(s.provaveis_12m)} provável(is))`}</span>
+      </div>
+      <div className="vg-meta vg-meta-forte">
+        {s.municipio.nome && <span>{`${s.municipio.nome}: ${inteiro(s.municipio.casos_12m)}`}</span>}
+        <span>{`Últimos ${meses} meses: ${inteiro(s.recentes)}`
+          + (s.anteriores != null ? `; ${meses} anteriores: ${inteiro(s.anteriores)}${variacaoPct(s.recentes, s.anteriores)}` : "")}</span>
+        {s.obitos_12m > 0 && <span>{`${s.obitos_12m} óbito(s) por mpox`}</span>}
+      </div>
+      <div className="fraco">{`Notificações até ${diaAno(s.ate)} (há ${s.atraso_dias} dias): o Ministério republica sem data fixa, e as semanas mais recentes ainda recebem casos.`}</div>
+      {janela !== "agora" && s.serie.some((x) => x.casos > 0) && (
+        <SerieTempo titulo={`Mpox em ${s.uf_nome}: casos por semana de início dos sintomas`} agora={agora} unidade="casos" altura={110}
+          formato={(v) => v.toFixed(0)}
+          series={[{ nome: "Casos", classe: "s-principal", pontos: s.serie.map((x) => ({ t: semanaT(x.t), v: x.casos })) }]} />
+      )}
+    </section>
+  );
+}
+
+/** Mpox: estado e municipio pelo e-SUS Sinan (so Brasil) e pais pela OMS. Informativo (sem nivel). */
+export function BlocoMpox({ x, agora }: { x: Mpox; agora: number }) {
+  const { janela } = useJanela();
+  if (!x.cobertura) return <div className="amb-na">País não identificado para este ponto.</div>;
+  const meses = Math.round((x.compara_dias ?? 91) / 30);
+  const periodo = x.cadencia === "mensal" ? "mês" : "semana";
+  const serie = x.serie ?? [];
+  return (
+    <>
+      {x.estado ? <MpoxEstadoBloco s={x.estado} agora={agora} />
+        : x.erro_estado && <div className="amb-fora">{`Casos no seu estado: ${x.erro_estado}.`}</div>}
+      {x.estado && <div className="rot">{`${x.pais} (OMS)`}</div>}
+      {x.erro_pais ? <div className="amb-fora">{`Casos no país: ${x.erro_pais}.`}</div>
+        : x.sem_registro ? <div className="amb-na">{`A OMS não tem registro de casos de mpox em ${x.pais}.`}</div> : (
+        <>
+          <div className="aqi-cab">
+            <span className="aqi-num">{inteiro(x.recentes ?? 0)}</span>
+            <span className="fraco">{`caso(s) confirmado(s) em ${x.pais} nos últimos ${meses} meses de dados`}</span>
+          </div>
+          <div className="vg-meta vg-meta-forte">
+            {x.anteriores != null && <span>{`${meses} meses anteriores: ${inteiro(x.anteriores)}${variacaoPct(x.recentes ?? 0, x.anteriores)}`}</span>}
+            {x.ultimo && <span>{`Último dado: ${periodo} de ${diaAno(x.ultimo.data)}, ${inteiro(x.ultimo.casos)} caso(s)${x.ultimo.mortes ? ` e ${x.ultimo.mortes} morte(s)` : ""}`}</span>}
+            {x.total_casos != null && <span>{`Desde 2022: ${inteiro(x.total_casos)} casos, ${inteiro(x.total_mortes ?? 0)} mortes`}</span>}
+          </div>
+          {janela !== "agora" && serie.length > 1 && (
+            <SerieTempo titulo={`Mpox: casos confirmados por ${periodo}, ${x.pais}`} agora={agora} unidade="casos" altura={120}
+              formato={(v) => v.toFixed(0)}
+              series={[{ nome: "Casos", classe: "s-principal", pontos: serie.map((s) => ({ t: semanaT(s.t), v: s.casos })) }]} />
+          )}
+          <div className="fraco">{`OMS: casos confirmados por país, sem divisão por estado ou cidade; publica por ${periodo}`
+            + `${x.atraso_dias != null ? ` e o último dado tem ${x.atraso_dias} dias` : ""}.`}</div>
+        </>
+      )}
+      <div className="fraco">Informativo: não muda o nível do card.</div>
+    </>
   );
 }
 
@@ -176,6 +246,12 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
     </Bloco>
   ) });
 
+  if (dados.mpox || e.mpox) pecas.push({ chave: "mpox", el: (
+    <Bloco key="mpox" titulo={dados.mpox?.estado ? "Mpox no seu estado e no país" : "Mpox no país (OMS)"} erro={e.mpox} classe="largo" id={id("mpox")}>
+      {dados.mpox && <BlocoMpox x={dados.mpox} agora={agora} />}
+    </Bloco>
+  ) });
+
   pecas.push({ chave: "medicamentos", el: (
     <Bloco key="medicamentos" titulo="Medicamentos na rede municipal (SUS)" erro={e.medicamentos} classe={med?.reporta ? "largo" : ""} nivel={nv("medicamentos")} id={id("medicamentos")}>
       {med && (!med.cobertura ? <div className="amb-na">Fonte (BNAFAR/Hórus) não cobre sua região: só municípios do Brasil.</div>
@@ -268,7 +344,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
         <Bloco titulo="Fontes e método" classe="largo" fechado>
           <div className="sub">
             {"Ar pelo CAMS (~40 km); calor e UV da previsão do card Tempo; fumaça cruza incêndios do card Riscos com o PM2.5; "
-              + "arboviroses pelo InfoDengue (Fiocruz/FGV, municípios do Brasil); vírus respiratórios pela FluNet (OMS); estoque de medicamentos pelo BNAFAR/Hórus (DATASUS, municípios do Brasil); surtos pela OMS"
+              + "arboviroses pelo InfoDengue (Fiocruz/FGV, municípios do Brasil); vírus respiratórios pela FluNet (OMS); mpox no estado e município de residência pelo e-SUS Sinan (confirmados e prováveis, Brasil, republicado sem data fixa) e no país pela OMS (confirmados, semanal ou mensal, ~1 mês de atraso); informativo; estoque de medicamentos pelo BNAFAR/Hórus (DATASUS, municípios do Brasil); surtos pela OMS"
               + (dados.ar && dados.ar.polen.length === 0 ? "; pólen: o modelo só cobre a Europa" : "")
               + ". Orientação geral de saúde pública; não substitui avaliação médica."}
           </div>

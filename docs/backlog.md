@@ -14,9 +14,25 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   registro de ocupação covid parou em 2021–22 — não usar sem reavaliar. Não existe ocupação de leitos pública
   nacional em tempo real. Pendente: SRAG quando InfoGripe ou SIVEP estiverem acessíveis. Regra: dizer o atraso de
   cada fonte e "fonte não cobre sua região" fora do Brasil.
+- **Doenças transmissíveis por estado (mpox e outras).** Feito (27/11/2026): mpox por país pela OMS e por estado e
+  município pelo e-SUS Sinan no card Saúde, informativo (ver `docs/cards.md`). Pendente: outras doenças de notificação
+  compulsória. Levantamento da fonte por estado (27/11/2026): o Ministério publica os microdados do **e-SUS Sinan/Mpox**
+  em `dadosabertos.saude.gov.br/dataset/mpox` (CSV/JSON/XML zipados por ano, 2022–2026, o de 2026 com 126 KB e 4.106
+  notificações; também na API `apidadosabertos.saude.gov.br/vigilancia-e-meio-ambiente/mpox`, paginada). Tem UF e
+  município de residência (`co_uf_res`, `id_mn_resi`, código IBGE), data de notificação e de início dos sintomas,
+  classificação final (`classi_fin`: o dicionário só documenta 1 = confirmado laboratorialmente e 3 = provável; 2, 4, 5,
+  6 e 8 aparecem nos dados sem descrição — o 2, com 2.853 notificações, deve ser "descartado", não confirmado) e
+  evolução. Conferido: 429 confirmados em 2026 até 09/09 contra 570 da OMS de janeiro a setembro (a OMS conta pela data
+  do relatório). Limite: a última publicação foi em 10/09/2026 (notificações até 09/09), ~11 semanas antes do
+  levantamento, e o portal não expõe o histórico para saber o ritmo — a OMS (país) já mostrava a alta de outubro
+  (297 casos em 4 semanas) que o Sinan ainda não tinha. Viável: casos confirmados + prováveis por UF de residência,
+  por semana de início dos sintomas, com a data da publicação bem visível. O painel do Ministério
+  (`gov.br/saude/.../painel-mpox`) é Power BI, sem dado aberto. A busca por "e-SUS Sinan" no mesmo portal lista
+  também dengue, chikungunya, zika, febre amarela e SRAG antiga (2009–2018); formato e atraso desses não conferidos.
 - **Infraestrutura da cidade em crise (dentro de Conectividade e infraestrutura).** Transporte público, remédios,
   abastecimento (supermercados, água, energia, combustível), serviços essenciais; por posição, fonte e atraso
-  explícitos. Feito (11/2026): energia (ONS), água (ANA/SAR), quadro de serviços essenciais, chuva (Cemaden, em
+  explícitos. Feito (11/2026): energia (ONS), quedas de energia registradas por estado e região (ONS, interrupção de
+  carga; a base da ANEEL de interrupções na distribuição tem 250–400 MB por ano e semanas de atraso), água (ANA/SAR), quadro de serviços essenciais, chuva (Cemaden, em
   Riscos), combustível (ANP), preço dos alimentos (IBGE) e supermercados/farmácias/postos/hospitais perto (OSM — onde ficam, não se estão abertos). Levantamento de 11/11/2026 do que ainda não tem fonte utilizável: **estoques de alimentos** (CONAB publica
   só PDF mensal, o último de 07/2025; `consultaweb`/`dados.conab` sem resposta — preço de alimento como sinal indireto
   fica para o card Economia); **IBAMA/Siema** (WFS do GeoServer 404, dataset parado em 07/2024); **alertas da Defesa

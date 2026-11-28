@@ -344,7 +344,8 @@ border:1px solid var(--linha);font-family:var(--fonte)}
 .saude-hoje{border-radius:var(--raio-p);display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:10px;background:var(--sup);
 border:1px solid var(--linha)}
 .saude-grupos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
-.saude-grupos .rot{font:600 var(--fs-2) var(--fonte);color:var(--fraco);margin-bottom:6px}
+.saude-grupos .rot,.amb-bloco .rot{font:600 var(--fs-2) var(--fonte);color:var(--fraco);margin-bottom:6px}
+.amb-bloco .rot{margin-top:10px;padding-top:8px;border-top:1px solid var(--linha)}
 ul.saude-recs{border:0;padding:0;display:flex;flex-direction:column;gap:6px}
 ul.saude-recs li.rec{display:block;padding-left:16px;color:var(--texto);font-size:var(--fs-2);line-height:1.45}
 ul.saude-recs li.rec::before{content:none}

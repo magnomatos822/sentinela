@@ -3,6 +3,10 @@
 energia: carga verificada x programada do ONS (API publica, pontos de 30 min, ~1 min de atraso) da UF do usuario;
          UFs sem serie propria usam o subsistema. Queda repentina frente a programada = possivel apagao regional
          (apagao de rua nao aparece). Energia armazenada (EAR) diaria do subsistema = risco de racionamento.
+quedas:  registro do ONS de toda interrupcao de carga desde 2007 (rede de operacao, ou so distribuicao acima de
+         100 MW por 10 min), por estado e distribuidora, publicado por dia: o que ja caiu no estado, na regiao
+         (subsistema) e as falhas que atingiram varios estados. Chega depois da recomposicao; queda no estado do
+         usuario = Atencao nas 24 h depois de publicada (decisao do usuario); o resto e contexto.
 agua:    reservatorios monitorados pela ANA (SAR: Nordeste/semiarido, usinas do SIN e Cantareira) a ate ANA_RAIO_KM,
          com % do volume e data da medicao. As camadas inteiras sao baixadas e filtradas aqui pela distancia (a
          posicao do usuario nao sai do servidor); o servico as vezes volta vazio, entao a ultima copia boa de cada
@@ -19,11 +23,14 @@ from datetime import datetime, timedelta, timezone
 from . import ambiente, cache, config, local, radar
 from .config import (AMARELO, ANA_CACHE_S, VIAS_CACHE_S, VIAS_NOVAS_H, VIAS_NOVAS_MIN, VIAS_RAIO_KM, ANP_ALTA_PCT, ANP_PAGINA, ANP_SEMANAS, IPCA_MESES, OSM_CACHE_S, OSM_RAIO_M, ANA_MEDICAO_VELHA_DIAS, ANA_RAIO_KM, ANA_VOLUME_BAIXO_PCT, INFRA_CACHE_S,
                      JANELAS, ONS_CARGA_QUEDA, ONS_CARGA_QUEDA_H, ONS_CARGA_RAZAO, ONS_EAR_BAIXA_PCT, ONS_EAR_CACHE_S,
-                     ONS_PARADO_H, VERDE, VERMELHO)
+                     ONS_PARADO_H, ONS_QUEDAS_ATRASO_H, ONS_QUEDAS_CACHE_S, QUEDAS_ATENCAO_H, QUEDAS_ESTADO_DIAS, QUEDAS_LISTA, QUEDAS_MEDIA_ANOS,
+                     QUEDAS_PAIS_DIAS, QUEDAS_REGIAO_DIAS, VERDE, VERMELHO)
 from .util import dist_km, get_json, http_get, ler_xlsx, norm
 
 ONS_CARGA = "https://apicarga.ons.org.br/prd/{tipo}?dat_inicio={ini}&dat_fim={fim}&cod_areacarga={area}"
 ONS_EAR = "https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/ear_subsistema_di/EAR_DIARIO_SUBSISTEMA_{ano}.csv"
+ONS_QUEDAS = "https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/interrupcao_carga/INTERRUPCAO_CARGA.csv"
+BRASILIA = timezone(timedelta(hours=-3))   # horario do SIPER; o Brasil nao tem horario de verao desde 2019
 ANA_SAR = ("https://www.snirh.gov.br/arcgis/rest/services/IG/SAR/FeatureServer/{camada}/query"
            "?where=1%3D1&outFields=*&returnGeometry=false&f=json")
 ANA_CAMADAS = {1: "Nordeste e semiárido", 0: "Usinas do SIN", 3: "Sistema Cantareira"}
@@ -170,6 +177,106 @@ def motivos_energia(e):
         saida.append((AMARELO, f"energia armazenada no subsistema {x['subsistema']} em {x['pct']:.0f}% "
                                "(risco de racionamento, ONS)"))
     return saida
+
+
+# --- quedas registradas (ONS, interrupcao de carga) ----------------------------------------------
+def _f(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _ler_quedas(texto):
+    """Linhas do CSV -> [[cod, inicio "AAAA-MM-DDTHH:MM", subsistema, uf, agente, mw, minutos, mwh, rede_basica]].
+    Linha sem codigo, UF ou data valida fica de fora."""
+    saida = []
+    for x in csv.DictReader(io.StringIO(texto), delimiter=";"):
+        cod, uf, din = (x.get("cod_perturbacao") or "").strip(), (x.get("id_estado") or "").strip(), x.get("din_interrupcaocarga") or ""
+        if not cod or uf not in NOME_UF:
+            continue
+        try:
+            inicio = datetime.fromisoformat(din.strip()).strftime("%Y-%m-%dT%H:%M")
+        except ValueError:
+            continue
+        saida.append([cod, inicio, (x.get("id_subsistema") or "").strip(), uf, (x.get("nom_agente") or "").strip(),
+                      _f(x.get("val_cargainterrompida_mw")), _f(x.get("val_tempomedio_minutos")),
+                      _f(x.get("val_energianaosuprida_mwh")), (x.get("flg_envolveuredebasica") or "").strip() == "S"])
+    return saida
+
+
+def _perturbacoes(linhas):
+    """Agrupa as linhas pelo codigo do SIPER: uma perturbacao pode cortar carga em varios estados e distribuidoras."""
+    grupos = {}
+    for cod, inicio, sub, uf, agente, mw, minutos, mwh, rb in linhas:
+        p = grupos.setdefault(cod, {"cod": cod, "inicio": inicio, "subsistemas": set(), "por_uf": {}, "agentes": [],
+                                    "minutos": 0.0, "mwh": 0.0, "rede_basica": False})
+        p["inicio"] = min(p["inicio"], inicio)
+        p["subsistemas"].add(sub)
+        p["por_uf"][uf] = p["por_uf"].get(uf, 0.0) + mw
+        if agente and agente not in p["agentes"]:
+            p["agentes"].append(agente)
+        p["minutos"] = max(p["minutos"], minutos)
+        p["mwh"] += mwh
+        p["rede_basica"] = p["rede_basica"] or rb
+    return sorted(grupos.values(), key=lambda p: p["inicio"], reverse=True)
+
+
+def _evento(p, uf):
+    return {"cod": p["cod"], "inicio": p["inicio"], "ufs": sorted(p["por_uf"]), "mw": round(sum(p["por_uf"].values()), 1),
+            "mw_uf": round(p["por_uf"][uf], 1) if uf in p["por_uf"] else None, "minutos": round(p["minutos"]),
+            "mwh": round(p["mwh"], 1), "agentes": p["agentes"], "rede_basica": p["rede_basica"]}
+
+
+def quedas(lat, lon, janela="24h"):
+    uf = local.uf(lat, lon)
+    if not uf:
+        return {"cobertura": False}
+    linhas, meta = cache.obter_meta(("ons_quedas",), ONS_QUEDAS_CACHE_S,
+                                    lambda: _ler_quedas(http_get(ONS_QUEDAS).decode("utf-8-sig", "replace")),
+                                    disco=True, velho_max=30 * DIA)
+    sub_id, sub_nome = SUBSISTEMAS[UF_SUBSISTEMA[uf]]
+    agora = _agora().astimezone(BRASILIA).replace(tzinfo=None)
+    desde = lambda dias: (agora - timedelta(days=dias)).strftime("%Y-%m-%dT%H:%M")
+    todas = _perturbacoes(linhas)
+    no_estado = [p for p in todas if uf in p["por_uf"]]
+    estado = [p for p in no_estado if p["inicio"] >= desde(QUEDAS_ESTADO_DIAS)]
+    regiao = [p for p in todas if p["inicio"] >= desde(QUEDAS_REGIAO_DIAS) and sub_id in p["subsistemas"] and uf not in p["por_uf"]]
+    pais = [p for p in todas if p["inicio"] >= desde(QUEDAS_PAIS_DIAS) and len(p["por_uf"]) > 1 and uf not in p["por_uf"]]
+    # media de quedas no estado nas janelas de 12 meses anteriores (comparar com os ultimos 12 meses)
+    anos = [sum(1 for p in no_estado if desde(365 * (k + 1)) <= p["inicio"] < desde(365 * k))
+            for k in range(1, QUEDAS_MEDIA_ANOS + 1)]
+    primeira = min((x[1] for x in linhas), default=None)
+    anos = [n for k, n in enumerate(anos, 1) if primeira and primeira <= desde(365 * (k + 1))]   # so janela coberta
+    return {"cobertura": True, "uf": uf, "uf_nome": NOME_UF[uf], "subsistema": sub_nome,
+            "ultimo_registro": max((x[1] for x in linhas), default=None),
+            "copia_de": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat() if meta["velho"] else None,
+            "dias": {"estado": QUEDAS_ESTADO_DIAS, "regiao": QUEDAS_REGIAO_DIAS, "pais": QUEDAS_PAIS_DIAS},
+            "n_12m": sum(1 for p in no_estado if p["inicio"] >= desde(365)),
+            "media_anterior": round(sum(anos) / len(anos), 1) if anos else None, "anos_media": len(anos),
+            "estado": [_evento(p, uf) for p in estado[:QUEDAS_LISTA]], "estado_total": len(estado),
+            # Atencao: queda no estado nas QUEDAS_ATENCAO_H horas depois de publicada (inicio + atraso do registro)
+            "recentes": [_evento(p, uf) for p in estado if p["inicio"] >= desde((QUEDAS_ATENCAO_H + ONS_QUEDAS_ATRASO_H) / 24)],
+            "atencao_h": QUEDAS_ATENCAO_H + ONS_QUEDAS_ATRASO_H,
+            # historico: as maiores no estado em QUEDAS_MEDIA_ANOS anos (ex.: o apagao nacional de 14/10/2025)
+            "maiores": [_evento(p, uf) for p in sorted((p for p in no_estado if p["inicio"] >= desde(365 * QUEDAS_MEDIA_ANOS)),
+                                                       key=lambda p: p["por_uf"][uf], reverse=True)[:3]],
+            "regiao": [_evento(p, uf) for p in regiao[:QUEDAS_LISTA]], "regiao_total": len(regiao),
+            "pais": [{**_evento(p, uf), "na_regiao": sub_id in p["subsistemas"]} for p in pais[:QUEDAS_LISTA]],
+            "pais_total": len(pais)}
+
+
+def motivos_quedas(q):
+    """Atencao com queda registrada no estado do usuario no ultimo dia (regra do usuario; o ONS nao tem regua)."""
+    if not q or not q.get("cobertura") or not q.get("recentes"):
+        return []
+    e = q["recentes"][0]
+    outros = [u for u in e["ufs"] if u != q["uf"]]
+    quando = f"{e['inicio'][8:10]}/{e['inicio'][5:7]} {e['inicio'][11:16]}"
+    junto = f", junto com {', '.join(outros) if len(outros) <= 5 else f'{len(outros)} estados'}" if outros else ""
+    mais = f" (+{len(q['recentes']) - 1})" if len(q["recentes"]) > 1 else ""
+    return [(AMARELO, f"queda de energia de {e['mw_uf']:.0f} MW em {q['uf_nome']} em {quando}{junto}{mais} "
+                      "(registro do ONS, publicado no dia seguinte)")]
 
 
 # --- agua (ANA / SAR) ----------------------------------------------------------------------------
@@ -510,7 +617,7 @@ def motivos_vias(v):
 # --- card ----------------------------------------------------------------------------------------
 def motivos_por_bloco(r):
     """Fonte unica dos motivos, por bloco (a mesma chave de BLOCOS); `avaliar` so junta."""
-    return {"energia": motivos_energia(r.get("energia")), "agua": motivos_agua(r.get("agua")),
+    return {"energia": motivos_energia(r.get("energia")), "quedas": motivos_quedas(r.get("quedas")), "agua": motivos_agua(r.get("agua")),
             "combustivel": motivos_combustivel(r.get("combustivel")), "vias": motivos_vias(r.get("vias")),
             "radar": radar.motivos(r.get("radar"))}
 
@@ -519,7 +626,7 @@ def avaliar(r):
     return ambiente.consolidar(ambiente.juntar(motivos_por_bloco(r)))
 
 
-BLOCOS = {"energia": energia, "agua": agua, "combustivel": combustivel, "alimentos": alimentos, "vias": vias,
+BLOCOS = {"energia": energia, "quedas": quedas, "agua": agua, "combustivel": combustivel, "alimentos": alimentos, "vias": vias,
           "radar": radar.trafego}   # queda de trafego de internet no estado e nas operadoras (Cloudflare Radar)
 
 

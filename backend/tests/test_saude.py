@@ -84,6 +84,106 @@ def test_respiratorios_soma_sistemas_ignora_semana_incompleta_e_tendencia(monkey
     assert saude.respiratorios(*LISBOA)["cobertura"] is False                       # pais sem dados na FluNet
 
 
+def mpx(pontos):
+    """[(data, casos, mortes)] -> resposta da OMS (mais nova primeiro, como pede o $orderby)."""
+    total = sum(c for _, c, _ in pontos)
+    return {"value": [{"DATE": d, "NEW_CONF_CASES": c, "NEW_CONF_DEATHS": m, "TOTAL_CONF_CASES": 15000 + total,
+                       "TOTAL_CONF_DEATHS": 19} for d, c, m in sorted(pontos, reverse=True)]}
+
+
+def test_mpox_semanal_mensal_comparacao_e_sem_registro(monkeypatch):
+    from datetime import date, timedelta
+    urls = []
+    ult = date(2026, 10, 26)
+    semanas = [((ult - timedelta(weeks=i)).isoformat(), 10 if i >= 13 else 30, 1 if i == 0 else 0) for i in range(40)]
+    monkeypatch.setattr(saude, "get_json", lambda u: urls.append(u) or mpx(semanas))
+    r = saude.mpox(*FORTALEZA, agora=AGORA)
+    assert "ISO3%20eq%20'BRA'" in urls[0] and "lat" not in urls[0]                 # so o pais sai daqui
+    assert (r["pais"], r["cadencia"], r["sem_registro"], r["atraso_dias"]) == ("Brasil", "semanal", False, 15)
+    assert r["ultimo"] == {"data": "2026-10-26", "casos": 30, "mortes": 1}
+    assert (r["recentes"], r["anteriores"], r["compara_dias"]) == (13 * 30, 13 * 10, 91)  # 13 semanas x 13 anteriores
+    assert r["serie"][0]["t"] == semanas[-1][0] and len(r["serie"]) == 40           # 40 semanas cabem em 12 meses
+    assert saude.mpox(*FORTALEZA, agora=AGORA) == r and len(urls) == 1              # cache por pais
+    # mensal hoje (semanal em 2022): a cadencia vem dos ultimos intervalos; pouco historico = sem comparacao
+    cache.limpar(disco=True)
+    meses = [("2022-08-01", 50, 0), ("2022-08-08", 40, 0), ("2026-07-15", 79, 0), ("2026-08-15", 51, 0),
+             ("2026-09-15", 34, 0), ("2026-10-15", 0, 0)]
+    monkeypatch.setattr(saude, "get_json", lambda u: mpx(meses))
+    p = saude.mpox(*LISBOA, agora=AGORA)
+    assert (p["pais"], p["cadencia"], p["recentes"]) == ("Portugal", "mensal", 85)
+    assert p["anteriores"] == 79                                                    # 15/07 cai nos 91 dias anteriores
+    assert [s["t"] for s in p["serie"]] == ["2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15"]
+    assert p["estado"] is None and p["erro_estado"] is None                         # fora do Brasil nem tenta o Sinan
+    assert r["estado"] is None and r["erro_estado"] == "e-SUS Sinan indisponível (ConnectionError)"   # conftest: sem rede
+    cache.limpar(disco=True)
+    monkeypatch.setattr(saude, "get_json", lambda u: {"value": []})
+    assert saude.mpox(*LISBOA, agora=AGORA) == {"cobertura": True, "pais": "Portugal", "sem_registro": True,
+                                                "erro_pais": None, "estado": None, "erro_estado": None}
+    assert saude.mpox(0.0, -30.0) == {"cobertura": False, "pais": None}             # oceano: sem pais
+    assert "mpox" not in saude.motivos_por_bloco({"mpox": r})                        # informativo: nao vira motivo
+    monkeypatch.setattr(saude, "get_json", lambda u: (_ for _ in ()).throw(TimeoutError()))
+    with pytest.raises(RuntimeError, match="OMS indisponível"):                      # as duas fontes fora: erro do bloco
+        saude.mpox(*FORTALEZA, agora=AGORA)
+
+
+SINAN_CAB = ('"classi_fin";"sg_uf";"sg_uf_not";"id_municip";dt_notific;"co_uf_res";"id_mn_resi";"nu_idade_n";'
+             'dt_sin_pri;"evolucao"\n')
+
+
+def sinan_zip(linhas, ano):
+    """[(classe, uf_res, municipio6, notificacao dd/mm/aaaa, sintomas dd/mm/aaaa, evolucao)] -> zip do e-SUS Sinan."""
+    import io as _io
+    import zipfile as _zip
+    texto = SINAN_CAB + "".join(f'"{c}";"X";"X";"0";{n};"{u}";"{m}";"30";{s};"{e}"\n' for c, u, m, n, s, e in linhas)
+    buf = _io.BytesIO()
+    with _zip.ZipFile(buf, "w") as z:
+        z.writestr(f"MPX_{ano}_OPENDATASUS.csv", texto.encode("utf-8-sig"))
+    return buf.getvalue()
+
+
+def test_mpox_por_estado_e_municipio_pelo_sinan(monkeypatch):
+    agora = datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc)
+    a2026 = [("1", "23", "230440", "09/09/2026", "05/09/2026", "2"),     # Fortaleza, confirmado (ultimos 91 dias)
+             ("3", "23", "230765", "01/08/2026", "", "4"),               # outro municipio do CE, provavel, sem sintoma
+             ("1", "23", "230440", "10/04/2026", "02/04/2026", "1"),     # Fortaleza, obito por mpox (91 dias antes)
+             ("2", "23", "230440", "01/09/2026", "30/08/2026", "9"),     # descartado: fora
+             ("1", "35", "355030", "01/09/2026", "28/08/2026", "2"),     # SP: outro estado
+             ("1", "23", "230440", "", "", "2")]                         # sem data nenhuma: fora
+    a2025 = [("1", "23", "230440", "20/12/2025", "15/12/2025", "2"),     # dentro dos 12 meses
+             ("1", "23", "230440", "01/06/2025", "28/05/2025", "2")]     # fora dos 12 meses
+    arq = {"2026": sinan_zip(a2026, 2026), "2025": sinan_zip(a2025, 2025)}
+    urls = []
+    monkeypatch.setattr(saude, "http_get", lambda u: urls.append(u) or arq[u.split("MPX_")[1][:4]])
+    monkeypatch.setattr(saude.local, "nome_municipio", lambda c: {"nome": "Fortaleza", "uf": "CE", "uf_nome": "Ceará"})
+    e = saude.mpox_estado(*FORTALEZA, agora)
+    assert sorted(u.split("/")[-1] for u in urls) == ["MPX_2025_OPENDATASUS.csv.zip", "MPX_2026_OPENDATASUS.csv.zip"]
+    assert (e["uf"], e["uf_nome"], e["ate"], e["atraso_dias"]) == ("CE", "Ceará", "2026-09-09", 79)
+    assert (e["confirmados_12m"], e["provaveis_12m"], e["obitos_12m"]) == (3, 1, 1)
+    assert (e["recentes"], e["anteriores"]) == (2, 1)                                # 11/06–09/09 x 12/03–10/06
+    assert e["municipio"] == {"nome": "Fortaleza", "casos_12m": 3}
+    assert len(e["serie"]) == 52 and e["serie"][-1] == {"t": "2026-09-07", "casos": 0}
+    assert {"t": "2026-08-31", "casos": 1} in e["serie"]                             # sintomas em 05/09 (sabado)
+    # ano atual ainda nao publicado (janeiro): usa o anterior; sem ele, nao compara
+    cache.limpar(disco=True)
+    def so_2025(u):
+        if "2026" in u:
+            raise ConnectionError("403")
+        return arq["2025"]
+    monkeypatch.setattr(saude, "http_get", so_2025)
+    e = saude.mpox_estado(*FORTALEZA, agora)
+    assert e["ate"] == "2025-12-20" and e["confirmados_12m"] == 2
+    cache.limpar(disco=True)
+    monkeypatch.setattr(saude, "http_get", lambda u: arq["2026"] if "2026" in u else (_ for _ in ()).throw(ConnectionError()))
+    e = saude.mpox_estado(*FORTALEZA, agora)
+    assert e["confirmados_12m"] == 2 and e["anteriores"] == 1                        # sem 2025: dez/2025 some; mar–jun cabe em 2026
+    cache.limpar(disco=True)
+    fev = sinan_zip([("1", "23", "230440", "10/02/2026", "05/02/2026", "2")], 2026)
+    monkeypatch.setattr(saude, "http_get", lambda u: fev if "2026" in u else (_ for _ in ()).throw(ConnectionError()))
+    e = saude.mpox_estado(*FORTALEZA, agora)
+    assert e["ate"] == "2026-02-10" and e["recentes"] == 1 and e["anteriores"] is None   # janela anterior cai em 2025
+    assert saude.mpox_estado(*LISBOA, agora) is None
+
+
 def tempo_falso(dias, uv=None):
     return lambda lat, lon, janela="24h": {"dias": dias, "uv": uv}
 

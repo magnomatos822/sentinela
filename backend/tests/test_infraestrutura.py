@@ -126,6 +126,66 @@ def test_energia_parada_e_ear_fora_do_ar(monkeypatch):
     assert e["parado"] is True and e["atraso_h"] == 3.0 and e["ear"] is None and e["erro_ear"] == "EAR indisponível (TimeoutError)"
 
 
+QUEDAS_CSV = ("cod_perturbacao;din_interrupcaocarga;id_subsistema;nom_subsistema;id_estado;nom_agente;val_cargainterrompida_mw;"
+              "val_tempomedio_minutos;val_energianaosuprida_mwh;flg_envolveuredebasica;flg_envolveuredeoperacao\n"
+              # apagao nacional: CE em duas distribuidoras, fora dos 12 meses mas entre as maiores dos 5 anos
+              "0176/2026;2025-10-14 00:32:00;NE;NORDESTE;CE;ENEL CEARÁ;900.0;120.0;1800.0;S;S\n"
+              "0176/2026;2025-10-14 00:32:00;NE;NORDESTE;CE;OUTRA CE;100.0;60.0;100.0;S;S\n"
+              "0176/2026;2025-10-14 00:32:00;SE;SUDESTE/CENTRO-OESTE;SP;ENEL SP;5000.0;90.0;7000.0;S;S\n"
+              "0100/2024;2024-03-01 10:00:00;NE;NORDESTE;CE;ENEL CEARÁ;50.0;10.0;8.0;S;S\n"       # janela de 2 anos atras
+              "6330/2026;2026-10-30 09:48:00;NE;NORDESTE;CE;ENEL CEARÁ;22.8;16.7;6.3;S;S\n"       # CE + RN
+              "6330/2026;2026-10-30 09:48:00;NE;NORDESTE;RN;NEOENERGIA COSERN;12.0;3.0;0.6;N;N\n"
+              "6627/2026;2026-11-09 22:52:00;NE;NORDESTE;CE;ENEL CEARÁ;54.0;55.0;49.5;N;N\n"
+              "6500/2026;2026-11-05 15:34:00;NE;NORDESTE;BA;NEOENERGIA COELBA;30.0;15.0;7.5;S;S\n"  # regiao
+              "5000/2026;2026-06-01 10:00:00;NE;NORDESTE;BA;NEOENERGIA COELBA;30.0;15.0;7.5;S;S\n"  # regiao, > 90 dias
+              "4061/2026;2026-08-01 23:06:00;N;NORTE;PA;EQUATORIAL PARA;300.0;135.0;600.0;S;S\n"     # pais: 2 estados
+              "4061/2026;2026-08-01 23:06:00;SE;SUDESTE/CENTRO-OESTE;MT;ENERGISA MT;219.0;40.0;100.0;S;S\n"
+              "6960/2026;2026-11-10 14:16:00;N;NORTE;RR;AMBAR RORAIMA;22.6;24.1;9.1;N;S\n"          # 1 estado longe: fora
+              "9999/2026;2026-11-11 08:00:00;NE;NORDESTE;CE;ENEL CEARÁ;10.0;5.0;1.0;S;S\n"          # registro mais novo
+              ";2026-11-10 00:00:00;NE;NORDESTE;CE;X;1;1;1;S;S\n"                                    # sem codigo: fora
+              "1/2026;data ruim;NE;NORDESTE;CE;X;1;1;1;S;S\n")
+
+
+def test_quedas_estado_regiao_pais_e_historico(monkeypatch):
+    monkeypatch.setattr(inf, "http_get", lambda u: QUEDAS_CSV.encode("utf-8-sig") if u == inf.ONS_QUEDAS else EAR_CSV.encode())
+    q = inf.quedas(*FORTALEZA)
+    assert (q["uf"], q["uf_nome"], q["subsistema"], q["copia_de"]) == ("CE", "Ceará", "Nordeste", None)
+    assert q["ultimo_registro"] == "2026-11-11T08:00"
+    # 12 meses (desde 11/11/2025 12:00 de Brasilia): as quedas de 10/2026 e 11/2026
+    assert [e["cod"] for e in q["estado"]] == ["9999/2026", "6627/2026", "6330/2026"] and q["n_12m"] == q["estado_total"] == 3
+    multi = q["estado"][2]
+    assert (multi["ufs"], multi["mw"], multi["mw_uf"], multi["minutos"], multi["rede_basica"]) == (["CE", "RN"], 34.8, 22.8, 17, True)
+    assert multi["agentes"] == ["ENEL CEARÁ", "NEOENERGIA COSERN"]
+    # media das 5 janelas anteriores de 12 meses, so as cobertas pelo registro (comeca em 03/2024: 1 janela inteira)
+    assert (q["media_anterior"], q["anos_media"]) == (1.0, 1)
+    assert [(e["cod"], e["mw_uf"], e["ufs"]) for e in q["maiores"]][0] == ("0176/2026", 1000.0, ["CE", "SP"])
+    assert [e["cod"] for e in q["regiao"]] == ["6500/2026"]                        # BA nos ultimos 90 dias, sem CE
+    assert [(e["cod"], e["ufs"], e["na_regiao"]) for e in q["pais"]] == [("4061/2026", ["MT", "PA"], False)]
+    assert inf.quedas(*LISBOA) == {"cobertura": False}
+    # Atencao: queda no estado nas 24 h depois de publicada (inicio nas ultimas 48 h: 09/11 12:00 em diante)
+    assert [e["cod"] for e in q["recentes"]] == ["9999/2026", "6627/2026"] and q["atencao_h"] == 48
+    assert inf.motivos_quedas(q) == [(AMARELO, "queda de energia de 10 MW em Ceará em 11/11 08:00 (+1) "
+                                               "(registro do ONS, publicado no dia seguinte)")]
+    so_multi = {**q, "recentes": [q["estado"][2]]}                                 # CE + RN
+    assert inf.motivos_quedas(so_multi)[0][1].startswith("queda de energia de 23 MW em Ceará em 30/10 09:48, junto com RN (registro")
+    assert inf.motivos_quedas({**q, "recentes": []}) == [] and inf.motivos_quedas({"cobertura": False}) == []
+    assert inf.motivos_por_bloco({"quedas": q})["quedas"] == inf.motivos_quedas(q)
+    assert inf.avaliar({"quedas": q})[0] == AMARELO                                # nunca passa de Atencao
+
+
+def test_quedas_usa_copia_quando_o_ons_cai(monkeypatch):
+    monkeypatch.setattr(inf, "http_get", lambda u: QUEDAS_CSV.encode())
+    inf.quedas(*FORTALEZA)
+    cache.limpar()
+    def quebra(u):
+        raise TimeoutError()
+    monkeypatch.setattr(inf, "http_get", quebra)
+    real = cache.padrao._relogio
+    monkeypatch.setattr(cache.padrao, "_relogio", lambda: real() + 4 * 3600)
+    q = inf.quedas(*FORTALEZA)
+    assert q["copia_de"] is not None and q["estado_total"] == 3
+
+
 def test_agua_raio_agregado_e_medicao_antiga(monkeypatch):
     usar(monkeypatch)
     a = inf.agua(*FORTALEZA)

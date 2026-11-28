@@ -6,6 +6,8 @@ Blocos (consultados em paralelo; uma fonte fora so desliga o proprio bloco):
 - incendios perto: do card Riscos (mesmo cache) -> cruzados com o PM2.5 viram "fumaca provavel";
 - doencas por mosquito (dengue, chikungunya, zika): InfoDengue por municipio, so no Brasil (malha do IBGE);
 - virus respiratorios: FluNet da OMS (influenza e VSR) pelo pais;
+- mpox: casos confirmados por pais (OMS, semanal ou mensal conforme o pais) e, no Brasil, confirmados e provaveis por
+  estado e municipio de residencia (e-SUS Sinan, microdados por ano); informativo;
 - medicamentos na rede municipal: BNAFAR/Horus via API DATASUS, so no Brasil; a base so expoe a posicao atual e so o
   que tem em estoque, por isso cada consulta nova grava um snapshot no SQLite e o sinal e a queda de produtos
   distintos frente a uma posicao de >= 3 semanas atras (tabela saude_estoque);
@@ -13,18 +15,21 @@ Blocos (consultados em paralelo; uma fonte fora so desliga o proprio bloco):
 Por cima, `recomendacoes` traduz tudo em acoes curtas para todos e para grupos sensiveis. Orientacao geral de saude
 publica, nao conselho medico.
 """
+import csv
+import io
+import zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
 
-from . import ambiente, banco, local, observatorio
-from .config import (AMARELO, SAUDE_CALOR, SAUDE_CALOR_EXTREMO_C, SAUDE_ESTOQUE_COMPARA_DIAS, SAUDE_ESTOQUE_PARADO_DIAS,
+from . import ambiente, banco, cache, local, observatorio
+from .config import (AMARELO, MPOX_CACHE_S, MPOX_COMPARA_DIAS, MPOX_SERIE_DIAS, SINAN_MPOX_CACHE_S, SAUDE_CALOR, SAUDE_CALOR_EXTREMO_C, SAUDE_ESTOQUE_COMPARA_DIAS, SAUDE_ESTOQUE_PARADO_DIAS,
                      SAUDE_ESTOQUE_QUEDA_PCT, SAUDE_ESTOQUE_RETENCAO_DIAS, SAUDE_ESTOQUE_VENCE_DIAS,
                      SAUDE_ESTOQUE_VIGENTE_DIAS, SAUDE_FRIO_C, SAUDE_FUMACA_KM, SAUDE_FUMACA_PM25, SAUDE_GRIPE_ALTA_PCT,
                      SAUDE_INFODENGUE, SAUDE_SEMANAS, SAUDE_UV_RECOMENDA, VERDE, VERMELHO, OBS_CALOR_NIVEL, OBS_FONTE_CALOR, LARANJA)
 from .config import AMB_AQI
-from .util import get_json, ler_data, link_seguro, nivel_por, previsao
+from .util import get_json, http_get, ler_data, link_seguro, nivel_por, previsao
 
 OMS = "https://www.who.int/api/news/diseaseoutbreaknews?$orderby=PublicationDateAndTime%20desc&$top=10"
 SURTO_RECENTE_DIAS = 30
@@ -32,6 +37,11 @@ INFODENGUE = "https://info.dengue.mat.br/api/alertcity"
 DOENCAS = [("dengue", "Dengue"), ("chikungunya", "Chikungunya"), ("zika", "Zika")]
 NIVEIS_INFODENGUE = {1: "baixo", 2: "atenção", 3: "transmissão sustentada", 4: "epidemia"}
 FLUNET = "https://xmart-api-public.who.int/FLUMART/VIW_FNT"
+OMS_MPOX = ("https://xmart-api-public.who.int/MPX/V_MPX_VALIDATED_DAILY?$filter=ISO3%20eq%20'{iso3}'"
+            "&$orderby=DATE%20desc&$top=120&$select=DATE,NEW_CONF_CASES,NEW_CONF_DEATHS,TOTAL_CONF_CASES,TOTAL_CONF_DEATHS")
+# microdados do e-SUS Sinan/Mpox (dadosabertos.saude.gov.br/dataset/mpox), um zip por ano; ano nao publicado = 403
+SINAN_MPOX = "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/mpox/csv/MPX_{ano}_OPENDATASUS.csv.zip"
+SINAN_CASO = {"1": "confirmado", "3": "provável"}   # os unicos codigos de classi_fin descritos no dicionario de dados
 BNAFAR = "https://apidadosabertos.saude.gov.br/daf/estoque-medicamentos-bnafar-horus"
 BNAFAR_PAGINA, BNAFAR_MAX_PAGINAS = 10000, 5
 PROGRAMAS = {"AF": "Farmácia básica", "DST": "IST/HIV e hepatites", "JUD": "Demandas judiciais", "ODONTO": "Odontologia",
@@ -174,6 +184,135 @@ def respiratorios(lat, lon, janela="24h", agora=None):
                      else "caindo" if agora_p <= antes_p * 0.8 and antes_p - agora_p >= 2 else "estável")
     return {"cobertura": True, "pais": p["nome"], "semanas": semanas, "tendencia": tendencia,
             "ultima": ok[-1] if ok else None}
+
+
+def _mpox_pais(p, agora):
+    """Casos confirmados de mpox no pais (OMS). A OMS publica por semana para uns paises e por mes para outros, com
+    ~1 mes de atraso; por isso a comparacao e por dias (ultimos ~3 meses de dados x os ~3 anteriores), nao por semanas."""
+    url = OMS_MPOX.format(iso3=p["codigo3"])
+    linhas = cache.obter(("oms_mpox", p["codigo3"]), MPOX_CACHE_S, lambda: get_json(url).get("value") or [],
+                         disco=True, velho_max=30 * 86400)
+    pontos = sorted(((x["DATE"][:10], int(x.get("NEW_CONF_CASES") or 0), int(x.get("NEW_CONF_DEATHS") or 0), x)
+                     for x in linhas if x.get("DATE")), key=lambda t: t[0])
+    if not pontos:
+        return {"sem_registro": True}
+    datas = [date.fromisoformat(d) for d, *_ in pontos]
+    passos = [(b - a).days for a, b in zip(datas, datas[1:])]
+    # pelos ultimos intervalos: alguns paises eram semanais em 2022 e hoje sao mensais
+    cadencia = None if not passos else "semanal" if median(passos[-6:]) <= 10 else "mensal"
+    ult = datas[-1]
+    soma = lambda de, ate: sum(c for d, c, *_ in pontos if de < date.fromisoformat(d) <= ate)
+    meio = ult - timedelta(days=MPOX_COMPARA_DIAS)
+    comparavel = datas[0] <= meio - timedelta(days=MPOX_COMPARA_DIAS)   # ha dado para os 3 meses anteriores inteiros
+    d_ult, c_ult, m_ult, x_ult = pontos[-1]
+    return {"sem_registro": False, "cadencia": cadencia,
+            "ultimo": {"data": d_ult, "casos": c_ult, "mortes": m_ult},
+            "atraso_dias": (agora.date() - ult).days,
+            "recentes": soma(meio, ult), "anteriores": soma(meio - timedelta(days=MPOX_COMPARA_DIAS), meio) if comparavel else None,
+            "compara_dias": MPOX_COMPARA_DIAS,
+            "total_casos": x_ult.get("TOTAL_CONF_CASES"), "total_mortes": x_ult.get("TOTAL_CONF_DEATHS"),
+            "serie": [{"t": d, "casos": c, "mortes": m} for d, c, m, _ in pontos
+                      if date.fromisoformat(d) > ult - timedelta(days=MPOX_SERIE_DIAS)]}
+
+
+def _data_sinan(s):
+    try:
+        return datetime.strptime((s or "").strip(), "%d/%m/%Y").date().isoformat()
+    except ValueError:
+        return None
+
+
+def ler_sinan_mpox(conteudo):
+    """Zip do e-SUS Sinan/Mpox -> {"ate": ultima notificacao do arquivo, "casos": [[uf, municipio6, data, classe, obito]]}.
+    So entram confirmados e provaveis (SINAN_CASO); `data` = inicio dos sintomas, senao a notificacao."""
+    with zipfile.ZipFile(io.BytesIO(conteudo)) as z:
+        texto = z.read(next(n for n in z.namelist() if n.lower().endswith(".csv"))).decode("utf-8-sig", "replace")
+    ate, casos = None, []
+    for x in csv.DictReader(io.StringIO(texto), delimiter=";"):
+        notific = _data_sinan(x.get("dt_notific"))
+        if notific and (ate is None or notific > ate):
+            ate = notific
+        classe = (x.get("classi_fin") or "").strip()
+        uf = (x.get("co_uf_res") or "").strip()
+        dia = _data_sinan(x.get("dt_sin_pri")) or notific
+        if classe in SINAN_CASO and uf and dia:
+            casos.append([uf, (x.get("id_mn_resi") or "").strip()[:6], dia, classe, (x.get("evolucao") or "").strip() == "1"])
+    return {"ate": ate, "casos": casos}
+
+
+def _sinan_ano(ano):
+    url = SINAN_MPOX.format(ano=ano)
+    return cache.obter(("sinan_mpox", ano), SINAN_MPOX_CACHE_S, lambda: ler_sinan_mpox(http_get(url)),
+                       disco=True, velho_max=60 * 86400)
+
+
+def mpox_estado(lat, lon, agora):
+    """Confirmados e provaveis de mpox no estado e no municipio de residencia (e-SUS Sinan), 12 meses ate a ultima
+    notificacao publicada, por semana de inicio dos sintomas. Recorte pelo codigo IBGE, nunca por texto."""
+    m = local.municipio(lat, lon)
+    if not m:
+        return None
+    codigo = str(m["codigo"])
+    anos, erro = {}, None
+    for ano in (agora.year, agora.year - 1):                 # o ano atual pode nao ter sido publicado (403)
+        try:
+            anos[ano] = _sinan_ano(ano)
+        except Exception as e:
+            erro = erro or e
+    datas = [a["ate"] for a in anos.values() if a["ate"]]
+    if not datas:
+        raise erro or ValueError("e-SUS Sinan sem notificações")
+    ate = max(datas)
+    ref = date.fromisoformat(ate)
+    inicio_dados = date(min(anos), 1, 1)                     # sem o ano anterior, nao ha como comparar janelas de lá
+    casos = [c for a in anos.values() for c in a["casos"] if c[0] == codigo[:2]]
+    dentro = lambda c, dias, fim=ref: fim - timedelta(days=dias) < date.fromisoformat(c[2]) <= fim
+    ano12 = [c for c in casos if dentro(c, 365)]
+    meio = ref - timedelta(days=MPOX_COMPARA_DIAS)
+    comparavel = inicio_dados <= meio - timedelta(days=MPOX_COMPARA_DIAS)
+    semanas = defaultdict(int)
+    for c in ano12:
+        d = date.fromisoformat(c[2])
+        semanas[(d - timedelta(days=d.weekday())).isoformat()] += 1
+    seg = ref - timedelta(days=ref.weekday())
+    serie = [{"t": (seg - timedelta(weeks=i)).isoformat(), "casos": semanas.get((seg - timedelta(weeks=i)).isoformat(), 0)}
+             for i in range(51, -1, -1)]
+    try:
+        nomes = local.nome_municipio(codigo) or {}
+    except Exception:
+        nomes = {}
+    return {"uf": local.uf(lat, lon), "uf_nome": nomes.get("uf_nome") or local.uf(lat, lon), "ate": ate,
+            "atraso_dias": (agora.date() - ref).days,
+            "confirmados_12m": sum(1 for c in ano12 if c[3] == "1"), "provaveis_12m": sum(1 for c in ano12 if c[3] == "3"),
+            "obitos_12m": sum(1 for c in ano12 if c[4]),
+            "recentes": sum(1 for c in casos if dentro(c, MPOX_COMPARA_DIAS)),
+            "anteriores": sum(1 for c in casos if dentro(c, MPOX_COMPARA_DIAS, meio)) if comparavel else None,
+            "compara_dias": MPOX_COMPARA_DIAS,
+            "municipio": {"nome": nomes.get("nome"), "casos_12m": sum(1 for c in ano12 if c[1] == codigo[:6])},
+            "serie": serie}
+
+
+def mpox(lat, lon, janela="24h", agora=None):
+    """Mpox: pais pela OMS (qualquer pais) e, no Brasil, estado e municipio pelo e-SUS Sinan. Uma fonte fora so
+    apaga a sua parte. Sem regua de gravidade nas fontes: informativo, nao muda o nivel."""
+    p = local.pais(lat, lon)
+    if not p or not p.get("codigo3"):
+        return {"cobertura": False, "pais": None}
+    agora = agora or datetime.now(timezone.utc)
+    pais_r, erro_pais, estado, erro_estado = None, None, None, None
+    try:
+        pais_r = _mpox_pais(p, agora)
+    except Exception as e:
+        erro_pais = f"OMS indisponível ({type(e).__name__})"
+    if p.get("codigo") == "BR":
+        try:
+            estado = mpox_estado(lat, lon, agora)
+        except Exception as e:
+            erro_estado = f"e-SUS Sinan indisponível ({type(e).__name__})"
+    if pais_r is None and estado is None:
+        raise RuntimeError(erro_pais)
+    return {"cobertura": True, "pais": p["nome"], **(pais_r or {}), "erro_pais": erro_pais,
+            "estado": estado, "erro_estado": erro_estado}
 
 
 # --- medicamentos na rede municipal (BNAFAR/Horus) -----------------------------------------------
@@ -416,7 +555,7 @@ def recomendacoes(r):
 
 BLOCOS = {"ar": lambda la, lo, j: ambiente.ar(la, lo, janela=j), "calor": calor, "incendios": incendios,
           "mosquitos": lambda la, lo, j: mosquitos(la, lo, j), "respiratorios": lambda la, lo, j: respiratorios(la, lo, j),
-          "medicamentos": lambda la, lo, j: medicamentos(la, lo, j), "surtos": surtos,
+          "mpox": lambda la, lo, j: mpox(la, lo, j), "medicamentos": lambda la, lo, j: medicamentos(la, lo, j), "surtos": surtos,
           "calor_oficial": lambda la, lo, j: observatorio.calor(la, lo)}
 
 

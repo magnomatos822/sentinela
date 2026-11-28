@@ -548,6 +548,41 @@ export interface RecursosHidricos {
   link?: string;
 }
 
+/** Casos confirmados de mpox no pais (OMS): semanal ou mensal conforme o pais, ~1 mes de atraso. Informativo. */
+export interface Mpox {
+  cobertura: boolean;
+  pais: string | null;
+  sem_registro?: boolean;
+  cadencia?: "semanal" | "mensal" | null;
+  ultimo?: { data: string; casos: number; mortes: number };
+  atraso_dias?: number;
+  recentes?: number; // casos nos ultimos `compara_dias` de dados
+  anteriores?: number | null; // nos `compara_dias` anteriores (null sem historico)
+  compara_dias?: number;
+  total_casos?: number | null;
+  total_mortes?: number | null;
+  serie?: { t: string; casos: number; mortes: number }[];
+  erro_pais?: string | null;
+  estado?: MpoxEstado | null; // so no Brasil (e-SUS Sinan)
+  erro_estado?: string | null;
+}
+
+/** Confirmados e provaveis de mpox no estado e municipio de residencia (e-SUS Sinan), 12 meses ate a ultima notificacao. */
+export interface MpoxEstado {
+  uf: string;
+  uf_nome: string;
+  ate: string; // ultima notificacao no arquivo publicado (AAAA-MM-DD)
+  atraso_dias: number;
+  confirmados_12m: number;
+  provaveis_12m: number;
+  obitos_12m: number;
+  recentes: number;
+  anteriores: number | null;
+  compara_dias: number;
+  municipio: { nome: string | null; casos_12m: number };
+  serie: { t: string; casos: number }[]; // por semana de inicio dos sintomas (segunda-feira)
+}
+
 export interface SaudeCard extends CardBlocos {
   ar: ArBloco | null;
   calor: { risco: number; categoria: string; sensacao_max: number | null; dia_sensacao: string | null; noite_min: number | null;
@@ -555,6 +590,7 @@ export interface SaudeCard extends CardBlocos {
     uv: { max: number; hora_max: string; categoria: string; cor: string } | null } | null;
   mosquitos: { cobertura: boolean; municipio: { codigo: string; nome: string } | null; doencas: DoencaMosquito[]; sem_dados: string[] } | null;
   respiratorios: { cobertura: boolean; pais: string | null; semanas: SemanaGripe[]; tendencia: string | null; ultima: SemanaGripe | null } | null;
+  mpox?: Mpox | null;
   medicamentos: Medicamentos | null;
   surtos: { pais: string | null; lista: { titulo: string; data: string | null; recente: boolean; seu_pais: boolean; link: string | null }[] } | null;
   fumaca: { provavel: boolean; incendio_km: number | null; pm25: number | null } | null;
@@ -650,6 +686,44 @@ export interface Energia {
   erro_ear?: string | null;
 }
 
+/** Uma perturbacao registrada pelo ONS (SIPER): pode cortar carga em varios estados. `inicio` no horario de Brasilia. */
+export interface QuedaEnergia {
+  cod: string;
+  inicio: string; // "AAAA-MM-DDTHH:MM", horario de Brasilia
+  ufs: string[];
+  mw: number; // carga interrompida somando todos os estados
+  mw_uf: number | null; // so no estado do usuario
+  minutos: number; // tempo medio para recompor (o maior entre as distribuidoras)
+  mwh: number;
+  agentes: string[];
+  rede_basica: boolean;
+  na_regiao?: boolean;
+}
+
+/** Quedas de energia registradas pelo ONS: estado, regiao (subsistema) e falhas em varios estados. Queda no estado
+ * = Atencao nas 24 h depois de publicada (nivel vem de `niveis.quedas` do backend). */
+export interface QuedasEnergia {
+  cobertura: boolean;
+  uf?: string;
+  uf_nome?: string;
+  subsistema?: string;
+  ultimo_registro?: string | null;
+  copia_de?: string | null;
+  dias?: { estado: number; regiao: number; pais: number };
+  n_12m?: number;
+  media_anterior?: number | null;
+  anos_media?: number;
+  estado?: QuedaEnergia[];
+  estado_total?: number;
+  recentes?: QuedaEnergia[]; // no estado, ainda dentro da Atencao (24 h depois de publicada)
+  atencao_h?: number;
+  maiores?: QuedaEnergia[];
+  regiao?: QuedaEnergia[];
+  regiao_total?: number;
+  pais?: QuedaEnergia[];
+  pais_total?: number;
+}
+
 export interface Reservatorio {
   nome: string;
   sistema: string;
@@ -738,6 +812,7 @@ export interface Vias {
 
 export interface InfraCard extends CardBlocos {
   energia: Energia | null;
+  quedas?: QuedasEnergia | null;
   agua: Agua | null;
   combustivel?: Combustivel | null;
   alimentos?: Alimentos | null;

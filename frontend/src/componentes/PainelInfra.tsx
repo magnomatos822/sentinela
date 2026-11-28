@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useServicosPerto } from "../api";
 import { useJanela } from "../janela";
 import { servicosEmCrise } from "../servicos";
-import type { Agua, Alimentos, Combustivel, Conectividade, Energia, InfraCard, Ponto, RadarTrafego, SaudeCard, Vias } from "../tipos";
+import type { Agua, Alimentos, Combustivel, Conectividade, Energia, InfraCard, Ponto, QuedaEnergia, QuedasEnergia, RadarTrafego, SaudeCard, Vias } from "../tipos";
 import { MapaVias, classeVia } from "./MapaVias";
 import { Atencao, Bloco, idBloco } from "./blocosAmbiente";
 import { nomeProprio } from "./PainelSaude";
@@ -72,6 +72,79 @@ export function BlocoEnergia({ e, agora }: { e: Energia; agora: number }) {
         </div>
       ) : e.erro_ear && <div className="amb-fora">{`Energia armazenada: ${e.erro_ear}`}</div>}
       <div className="fraco">Sinal regional: queda da carga frente à programada indica apagão amplo; falta de luz na sua rua não aparece aqui.</div>
+    </>
+  );
+}
+
+// --- quedas registradas pelo ONS (interrupcao de carga) ---
+/** "2026-11-26T16:35" (horario de Brasilia, sem fuso) -> "26/11/2026 16:35" sem passar por Date (nao converte fuso). */
+export const dataHoraOns = (s: string) => `${dataCurta(s.slice(0, 10))} ${s.slice(11, 16)}`;
+export const duracao = (min: number) => (min < 1 ? "< 1 min" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`);
+const mw = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: v < 10 ? 1 : 0 })} MW`;
+
+/** Uma tabela de perturbacoes; `uf` = estado do usuario (mostra a parte dele e os outros estados atingidos). */
+function TabelaQuedas({ lista, uf, rotulo }: { lista: QuedaEnergia[]; uf: string; rotulo: string }) {
+  return (
+    <TableContainer component={Paper} className="saude-tabela">
+      <Table aria-label={rotulo}>
+        <TableHead><TableRow><TableCell>Quando</TableCell><TableCell>Estados</TableCell><TableCell align="right">Carga</TableCell>
+          <TableCell align="right">Recompor</TableCell><TableCell className="col-larga">Distribuidora</TableCell></TableRow></TableHead>
+        <TableBody>
+          {lista.map((q) => {
+            const outros = q.ufs.filter((u) => u !== uf);
+            return (
+              <TableRow key={q.cod} className="tab-lin tab-queda" title={`Perturbação ${q.cod} (ONS)${q.rede_basica ? ", envolveu a Rede Básica" : ""}`}>
+                <TableCell component="th" scope="row" className="tab-nome">{dataHoraOns(q.inicio)}</TableCell>
+                <TableCell>{q.ufs.length > 6 ? `${q.ufs.length} estados` : q.ufs.join(", ")}</TableCell>
+                <TableCell align="right">{q.mw_uf != null && outros.length ? `${mw(q.mw_uf)} de ${mw(q.mw)}` : mw(q.mw)}</TableCell>
+                <TableCell align="right">{duracao(q.minutos)}</TableCell>
+                <TableCell className="col-larga fraco">{q.agentes.slice(0, 2).map(nomeProprio).join(", ") + (q.agentes.length > 2 ? ` e mais ${q.agentes.length - 2}` : "")}</TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  );
+}
+
+const mais = (total: number | undefined, n: number) => (total && total > n ? ` (as ${n} mais recentes de ${total})` : "");
+
+export function BlocoQuedas({ q }: { q: QuedasEnergia }) {
+  if (!q.cobertura) return <div className="amb-na">Fonte não cobre sua região: o ONS registra só o sistema elétrico do Brasil.</div>;
+  const uf = q.uf ?? "";
+  const dias = q.dias ?? { estado: 365, regiao: 90, pais: 365 };
+  const estado = q.estado ?? [], regiao = q.regiao ?? [], pais = q.pais ?? [], maiores = q.maiores ?? [];
+  return (
+    <>
+      <div className="aqi-cab">
+        <span className="aqi-num">{q.n_12m ?? 0}</span>
+        <span className="fraco">{`queda(s) registrada(s) em ${q.uf_nome} nos últimos 12 meses`
+          + (q.media_anterior != null ? `; média de ${q.media_anterior.toLocaleString("pt-BR")} por ano em ${q.anos_media === 1 ? "1 ano" : `${q.anos_media} anos`} antes` : "")}</span>
+      </div>
+      {q.ultimo_registro && <div className="fraco">{`Registro do ONS até ${dataHoraOns(q.ultimo_registro)} (horário de Brasília); sai no dia seguinte.`}</div>}
+      {q.copia_de && <div className="amb-fora">{`O ONS está fora do ar: mostrando a cópia de ${new Date(q.copia_de).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`}</div>}
+      {estado.length
+        ? <TabelaQuedas lista={estado} uf={uf} rotulo={`Quedas em ${q.uf_nome}${mais(q.estado_total, estado.length)}`} />
+        : <div className="amb-na">{`Nenhuma queda registrada em ${q.uf_nome} nos últimos 12 meses.`}</div>}
+      {mais(q.estado_total, estado.length) && <div className="fraco">{`Mostrando${mais(q.estado_total, estado.length)}.`}</div>}
+      {maiores.length > 0 && (
+        <details className="vg-mais">
+          <summary>{`Maiores quedas em ${q.uf_nome} nos últimos 5 anos`}</summary>
+          <TabelaQuedas lista={maiores} uf={uf} rotulo={`Maiores quedas em ${q.uf_nome}`} />
+        </details>
+      )}
+      <details className="vg-mais">
+        <summary>{`Na região ${q.subsistema} (${dias.regiao} dias, sem atingir ${q.uf_nome}): ${q.regiao_total ?? 0}`}</summary>
+        {regiao.length ? <TabelaQuedas lista={regiao} uf={uf} rotulo={`Quedas na região ${q.subsistema}${mais(q.regiao_total, regiao.length)}`} />
+          : <div className="amb-na">Nenhuma.</div>}
+      </details>
+      <details className="vg-mais">
+        <summary>{`Falhas que atingiram vários estados no Brasil (12 meses, fora ${q.uf_nome}): ${q.pais_total ?? 0}`}</summary>
+        {pais.length ? <TabelaQuedas lista={pais} uf={uf} rotulo={`Falhas em vários estados${mais(q.pais_total, pais.length)}`} />
+          : <div className="amb-na">Nenhuma.</div>}
+      </details>
+      <div className="fraco">{`Histórico oficial: só entra corte grande (rede de transmissão, ou da distribuidora acima de 100 MW por 10 min). Falta de luz no bairro não aparece; a queda acontecendo agora aparece em Energia elétrica. Queda em ${q.uf_nome} deixa o card em Atenção por 24 h depois de publicada (início nas últimas ${q.atencao_h ?? 48} h); região e país são contexto.`}</div>
     </>
   );
 }
@@ -323,6 +396,8 @@ export function PainelInfra({ dados, erro, internet }: { dados: InfraCard | null
   const pecas: Peca[] = [
     ...(internet ? [internet] : []),
     { chave: "energia", el: <Bloco key="energia" titulo="Energia elétrica (ONS)" erro={e.energia} classe="largo" nivel={nv("energia")} id={id("energia")}>{en && <BlocoEnergia e={en} agora={agora} />}</Bloco> },
+    ...(dados.quedas || e.quedas ? [{ chave: "quedas",
+      el: <Bloco key="quedas" titulo="Quedas de energia registradas (ONS)" erro={e.quedas} classe="largo" nivel={nv("quedas")} id={id("quedas")}>{dados.quedas && <BlocoQuedas q={dados.quedas} />}</Bloco> }] : []),
     { chave: "agua", el: <Bloco key="agua" titulo="Água: reservatórios (ANA)" erro={e.agua} classe="largo" nivel={nv("agua")} id={id("agua")}>{dados.agua && <BlocoAgua a={dados.agua} />}</Bloco> },
     { chave: "combustivel", el: <Bloco key="combustivel" titulo="Combustível (ANP)" erro={e.combustivel} classe="largo" nivel={nv("combustivel")} id={id("combustivel")}>{dados.combustivel && <BlocoCombustivel c={dados.combustivel} />}</Bloco> },
     { chave: "alimentos", el: <Bloco key="alimentos" titulo="Preço dos alimentos (IBGE)" erro={e.alimentos} fechado>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco> },
@@ -340,6 +415,9 @@ export function PainelInfra({ dados, erro, internet }: { dados: InfraCard | null
           <div className="sub">
             {internet && "Internet: medida própria da rede do servidor, visão regional pela IODA, Cinturão Digital (ETICE, só no Ceará) e clima espacial da NOAA. "}
             Carga verificada e programada pelo ONS (a cada 30 min, ~1 min de atraso) e energia armazenada diária do subsistema;
+            quedas registradas pelo ONS (interrupção de carga do SIPER desde 2007, por estado e distribuidora, publicada por dia;
+            uma perturbação que atinge vários estados aparece uma vez, com todos eles; queda no seu estado deixa em Atenção
+            nas 24 h depois de publicada; região e país são contexto);
             reservatórios pelo SAR da ANA (medição diária, data em cada linha); combustível pelo levantamento semanal da ANP;
             alimentos pelo IPCA mensal do IBGE; trânsito pelo TomTom; estabelecimentos pelo OpenStreetMap.
           </div>

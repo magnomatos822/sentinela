@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { infraCard, saudeCard } from "../teste/blocos";
 import { PainelConectividade } from "./PainelConectividade";
-import { BlocoAlimentos, BlocoCombustivel, BlocoRadar, BlocoServicos, BlocoVias, PainelInfra } from "./PainelInfra";
+import { BlocoAlimentos, BlocoCombustivel, BlocoQuedas, BlocoRadar, BlocoServicos, BlocoVias, PainelInfra, dataHoraOns, duracao } from "./PainelInfra";
 import { servicosEmCrise } from "../servicos";
-import type { Combustivel, OcorrenciaVia } from "../tipos";
+import type { Combustivel, OcorrenciaVia, QuedaEnergia } from "../tipos";
 import { waitFor } from "@testing-library/react";
 
 afterEach(() => {
@@ -159,5 +159,58 @@ describe("Quedas de internet (Cloudflare Radar)", () => {
     cleanup();
     render(<BlocoRadar agora={agora} r={{ ativo: true, cobertura: false }} />);
     expect(screen.getByText(/Fonte não cobre sua região/)).toBeTruthy();
+  });
+});
+
+describe("Quedas de energia registradas (ONS)", () => {
+  const ev = (extra: Partial<QuedaEnergia>): QuedaEnergia => ({ cod: "1/2026", inicio: "2026-11-09T22:52", ufs: ["CE"], mw: 54, mw_uf: 54,
+    minutos: 55, mwh: 49.5, agentes: ["ENEL CEARÁ"], rede_basica: false, ...extra });
+
+  it("formata data sem converter fuso e duração", () => {
+    expect(dataHoraOns("2026-11-26T16:35")).toBe("26/11/2026 16:35");
+    expect([duracao(0), duracao(17), duracao(60), duracao(236)]).toEqual(["< 1 min", "17 min", "1 h", "3 h 56"]);
+  });
+
+  it("estado com falha em vários estados, região e país fechados, cópia e fora do Brasil", () => {
+    const { container } = render(<BlocoQuedas q={{ cobertura: true, uf: "CE", uf_nome: "Ceará", subsistema: "Nordeste",
+      ultimo_registro: "2026-11-26T16:35", copia_de: null, dias: { estado: 365, regiao: 90, pais: 365 }, n_12m: 2, media_anterior: 12.2, anos_media: 5,
+      estado: [ev({}), ev({ cod: "2/2026", inicio: "2026-10-30T09:48", ufs: ["CE", "RN"], mw: 34.8, mw_uf: 22.8, minutos: 17,
+        agentes: ["ENEL CEARÁ", "NEOENERGIA COSERN"] })], estado_total: 2,
+      maiores: [ev({ cod: "0176/2026", inicio: "2025-10-14T00:32", ufs: ["AC", "AL", "AM", "BA", "CE", "SP", "RJ"], mw: 8187, mw_uf: 1000, minutos: 120 })],
+      regiao: [ev({ cod: "3/2026", ufs: ["BA"], mw_uf: null, agentes: ["NEOENERGIA COELBA"] })], regiao_total: 1,
+      pais: [ev({ cod: "7080/2026", inicio: "2026-11-26T16:35", ufs: ["AM", "PA", "RR"], mw: 2193.5, mw_uf: null, minutos: 236, na_regiao: false })], pais_total: 1 }} />);
+    expect(screen.getByText("2")).toBeTruthy();
+    expect(screen.getByText(/média de 12,2 por ano em 5 anos antes/)).toBeTruthy();
+    expect(screen.getByText(/Registro do ONS até 26\/11\/2026 16:35/)).toBeTruthy();
+    const linhas = [...container.querySelectorAll(".tab-queda")].map((l) => l.textContent);
+    expect(linhas[0]).toBe("09/11/2026 22:52CE54 MW55 minEnel Ceará");
+    expect(linhas[1]).toBe("30/10/2026 09:48CE, RN23 MW de 35 MW17 minEnel Ceará, Neoenergia Cosern");
+    expect(linhas).toContain("14/10/2025 00:32" + "7 estados1.000 MW de 8.187 MW2 hEnel Ceará");
+    expect(linhas).toContain("26/11/2026 16:35AM, PA, RR2.194 MW3 h 56Enel Ceará");
+    const resumos = [...container.querySelectorAll("details.vg-mais > summary")].map((s) => s.textContent);
+    expect(resumos).toEqual(["Maiores quedas em Ceará nos últimos 5 anos", "Na região Nordeste (90 dias, sem atingir Ceará): 1",
+      "Falhas que atingiram vários estados no Brasil (12 meses, fora Ceará): 1"]);
+    expect(container.querySelector("details[open]")).toBeNull();          // contexto fechado: não ganha cor nem abre
+    cleanup();
+    render(<BlocoQuedas q={{ cobertura: true, uf: "CE", uf_nome: "Ceará", subsistema: "Nordeste", n_12m: 0, estado: [], regiao: [], pais: [],
+      copia_de: "2026-11-27T10:00:00Z" }} />);
+    expect(screen.getByText("Nenhuma queda registrada em Ceará nos últimos 12 meses.")).toBeTruthy();
+    expect(screen.getByText(/O ONS está fora do ar: mostrando a cópia/)).toBeTruthy();
+    cleanup();
+    render(<BlocoQuedas q={{ cobertura: false }} />);
+    expect(screen.getByText(/Fonte não cobre sua região/)).toBeTruthy();
+  });
+
+  it("queda no estado no último dia: bloco com selo de Atenção, aberto, e motivo com link", () => {
+    const motivo = "queda de energia de 54 MW em Ceará em 26/11 16:35 (registro do ONS, publicado no dia seguinte)";
+    const { container } = render(<ProvedorJanela><PainelInfra erro={null} dados={infraCard({
+      quedas: { cobertura: true, uf: "CE", uf_nome: "Ceará", subsistema: "Nordeste", n_12m: 1, estado: [ev({})], recentes: [ev({})], atencao_h: 48, regiao: [], pais: [] },
+      nivel: 1, motivos: [motivo], niveis: { quedas: 1 }, motivos_bloco: [{ bloco: "quedas", nivel: 1, texto: motivo }] })} /></ProvedorJanela>);
+    const bloco = container.querySelector("#bloco-infra-quedas") as HTMLDetailsElement;
+    expect(bloco.open).toBe(true);
+    expect(bloco.classList.contains("bloco-anormal")).toBe(true);
+    expect(bloco.querySelector(".bloco-selo")?.textContent).toMatch(/Atenção/);
+    expect(container.textContent?.toLowerCase()).toContain("queda de energia de 54 mw em ceará em 26/11 16:35");
+    expect(screen.getByText(/deixa o card em Atenção por 24 h depois de publicada \(início nas últimas 48 h\)/)).toBeTruthy();
   });
 });

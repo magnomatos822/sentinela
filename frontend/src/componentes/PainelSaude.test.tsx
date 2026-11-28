@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { saudeCard } from "../teste/blocos";
 import { posicaoAqi } from "./blocosAmbiente";
-import { nomeProprio, PainelSaude } from "./PainelSaude";
+import { BlocoMpox, nomeProprio, PainelSaude } from "./PainelSaude";
 
 afterEach(() => {
   cleanup();
@@ -127,5 +127,72 @@ describe("PainelSaude", () => {
     fireEvent.click(ver);
     expect(surtos.open).toBe(true);                                                  // "ver" abre o bloco, sem trocar o hash
     expect(window.location.hash).not.toBe("#bloco-saude-surtos");
+  });
+});
+
+describe("Mpox no país (OMS)", () => {
+  const agora = Date.parse("2026-11-27T12:00:00Z");
+  const br = { cobertura: true, pais: "Brasil", sem_registro: false, cadencia: "semanal" as const, atraso_dias: 32,
+    ultimo: { data: "2026-10-26", casos: 108, mortes: 1 }, recentes: 452, anteriores: 120, compara_dias: 91, total_casos: 15670, total_mortes: 19,
+    serie: [{ t: "2026-10-19", casos: 85, mortes: 0 }, { t: "2026-10-26", casos: 108, mortes: 1 }] };
+
+  it("casos em 3 meses, comparação, último dado, total, gráfico e atraso", () => {
+    const { container } = render(<ProvedorJanela><BlocoMpox x={br} agora={agora} /></ProvedorJanela>);
+    expect(container.querySelector(".aqi-num")?.textContent).toBe("452");
+    expect(screen.getByText("caso(s) confirmado(s) em Brasil nos últimos 3 meses de dados")).toBeTruthy();
+    expect(screen.getByText("3 meses anteriores: 120 (+277%)")).toBeTruthy();
+    expect(screen.getByText("Último dado: semana de 26/10/2026, 108 caso(s) e 1 morte(s)")).toBeTruthy();
+    expect(screen.getByText("Desde 2022: 15.670 casos, 19 mortes")).toBeTruthy();
+    expect(screen.getByText(/publica por semana e o último dado tem 32 dias\./)).toBeTruthy();
+    expect(screen.getByText("Informativo: não muda o nível do card.")).toBeTruthy();
+    expect(screen.getByText(/Mpox: casos confirmados por semana, Brasil/)).toBeTruthy();
+  });
+
+  it("mensal sem comparação, sem registro e sem país", () => {
+    render(<ProvedorJanela><BlocoMpox agora={agora} x={{ ...br, pais: "Portugal", cadencia: "mensal", anteriores: null,
+      ultimo: { data: "2026-10-15", casos: 0, mortes: 0 }, serie: [] }} /></ProvedorJanela>);
+    expect(screen.getByText("Último dado: mês de 15/10/2026, 0 caso(s)")).toBeTruthy();
+    expect(screen.queryByText(/meses anteriores/)).toBeNull();
+    cleanup();
+    render(<ProvedorJanela><BlocoMpox agora={agora} x={{ cobertura: true, pais: "Islândia", sem_registro: true }} /></ProvedorJanela>);
+    expect(screen.getByText("A OMS não tem registro de casos de mpox em Islândia.")).toBeTruthy();
+    cleanup();
+    render(<ProvedorJanela><BlocoMpox agora={agora} x={{ cobertura: false, pais: null }} /></ProvedorJanela>);
+    expect(screen.getByText("País não identificado para este ponto.")).toBeTruthy();
+  });
+
+  const ce = { uf: "CE", uf_nome: "Ceará", ate: "2026-09-09", atraso_dias: 79, confirmados_12m: 12, provaveis_12m: 1, obitos_12m: 0,
+    recentes: 1, anteriores: 4, compara_dias: 91, municipio: { nome: "Fortaleza", casos_12m: 9 },
+    serie: [{ t: "2026-08-31", casos: 1 }, { t: "2026-09-07", casos: 0 }] };
+
+  it("estado e município pelo Sinan no topo, com a data da publicação, e o país pela OMS abaixo", () => {
+    const { container } = render(<ProvedorJanela><PainelSaude dados={{ ...saudeCard(), mpox: { ...br, estado: ce } }} erro={null} detalhes={[]} /></ProvedorJanela>);
+    const bloco = container.querySelector("#bloco-saude-mpox")!;
+    expect(bloco.querySelector("summary")?.textContent).toBe("Mpox no seu estado e no país");
+    expect([...bloco.querySelectorAll(".aqi-num")].map((n) => n.textContent)).toEqual(["13", "452"]);   // estado antes do país
+    expect(screen.getByText("caso(s) em Ceará em 12 meses (12 confirmado(s), 1 provável(is))")).toBeTruthy();
+    expect(screen.getByText("Fortaleza: 9")).toBeTruthy();
+    expect(screen.getByText("Últimos 3 meses: 1; 3 anteriores: 4 (-75%)")).toBeTruthy();
+    expect(screen.getByText(/^Notificações até 09\/09\/2026 \(há 79 dias\): o Ministério republica sem data fixa/)).toBeTruthy();
+    expect(screen.getByText("Brasil (OMS)")).toBeTruthy();
+    expect(screen.queryByText(/óbito\(s\) por mpox/)).toBeNull();
+  });
+
+  it("Sinan fora ou OMS fora: só a parte que caiu some, dito no lugar", () => {
+    render(<ProvedorJanela><BlocoMpox agora={agora} x={{ ...br, estado: null, erro_estado: "e-SUS Sinan indisponível (TimeoutError)" }} /></ProvedorJanela>);
+    expect(screen.getByText("Casos no seu estado: e-SUS Sinan indisponível (TimeoutError).")).toBeTruthy();
+    expect(screen.getByText("452")).toBeTruthy();
+    cleanup();
+    render(<ProvedorJanela><BlocoMpox agora={agora} x={{ cobertura: true, pais: "Brasil", erro_pais: "OMS indisponível (TimeoutError)",
+      estado: { ...ce, obitos_12m: 1 } }} /></ProvedorJanela>);
+    expect(screen.getByText("Casos no país: OMS indisponível (TimeoutError).")).toBeTruthy();
+    expect(screen.getByText("1 óbito(s) por mpox")).toBeTruthy();
+  });
+
+  it("entra no card na posição fixa, depois dos vírus respiratórios, sem selo", () => {
+    const { container } = render(<ProvedorJanela><PainelSaude dados={{ ...saudeCard(), mpox: br }} erro={null} detalhes={[]} /></ProvedorJanela>);
+    const titulos = [...container.querySelectorAll(".amb-bloco > summary")].map((s) => s.textContent);
+    expect(titulos.indexOf("Mpox no país (OMS)")).toBe(titulos.indexOf("Vírus respiratórios") + 1);
+    expect(container.querySelector("#bloco-saude-mpox")?.classList.contains("bloco-anormal")).toBe(false);
   });
 });

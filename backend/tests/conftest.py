@@ -32,6 +32,12 @@ def db_temporario(tmp_path, monkeypatch):
         raise ConnectionError("teste sem rede: simule maregrafos.get_json / tsunami.http_get")
     monkeypatch.setattr(maregrafos, "get_json", sem_costa)   # marégrafos e tsunami so com fake (test_costa.py)
     monkeypatch.setattr(tsunami, "http_get", sem_costa)
+    from app import infraestrutura, saude
+
+    def sem_arquivo(url, *a, **k):
+        raise ConnectionError("teste sem rede: simule saude.http_get (e-SUS Sinan) / infraestrutura.http_get (ONS)")
+    monkeypatch.setattr(saude, "http_get", sem_arquivo)            # mpox por estado so com fake (test_saude.py)
+    monkeypatch.setattr(infraestrutura, "http_get", sem_arquivo)   # quedas e EAR do ONS so com fake (test_infraestrutura.py)
     from app import radar
     monkeypatch.setattr(radar, "CLOUDFLARE_RADAR_TOKEN", "")   # Radar inativo nos testes (test_radar.py simula)
     cache.limpar()   # memoria limpa; o disco (memoria.db) ja e um arquivo novo por teste (DB_PATH temporario)
