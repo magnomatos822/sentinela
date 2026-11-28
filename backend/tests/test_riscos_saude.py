@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import cache, ambiente, coletores, config, conectividade as cn, riscos, saude, tempo
 from app.api import Monitor, create_app
-from app.config import AMARELO, VERDE, VERMELHO
+from app.config import AMARELO, LARANJA, VERDE, VERMELHO
 
 GDACS = b"""<rss xmlns:gdacs="http://www.gdacs.org" xmlns:georss="http://www.georss.org/georss"><channel>
  <item><title>Red drought in Northeast Brazil</title><link>https://gdacs/1</link><gdacs:alertlevel>Red</gdacs:alertlevel>
@@ -135,9 +135,45 @@ def test_clima_espacial_na_conectividade(monkeypatch):
             return {"0": {"R": {"Scale": "1"}, "S": {"Scale": None}, "G": {"Scale": "4"}}}
         return [["t", "Kp"], ["2026-11-10", "7.3"]]
     monkeypatch.setattr(cn, "get_json", falsa)
-    e = cn.espaco()
-    assert (e["r"], e["s"], e["g"], e["kp"], e["nivel"]) == (1, 0, 4, 7.3, VERMELHO)
-    assert e["impacto"].startswith("GPS/GNSS e rádio HF")
+    bruto = cn.espaco()
+    assert (bruto["r"], bruto["s"], bruto["g"], bruto["kp"]) == (1, 0, 4, 7.3) and "nivel" not in bruto  # global, sem nivel
+    e = cn.espaco_no_ponto(bruto, 59.91, 10.75)                      # Oslo: G4 alcanca 45 graus geomagneticos
+    assert e["faixa_g"] is True and e["nivel"] == VERMELHO and "alcança sua latitude" in e["impacto"]
     m = {"ts": "", "destinos": [{"nome": "a", "ms": 10, "perda": 0, "erro": None}] * 3, "dns": {"ok": 2, "total": 2, "ms": 5, "falhas": []}}
     assert cn.nivel_conectividade(m, [], None, e) == VERMELHO        # tempestade geomagnetica G4 pesa no card
     assert cn.nivel_conectividade(m, [], None, {**e, "nivel": VERDE}) == VERDE
+    perto_equador = cn.espaco_no_ponto(bruto, -3.72, -38.54)         # Fortaleza: fora da faixa, so o efeito global de G4
+    assert perto_equador["faixa_g"] is False and perto_equador["nivel"] == LARANJA
+    assert "qualquer latitude" in perto_equador["impacto"]
+
+
+def test_tempestade_g_pela_latitude_geomagnetica():
+    assert abs(cn.latitude_geomagnetica(-3.72, -38.54)) < 10          # Nordeste do Brasil: perto do equador magnetico
+    assert cn.latitude_geomagnetica(69.65, 18.96) > 60                # Tromso
+    assert cn.latitude_geomagnetica(-77.85, 166.67) < -75             # McMurdo: sul conta pelo modulo
+    g1 = {"r": 0, "s": 0, "g": 1, "kp": 4.67, "previsao_g": []}
+    aqui = cn.espaco_no_ponto(g1, -3.72, -38.54)
+    assert (aqui["nivel"], aqui["faixa_g"], aqui["efeito_g"]) == (VERDE, False, False)
+    assert "sem efeito esperado" in aqui["impacto"] and "acima de 60°" in aqui["impacto"]
+    assert cn.espaco_no_ponto(g1, 69.65, 18.96)["nivel"] == AMARELO   # G1 no norte da Noruega: Atencao
+    assert cn.espaco_no_ponto(g1, -77.85, 166.67)["nivel"] == AMARELO
+    assert cn.espaco_no_ponto({**g1, "g": 3}, -3.72, -38.54)["nivel"] == AMARELO  # G3: GPS/HF intermitentes no mundo todo
+    assert cn.espaco_no_ponto({**g1, "g": 0, "r": 2}, -3.72, -38.54)["nivel"] == AMARELO  # R e S seguem a regua da NOAA
+    calmo = cn.espaco_no_ponto({**g1, "g": 0}, -3.72, -38.54)
+    assert calmo["nivel"] == VERDE and calmo["impacto"] is None
+    assert cn.espaco_no_ponto(None, 0, 0) is None
+    m = {"ts": "", "destinos": [{"nome": "a", "ms": 10, "perda": 0, "erro": None}] * 3, "dns": {"ok": 2, "total": 2, "ms": 5, "falhas": []}}
+    assert cn.resumo(m, [], None, aqui).endswith("tempestade geomagnética G1 sem efeito aqui")  # visivel mesmo em Normal
+    assert cn.resumo(m, [], None, cn.espaco_no_ponto(g1, 69.65, 18.96)).endswith("tempestade geomagnética G1")
+
+
+def test_previsao_g_da_noaa(monkeypatch):
+    def falsa(u):
+        if "noaa-scales" in u:
+            return {"0": {"G": {"Scale": "1"}}, "1": {"DateStamp": "2026-11-28", "G": {"Scale": "1"}},
+                    "2": {"DateStamp": "2026-11-29", "G": {"Scale": "2"}}, "3": {"DateStamp": "2026-11-30", "G": {"Scale": None}}}
+        return [{"time_tag": "2026-11-28T18:00:00", "Kp": 4.67}]
+    monkeypatch.setattr(cn, "get_json", falsa)
+    e = cn.espaco()
+    assert e["kp"] == 4.67 and e["previsao_g"] == [{"data": "2026-11-28", "g": 1}, {"data": "2026-11-29", "g": 2},
+                                                   {"data": "2026-11-30", "g": 0}]

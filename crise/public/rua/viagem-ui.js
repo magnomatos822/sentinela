@@ -856,10 +856,10 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now(), extra =
   faixaCrise(plano, raiz);
   // check-in: chegou/atrasado e o principal (acima); a caminho, o painel vem primeiro e "Avisar que saí" logo abaixo
   const ck = checkin(plano, pos, agora);
-  if (ck && ck.estado !== "a_caminho") blocoCheckin(plano, raiz, pos, agora);
+  if (ck && ck.estado !== "a_caminho") blocoCheckin(plano, raiz, pos, agora, extra.posT);
   if (aPe) painelCaminhada(plano, raiz, pos, agora, lista, extra);
   else painelEstrada(plano, raiz, pos, agora, lista);
-  if (ck && ck.estado === "a_caminho") blocoCheckin(plano, raiz, pos, agora);
+  if (ck && ck.estado === "a_caminho") blocoCheckin(plano, raiz, pos, agora, extra.posT);
 
   const s1 = secao(raiz, aPe ? "Caminhada" : "Viagem de veículo", `n${pior} ${aPe ? "plano-a-pe" : "plano-veiculo"}`);
   s1.dataset.modo = aPe ? "a-pe" : "veiculo";
@@ -997,7 +997,7 @@ function faixaCrise(plano, raiz) {
 }
 
 /** Check-in com a familia sempre a vista: avisar a saida; ao chegar, avisar que chegou; atrasado, perguntar se esta tudo bem. */
-function blocoCheckin(plano, raiz, pos, agora) {
+function blocoCheckin(plano, raiz, pos, agora, posT = null) {
   const ck = checkin(plano, pos, agora);
   if (!ck) return;
   const contatos = ler(ARMAZEM.contatos) || [];
@@ -1010,8 +1010,8 @@ function blocoCheckin(plano, raiz, pos, agora) {
   } else if (ck.estado === "atrasado") {
     s.appendChild(el("strong", "", `Está tudo bem? A chegada prevista era ${hora(ck.prevista)}.`));
     const acoes = el("div", "acoes");
-    acoes.appendChild(sms(textoSms("bem", pos, agora), "Estou bem", "bt cheio"));
-    acoes.appendChild(sms(textoSms("ajuda", pos, agora), "Preciso de ajuda", "bt perigo"));
+    acoes.appendChild(sms(textoSms("bem", pos, agora, null, posT), "Estou bem", "bt cheio"));
+    acoes.appendChild(sms(textoSms("ajuda", pos, agora, null, posT), "Preciso de ajuda", "bt perigo"));
     s.appendChild(acoes);
   } else {
     s.appendChild(sms(textoSmsViagem(plano, agora), "Avisar que saí", "bt"));
@@ -1147,7 +1147,7 @@ export function montarViagem(raiz, estado) {
       if ((dirigindo || aPe) && !mapaVivo && typeof document !== "undefined") mapaVivo = new MapaVivo(document);
       if (!dirigindo && !aPe && mapaVivo) mapaVivo.desligar();
       const locais = (estado.perto && estado.perto.length ? estado.perto : estado.r?.rua?.pontos?.lista) || [];
-      renderPlano(plano.atual, vista, estado.pos, agora, { direcao: estado.direcao, pontos: locais, velocidade: vel, dirigindo,
+      renderPlano(plano.atual, vista, estado.pos, agora, { direcao: estado.direcao, posT: estado.posT, pontos: locais, velocidade: vel, dirigindo,
         recalculando: recalc.em, mapaVivo: dirigindo || aPe ? mapaVivo : null, tema: temaEfetivo(), voz: estado.voz !== false, pedagios });
     }
     if (typeof document !== "undefined" && document.body) document.body.classList.toggle("dirigindo-ativo", dirigindo && location.hash === "#viagem");

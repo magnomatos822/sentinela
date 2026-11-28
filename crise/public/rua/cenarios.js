@@ -11,9 +11,11 @@ export const FICHAS = {
   tempestade: { prioridade: 0, titulo: "Tempestade chegando", destino: "abrigo", preferidos: null, h24: false,
     conferir: ["escuro"], guia: "chuva", icone: "raio",
     acao: "Abrigue-se num prédio ou carro fechado; nunca embaixo de árvore, em campo aberto, em rua alagada ou perto da água." },
-  aviso: { prioridade: 1, titulo: "Aviso oficial", destino: "abrigo", preferidos: ["hospital", "upa", "bombeiros", "policia"],
+  // aviso de Atencao (amarelo) costuma cobrir uma area enorme por 24-48 h: acompanhar, nao abrigar; abrigo a partir de Alerta
+  aviso: { prioridade: 1, titulo: "Aviso oficial", destino: "abrigo", abrigoDesde: 2, preferidos: ["hospital", "upa", "bombeiros", "policia"],
     h24: false, conferir: ["avisos"], guia: "chuva", icone: "atencao",
-    acao: "Siga o aviso oficial e fique num lugar abrigado até ele passar." },
+    acao: "Siga o aviso oficial e fique num lugar abrigado até ele passar.",
+    acaoAtencao: "Acompanhe o aviso oficial, siga o dia com cuidado e saiba onde se abrigar se piorar." },
   chuva: { prioridade: 2, titulo: "Chuva forte", destino: "abrigo", preferidos: null, h24: false, conferir: ["chuva"], guia: "chuva",
     icone: "chuva", acao: "Abrigue-se num prédio firme; não atravesse rua alagada nem fique perto de canais." },
   incendio: { prioridade: 2, titulo: "Incêndio perto", destino: "casa", preferidos: ["hospital", "upa"], h24: false,
@@ -44,6 +46,15 @@ export const FICHAS = {
   rural: { prioridade: 9, modificador: true, titulo: "Área rural", guia: "acesso_rural", icone: "carro",
     acao: "Apoios distantes: conte o tempo de carro e saia com tanque e bateria." },
 };
+
+/** Nivel a partir do qual a condicao manda agir (abrigar ou ir para casa); abaixo disso, so informa. */
+export const nivelDeAgir = (ficha) => (ficha && ficha.abrigoDesde) || 1;
+
+/** O que fazer para esta condicao no nivel dela (aviso de Atencao: acompanhar, nao abrigar). */
+export function acaoDe(c) {
+  const f = FICHAS[c.tipo];
+  return f.acaoAtencao && c.nivel < nivelDeAgir(f) ? f.acaoAtencao : f.acao;
+}
 
 const NIVEL_SITUACAO = (d, tipos) => Math.max(0, ...(d.itens || []).filter((i) => tipos.includes(i.tipo)).map((i) => i.nivel));
 
@@ -85,7 +96,9 @@ export function cenario({ diag = null, luz = null, agora = Date.now(), pos = nul
   if (luz && longe != null && longe > 1) {
     const min = minutosPara(longe, ctx);
     const falta = luz.dia ? (luz.porMs - agora) / 60000 : -1;
-    if (!luz.dia || falta < min + 30) lista.push({ tipo: "anoitecer", nivel: 1, minutos: min, faltaMin: luz.dia ? falta : null });
+    // escuro sozinho e toda noite fora de casa: informa (Normal); so pesa (Atencao) junto de uma crise ativa
+    const crise = lista.some((c) => !FICHAS[c.tipo].modificador && c.nivel >= 1);
+    if (!luz.dia || falta < min + 30) lista.push({ tipo: "anoitecer", nivel: crise ? 1 : 0, minutos: min, faltaMin: luz.dia ? falta : null });
   }
   if (!online) lista.push({ tipo: "sem_rede", nivel: 0 });
   if (ajustesContexto(ctx).rural) lista.push({ tipo: "rural", nivel: 0 });
@@ -108,6 +121,19 @@ export function pontoPreferido(ficha, pontos, pos, raioKm) {
   return candidatos[0];
 }
 
+/** Minutos ate a condicao pegar a pessoa (null = sem prazo conhecido). Tempestade: chegada recalculada no aparelho.
+ *  Chuva: `t` e a hora do pico previsto e a chuva horaria do Open-Meteo e a soma da hora anterior, entao ela pode
+ *  comecar 1 h antes de `t`. Abrigo que nao da para alcancar dentro do prazo nao serve: e o predio mais proximo, agora. */
+export function prazoMin(c, agora = Date.now()) {
+  if (!c) return null;
+  if (c.tipo === "tempestade") return c.eta ?? null;
+  if (c.tipo === "chuva" && c.t) {
+    const t = Date.parse(c.t);
+    if (Number.isFinite(t)) return Math.max(0, Math.round((t - 3600_000 - agora) / 60000));
+  }
+  return null;
+}
+
 const nomeCurto = (p, padrao) => (p.nome ? (p.nome.length > 40 ? `${p.nome.slice(0, 39)}…` : p.nome) : padrao);
 export const INCENDIO_CASA_KM = 3, INCENDIO_LONGE_KM = 5;
 const kmTxt = (v) => (v < 1 ? `${Math.round(v * 1000)} m` : `${v.toFixed(1).replace(".", ",")} km`);
@@ -115,7 +141,8 @@ const destinoCasa = (casa, km) => ({ tipo: "casa", nome: "Casa", lat: casa.lat, 
 
 /**
  * O plano: UMA decisao para a pessoa se colocar em seguranca agora.
- * tipo: sem_posicao | em_casa | abrigo | abrigo_sem_ponto | casa | ponto_24h | normal
+ * tipo: sem_posicao | em_casa | acompanhar (condicao abaixo do nivel de agir: informa) | abrigo | abrigo_agora (nao da
+ *   tempo de chegar a um lugar da lista) | abrigo_sem_ponto | casa | ponto_24h | normal
  * entrada: {cen (de cenario), pos, casa, pontos, luz, agora, ctx}
  */
 export function plano({ cen, pos = null, casa = null, pontos = [], luz = null, agora = Date.now(), ctx = null }) {
@@ -131,15 +158,41 @@ export function plano({ cen, pos = null, casa = null, pontos = [], luz = null, a
   }
   const minCasa = kmCasa != null ? minutosPara(kmCasa, ctx) : null;
 
-  if (ficha && ficha.destino === "abrigo" && p.nivel >= 1) {
+  // abaixo do nivel de agir (nivel 0: noticia de greve, escuro sem crise; aviso de Atencao): informa e mostra a casa,
+  // sem "vá para casa agora" nem esperar num lugar 24 h
+  if (ficha && p.nivel < nivelDeAgir(ficha)) {
+    let nota;
+    if (p.tipo === "anoitecer") {
+      const carona = !aj.rural && minCasa != null && minCasa > 30 ? "; a pé passa de 30 min: prefira transporte ou carona" : "";
+      nota = luz && luz.dia ? `Escurece em ${duracao((luz.porMs - agora) / 60000)}: volte por ruas iluminadas e movimentadas${carona}.`
+        : `Já escureceu: volte por ruas iluminadas e movimentadas${carona}.`;
+    } else if (ficha.acaoAtencao) nota = ficha.acaoAtencao;
+    else nota = `${ficha.titulo}: ${ficha.acao.charAt(0).toLowerCase()}${ficha.acao.slice(1)}`;
+    return { tipo: "acompanhar", destino: kmCasa != null ? destinoCasa(casa, kmCasa) : null, minutos: minCasa, modo,
+      texto: `${nota}${kmCasa != null ? ` Casa a ${kmTxt(kmCasa)} (${duracao(minCasa)} ${modo}).` : ""}` };
+  }
+
+  if (ficha && ficha.destino === "abrigo") {
     const ponto = pontoPreferido(ficha, pontos, pos, aj.raioTipoKm) || pontoPreferido({ preferidos: null }, pontos, pos, aj.raioTipoKm);
-    if (kmCasa != null && kmCasa <= 0.5 && (!ponto || kmCasa <= ponto.km)) {
+    const prazo = prazoMin(p, agora);
+    const cabe = (min) => prazo == null || min <= prazo;   // chega antes da tempestade/chuva?
+    if (kmCasa != null && kmCasa <= 0.5 && (!ponto || kmCasa <= ponto.km) && cabe(minCasa)) {
       return { tipo: "casa", destino: destinoCasa(casa, kmCasa), minutos: minCasa, modo,
         texto: `Abrigue-se em casa: ${kmTxt(kmCasa)}, ${duracao(minCasa)} ${modo}.` };
     }
-    if (ponto) {
-      return { tipo: "abrigo", destino: ponto, minutos: minutosPara(ponto.km, ctx), modo,
+    const minPonto = ponto ? minutosPara(ponto.km, ctx) : null;
+    if (ponto && cabe(minPonto)) {
+      return { tipo: "abrigo", destino: ponto, minutos: minPonto, modo,
         texto: `Abrigue-se: ${nomeCurto(ponto, "ponto mais perto")} a ${kmTxt(ponto.km)}${ponto.h24 ? ", aberto 24 h" : ""}.` };
+    }
+    if (prazo != null) {
+      // nao da tempo de chegar a um lugar da lista: qualquer predio firme serve, e andar na tempestade e o risco
+      const onde = p.tipo === "tempestade" ? "no prédio firme ou carro fechado mais próximo" : "no prédio firme mais próximo";
+      const nome = p.tipo === "tempestade" ? "A tempestade" : "A chuva forte";
+      const quando = prazo <= 0 ? `${nome} já está sobre você` : `${nome} chega em ~${duracao(prazo)}`;
+      const longe = ponto ? ` (${nomeCurto(ponto, "o lugar da lista mais perto")} fica a ${duracao(minPonto)} ${modo})` : "";
+      return { tipo: "abrigo_agora", destino: null, prazo,
+        texto: `${quando}: entre agora ${onde} e espere passar${longe}.` };
     }
     return { tipo: "abrigo_sem_ponto", destino: null, texto: "Abrigue-se no prédio firme mais próximo e espere passar." };
   }

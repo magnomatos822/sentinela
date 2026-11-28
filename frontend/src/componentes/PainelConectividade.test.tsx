@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { urlConectividade, useConectividade } from "../api";
 import type { Cinturao, Conectividade, Detalhe, Medida, Ponto, Regional } from "../tipos";
 import { ProvedorJanela, useJanela } from "../janela";
-import { GraficoLatencia, PainelConectividade, diagnostico, estadoRede } from "./PainelConectividade";
+import { GraficoLatencia, PainelConectividade, diagnostico, estadoRede, previsaoG, rotuloEspaco } from "./PainelConectividade";
 
 const agora = "2026-11-10T19:30:00-03:00";
 const med = (ms: (number | null)[], dnsOk = 2, perda = 0): Medida => ({
@@ -91,6 +91,22 @@ describe("estado da rede e diagnostico", () => {
   });
 });
 
+describe("clima espacial", () => {
+  const e = { r: 0, s: 0, g: 1, kp: 4.67, nivel: 0 as const, impacto: null };
+  it("tempestade em curso aparece por extenso, com ou sem efeito no ponto", () => {
+    expect(rotuloEspaco(e)).toBe("Tempestade G1, sem efeito aqui");
+    expect(rotuloEspaco({ ...e, efeito_g: true, nivel: 1 })).toBe("Tempestade G1");
+    expect(rotuloEspaco({ ...e, g: 0, r: 2 })).toBe("R2 S0 G0");
+    expect(rotuloEspaco({ ...e, g: 0 })).toBe("Calmo");
+  });
+  it("previsao da NOAA so com os dias de tempestade", () => {
+    expect(previsaoG({ ...e, previsao_g: [{ data: "2026-11-28", g: 1 }, { data: "2026-11-29", g: 2 }, { data: "2026-11-30", g: 0 }] }))
+      .toBe("Previsão da NOAA: G1 em 28/11, G2 em 29/11.");
+    expect(previsaoG({ ...e, previsao_g: [{ data: "2026-11-30", g: 0 }] })).toBeNull();
+    expect(previsaoG(e)).toBeNull();
+  });
+});
+
 describe("PainelConectividade", () => {
   it("mostra blocos, diagnostico, grafico e tabela", async () => {
     servir(dados());
@@ -99,8 +115,10 @@ describe("PainelConectividade", () => {
     expect(fetch).toHaveBeenCalledWith("/api/conectividade", expect.anything());
     // uma linha por fonte, estado num selo com a palavra
     const vals = [...container.querySelectorAll(".bloco-fonte .vg-estado")].map((e) => e.textContent);
-    expect(vals).toEqual(["Online", "Normal", "R0 S0 G1", "Normal", "Normal"]);
-    expect(screen.getByText("GPS e rádio HF sem impacto esperado")).toBeTruthy();
+    expect(vals).toEqual(["Online", "Normal", "Tempestade G1, sem efeito aqui", "Normal", "Normal"]);
+    expect(screen.getByText("GPS e rádio HF sem impacto esperado.")).toBeTruthy();
+    expect(screen.getByText("Rádio HF R0, radiação S0, geomagnética G1 (menor)")).toBeTruthy();
+    expect(screen.getByText("Índice Kp 4,3")).toBeTruthy();
     expect(screen.getByText("BGP visível 99% (318 de 320)")).toBeTruthy();
     expect(screen.getByText("Servidores ETICE 15 ms")).toBeTruthy();
     expect(screen.getByText("BR.Digital Telecom; ALOO TELECOM")).toBeTruthy();       // operadoras de transito, recolhidas

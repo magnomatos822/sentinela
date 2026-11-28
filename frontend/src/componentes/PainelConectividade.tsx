@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { agregar, caminho, tetoRedondo, type PontoSerie } from "../serie";
 import { useJanela } from "../janela";
 import { useLargura } from "../useLargura";
-import type { Cinturao, Conectividade, Detalhe, InfraCard, Medida, Nivel, PontoHistorico, Regional, SaudeCard } from "../tipos";
+import type { Cinturao, Conectividade, Detalhe, EspacoClima, InfraCard, Medida, Nivel, PontoHistorico, Regional, SaudeCard } from "../tipos";
 import { Bloco, idBloco } from "./blocosAmbiente";
 import { EstadoChip } from "./Estado";
 import { PainelInfra, ServicosEssenciais } from "./PainelInfra";
@@ -45,6 +45,22 @@ export function diagnostico(m: Medida | null, reg: Regional[] | null, cint: Cint
 
 const NIVEL_CLASSE: Record<string, Nivel> = { n0: 0, n1: 1, n2: 2, n3: 3, nx: null };
 
+const G_NOME: Record<number, string> = { 1: "menor", 2: "moderada", 3: "forte", 4: "severa", 5: "extrema" };
+
+/** Selo da linha de clima espacial: tempestade em curso por extenso, mesmo quando nao tem efeito no ponto. */
+export function rotuloEspaco(e: EspacoClima): string {
+  if (e.g >= 1) return e.efeito_g ? `Tempestade G${e.g}` : `Tempestade G${e.g}, sem efeito aqui`;
+  return e.r || e.s ? `R${e.r} S${e.s} G${e.g}` : "Calmo";
+}
+
+/** Previsao da NOAA para os dias com tempestade (so contexto: nao muda o nivel). */
+export function previsaoG(e: EspacoClima): string | null {
+  const dias = (e.previsao_g ?? []).filter((p) => p.g >= 1);
+  if (!dias.length) return null;
+  const dia = (d: string) => { const [, m, x] = d.split("-"); return `${x}/${m}`; };
+  return `Previsão da NOAA: ${dias.map((p) => `G${p.g} em ${dia(p.data)}`).join(", ")}.`;
+}
+
 /** Uma linha por fonte (rede do servidor, Cinturao, clima espacial, IODA): estado com a palavra e o detalhe. */
 function FontesInternet({ c }: { c: Conectividade }) {
   const rede = c.agora ? estadoRede(c.agora) : null;
@@ -78,9 +94,14 @@ function FontesInternet({ c }: { c: Conectividade }) {
   }
   if (c.espaco) {
     const e = c.espaco;
-    linhas.push({ fonte: "Clima espacial (NOAA)", nivel: ((e.nivel ?? 0) as Nivel), rotulo: `R${e.r} S${e.s} G${e.g}`, detalhe: (
-      <span className="vg-meta"><span>{`Rádio HF R${e.r}, radiação S${e.s}, geomagnética G${e.g}`}</span>
-        {e.kp != null && <span>{`Índice Kp ${e.kp.toFixed(1)}`}</span>}<span>{e.impacto ?? "GPS e rádio HF sem impacto esperado"}</span></span>
+    linhas.push({ fonte: "Clima espacial (NOAA)", nivel: ((e.nivel ?? 0) as Nivel), rotulo: rotuloEspaco(e), detalhe: (
+      <>
+        <span className="vg-meta"><span>{`Rádio HF R${e.r}, radiação S${e.s}, geomagnética G${e.g}${e.g ? ` (${G_NOME[Math.min(e.g, 5)]})` : ""}`}</span>
+          {e.kp != null && <span>{`Índice Kp ${e.kp.toFixed(1).replace(".", ",")}`}</span>}
+          {e.lat_mag != null && <span>{`Sua latitude geomagnética ${e.lat_mag}°`}</span>}</span>
+        <div>{e.impacto ?? "GPS e rádio HF sem impacto esperado."}</div>
+        {previsaoG(e) && <div className="fraco">{previsaoG(e)}</div>}
+      </>
     ) });
   }
   for (const r of c.regional ?? []) {

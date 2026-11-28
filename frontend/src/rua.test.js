@@ -3,6 +3,8 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { GUIAS, ORDEM, ordemPara, passosDe } from "../../crise/public/rua/guias.js";
+import { FONTE_GPS, GPS_RUMO_VALIDO_MS, direcaoPeloGps } from "../../crise/public/rua/logica.js";
+import { mesmosBytes } from "../../crise/public/rua/app.js";
 import { chegada, contexto, ajustesContexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, escolherDiagnostico, guiasPara, linkSms, luz, mediaCircular, minutosAPe, minutosVeiculo, pontoCardeal, pontosEssenciais, rumo, textoSms } from "../../crise/public/rua/logica.js";
 import { abrir, acessoMaisPerto, buscarAcesso, buscarPerto, caixaDe, derivar, entrarConta, falhaPacote, juntarPontos, lerOverpass, modoRuaDaConta } from "../../crise/public/rua/rua.js";
 
@@ -96,6 +98,41 @@ describe("Modo Rua: contas no aparelho", () => {
     expect(t).toBe("PRECISO DE AJUDA. Minha posição às 18:40: -3.7312,-38.5268 https://maps.google.com/?q=-3.7312,-38.5268");
     expect(textoSms("bem", null, agora)).toBe("Estou bem. (18:40, sem localização no momento)");
     expect(linkSms(["(85) 99999-0000", "+55 85 98888-1111"], "oi")).toBe("sms:85999990000,+5585988881111?&body=oi");
+  });
+
+  it("SMS diz a hora da leitura do GPS, não a de agora; leitura de mais de 5 min avisa a idade", () => {
+    const agora = Date.parse("2026-11-12T21:40Z"), pos = { lat: -3.731234, lon: -38.526789 };
+    expect(textoSms("ajuda", pos, agora, null, agora - 3 * 60000)).toBe(
+      "PRECISO DE AJUDA. Minha posição às 18:37: -3.7312,-38.5268 https://maps.google.com/?q=-3.7312,-38.5268");
+    expect(textoSms("ajuda", pos, agora, "x", agora - 40 * 60000)).toBe(
+      "PRECISO DE AJUDA. Minha posição às 18:00 (há 40 min): -3.7312,-38.5268 https://maps.google.com/?q=-3.7312,-38.5268 x");
+    expect(textoSms("bem", pos, agora, null, agora + 5000)).toContain("às 18:40:");   // relogio do GPS adiantado: nunca no futuro
+  });
+
+  it("pacote recarregado com o app aberto só redesenha quando os bytes mudam", () => {
+    const buf = (...b) => new Uint8Array(b).buffer;
+    expect(mesmosBytes(buf(1, 2, 3), buf(1, 2, 3))).toBe(true);
+    expect(mesmosBytes(buf(1, 2, 3), buf(1, 2, 4))).toBe(false);
+    expect(mesmosBytes(buf(1, 2), buf(1, 2, 3))).toBe(false);
+    expect(mesmosBytes(null, null)).toBe(true);
+    expect(mesmosBytes(null, buf(1))).toBe(false);                                    // pontos.bin apareceu
+    expect(mesmosBytes({ v: 1, a: [1] }, { v: 1, a: [1] })).toBe(true);              // retrato v1 (JSON)
+    expect(mesmosBytes({ v: 1 }, { v: 2 })).toBe(false);
+  });
+
+  it("rumo pelo GPS: segue cada leitura em movimento, expira parado, nunca passa por cima da bússola", () => {
+    const vazio = { direcao: null, fonte: null, t: null };
+    const a = direcaoPeloGps(vazio, { heading: 90, speed: 1.4 }, 1000);
+    expect(a).toEqual({ direcao: 90, fonte: FONTE_GPS, t: 1000 });
+    const b = direcaoPeloGps(a, { heading: 180, speed: 1.4 }, 5000);                 // virou: antes ficava preso em 90
+    expect(b.direcao).toBe(180);
+    expect(direcaoPeloGps(b, { heading: null, speed: 0 }, 10000)).toBe(b);            // parou ha pouco: mantem
+    expect(direcaoPeloGps(b, null, 5000 + GPS_RUMO_VALIDO_MS + 1)).toEqual(vazio);    // parado ha mais de 20 s: sem rumo
+    expect(direcaoPeloGps(b, { heading: 270, speed: 0.2 }, 6000)).toBe(b);            // parado: heading do GPS nao vale
+    expect(direcaoPeloGps(b, { heading: NaN, speed: null }, 6000)).toBe(b);
+    const bussola = { direcao: 10, fonte: "iPhone", t: null };
+    expect(direcaoPeloGps(bussola, { heading: 200, speed: 3 }, 1000)).toBe(bussola);
+    expect(direcaoPeloGps(bussola, null, 1e9)).toBe(bussola);
   });
 
   it("contexto urbano/rural pela densidade de apoios, com histerese na transicao", () => {

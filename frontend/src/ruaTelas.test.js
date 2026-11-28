@@ -17,12 +17,26 @@ const estado = (extra = {}) => ({
   contatos: [], tema: "auto", filtro: null, aberto: null, guia: null, lembrada: true, ...extra });
 
 describe("Modo Rua · Agora", () => {
-  it("anoitecer longe de casa: faixa, plano com destino 24 h, cartão da condição e só os blocos relevantes", () => {
+  it("anoitecer longe de casa sem crise: Normal, plano que informa e mantém o Ir para casa", () => {
     const raiz = document.createElement("div");
     renderAgora(estado(), raiz);
-    expect(raiz.querySelector(".faixa").className).toContain("n1");          // escurece antes de chegar a pé
-    expect(raiz.querySelector(".faixa-palavra").textContent).toBe("ATENÇÃO");
+    expect(raiz.querySelector(".faixa").className).toContain("n0");          // escuro sozinho: toda noite fora de casa
+    expect(raiz.querySelector(".faixa-palavra").textContent).toBe("NORMAL");
     expect(raiz.querySelector(".faixa-frase").textContent).toMatch(/^Você está a 3,7 km de casa \(1 h 0\d a pé\) e o dia está acabando\.$/);
+    expect(raiz.querySelector(".plano-frase").textContent).toMatch(
+      /^Escurece em 5\d min: volte por ruas iluminadas e movimentadas; a pé passa de 30 min: prefira transporte ou carona\. Casa a 3,7 km \(1 h 0\d a pé\)\.$/);
+    expect(raiz.querySelector('[data-acao="ir-plano"]').textContent).toBe("Ir para casa");
+    expect(raiz.querySelector(".plano-frase").textContent).not.toContain("Espere em");
+  });
+
+  it("anoitecer longe de casa com crise: faixa, plano com destino 24 h, cartões das condições", () => {
+    const raiz = document.createElement("div");
+    const crise = diag({ situacao: "desordem", frase: "Desordem na cidade confirmada por 3 veículos.", condicoes: [{ tipo: "desordem", nivel: 1 }] });
+    const e = estado();
+    e.r.rua.diagnostico = crise;
+    renderAgora(e, raiz);
+    expect(raiz.querySelector(".faixa").className).toContain("n1");
+    expect(raiz.querySelector(".faixa-palavra").textContent).toBe("ATENÇÃO");
     // plano: casa a 1 h a pé e escurece em ~56 min -> esperar no hospital 24 h a 157 m (nome longo encurtado)
     const frase = raiz.querySelector(".plano-frase").textContent;
     expect(frase).toMatch(/^Vai escurecer antes de chegar: casa a 1 h 0\d a pé\. Espere em Hospital <b>Geral<\/b> de Teste.*… \(24 h, 157 m\) ou peça carona\.$/);
@@ -30,12 +44,12 @@ describe("Modo Rua · Agora", () => {
     const ir = raiz.querySelector('[data-acao="ir-plano"]');
     expect(ir.textContent).toBe("Ir até Hospital");
     expect(ir.dataset).toMatchObject({ valor: "-3.751,-38.541", tipo: "hospital" });
-    // um cartao: anoitecer, com hora do escuro, tempo ate casa e o guia
+    // dois cartoes: a crise e o anoitecer (com hora do escuro, tempo ate casa e o guia)
     const cards = [...raiz.querySelectorAll(".cond")];
-    expect(cards.map((c) => c.querySelector(".cond-tit").textContent)).toEqual(["Anoitecer longe de casa"]);
-    expect([...cards[0].querySelectorAll(".cond-det li")].map((l) => l.textContent)).toEqual([
+    expect(cards.map((c) => c.querySelector(".cond-tit").textContent)).toEqual(["Desordem na cidade", "Anoitecer longe de casa"]);
+    expect([...cards[1].querySelectorAll(".cond-det li")].map((l) => l.textContent)).toEqual([
       expect.stringMatching(/^Escurece em 5\d min, às \d\d:\d\d$/), expect.stringMatching(/^Casa: 1 h 0\d a pé$/)]);
-    expect(cards[0].querySelector('[data-acao="abrir-guia"]').dataset.valor).toBe("anoitecer");
+    expect(cards[1].querySelector('[data-acao="abrir-guia"]').dataset.valor).toBe("anoitecer");
     // blocos: casa e escurece; sem "mais perto" (o plano ja escolheu) e sem internet (dados em dia)
     expect([...raiz.querySelectorAll(".tile .tile-rot")].map((t) => t.textContent)).toEqual(["Casa", "Escurece em"]);
     expect(raiz.querySelector(".tile .tile-sub").textContent).toMatch(/a pé · N$/);

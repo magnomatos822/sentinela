@@ -153,12 +153,22 @@ class Cinturao(Regional):
     problemas: list[str] = []  # motivos para considerar o Cinturao com problema (vazio = normal ou sem dados)
 
 
+class PrevisaoG(BaseModel):
+    data: str                        # AAAA-MM-DD (UTC, como a NOAA publica)
+    g: int
+
+
 class EspacoClima(BaseModel):
-    """Escalas NOAA de clima espacial (R radio HF, S radiacao, G geomagnetica) e indice Kp."""
+    """Escalas NOAA de clima espacial (R radio HF, S radiacao, G geomagnetica) e indice Kp; o nivel e o impacto sao do
+    ponto do usuario (tempestade G pesa pela latitude geomagnetica)."""
     r: int
     s: int
     g: int
     kp: Optional[float] = None
+    previsao_g: list[PrevisaoG] = []
+    lat_mag: Optional[int] = None    # |latitude geomagnetica| do ponto, graus
+    faixa_g: bool = False            # a tempestade G de agora alcanca o ponto
+    efeito_g: bool = False           # a tempestade G de agora muda o nivel no ponto
     nivel: Nivel
     impacto: Optional[str] = None
 

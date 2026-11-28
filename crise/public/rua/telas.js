@@ -5,7 +5,7 @@
 // Nada vindo dos dados vira HTML: so textContent e atributos.
 import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
-import { FICHAS, cenario, plano, pontoPreferido } from "./cenarios.js";
+import { FICHAS, acaoDe, cenario, plano, pontoPreferido } from "./cenarios.js";
 import { JANELA_PREPARO_H, aSeguir, adiante, diaLocal, rotuloDia } from "./adiante.js";
 import { avisoRede, mapaVelho, planoDaArea } from "./mapa-offline.js";
 import { distanciaKm, duracao, escolherDiagnostico, frescorPacote, linkSms, tempestadeDoPacote, luz, minutosAPe, pontoCardeal, VIGIA_MIN, PACOTE_MIN,
@@ -189,7 +189,7 @@ function cartaoCondicao(c, e, s) {
   cab.appendChild(el("h2", "cond-tit", f.titulo));
   cab.appendChild(seloNivel(c.nivel));
   card.appendChild(cab);
-  card.appendChild(el("p", "cond-acao", f.acao));
+  card.appendChild(el("p", "cond-acao", acaoDe(c)));
   const det = detalhesCondicao(c, e, s);
   if (det.length) {
     const ul = el("ul", "cond-det");
@@ -653,8 +653,8 @@ export function renderSos(e, raiz) {
   raiz.appendChild(el("h2", "sub", "Avisar a família por SMS"));
   const sms = el("div", "acoes");
   const contatos = e.contatos || [];
-  sms.appendChild(link("Estou bem", linkSms(contatos, textoSms("bem", e.pos, e.agora)), "bt"));
-  sms.appendChild(link("Preciso de ajuda", linkSms(contatos, textoSms("ajuda", e.pos, e.agora, extraSms)), "bt perigo"));
+  sms.appendChild(link("Estou bem", linkSms(contatos, textoSms("bem", e.pos, e.agora, null, e.posT)), "bt"));
+  sms.appendChild(link("Preciso de ajuda", linkSms(contatos, textoSms("ajuda", e.pos, e.agora, extraSms, e.posT)), "bt perigo"));
   raiz.appendChild(sms);
   raiz.appendChild(el("p", "fraco", contatos.length ? `Para: ${contatos.join(", ")}` : "Sem contatos salvos: o SMS abre para você escolher. Salve em ajustes."));
 
@@ -662,7 +662,9 @@ export function renderSos(e, raiz) {
   const coord = el("div", "coord");
   if (e.pos) {
     coord.appendChild(el("div", "coord-num", `${e.pos.lat.toFixed(5)}, ${e.pos.lon.toFixed(5)}`));
-    if (e.precisao) coord.appendChild(el("div", "fraco", `precisão de ±${Math.round(e.precisao)} m`));
+    const lida = Number.isFinite(e.posT) ? `lida às ${hora(e.posT)}` : null;
+    const prec = e.precisao ? `precisão de ±${Math.round(e.precisao)} m` : null;
+    if (lida || prec) coord.appendChild(el("div", "fraco", [prec, lida].filter(Boolean).join(", ")));
     coord.appendChild(botao("Copiar", "copiar", "bt fraco-bt", { valor: `${e.pos.lat.toFixed(5)}, ${e.pos.lon.toFixed(5)}` }));
   } else coord.appendChild(el("div", "fraco", "Esperando a localização do aparelho."));
   raiz.appendChild(coord);

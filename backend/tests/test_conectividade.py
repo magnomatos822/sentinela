@@ -202,6 +202,7 @@ def test_col_conectividade_queda_regional(monkeypatch):
         {"nome": "Brasil", "estado": None, "erro": "IODA indisponível (TimeoutError)", "sinais": []}]))
     monkeypatch.setattr(cn, "ip_publico", lambda: {"ip": "200.1.2.3", "provedor": "AS7738 V tal", "cidade": "Fortaleza"})
     monkeypatch.setattr(cn, "cinturao", lambda anterior: CINT_OK)
+    monkeypatch.setattr(cn, "espaco", lambda: {"r": 0, "s": 0, "g": 0, "kp": 2.0, "previsao_g": []})  # sem ir a NOAA
     r = coletores.col_conectividade()
     assert r["nivel"] == AMARELO
     assert r["resumo"] == "3/3 destinos · perda 0% · Ceará QUEDA DETECTADA"

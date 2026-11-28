@@ -864,7 +864,11 @@ export interface EspacoClima {
   s: number;
   g: number;
   kp: number | null;
-  nivel: Nivel;
+  previsao_g?: { data: string; g: number }[]; // NOAA: hoje e os 2 dias seguintes (datas em UTC)
+  lat_mag?: number | null; // |latitude geomagnetica| do ponto
+  faixa_g?: boolean; // a tempestade G de agora alcanca o ponto
+  efeito_g?: boolean; // a tempestade G de agora muda o nivel no ponto
+  nivel: Nivel; // para o ponto: G pesa pela latitude geomagnetica (backend)
   impacto: string | null;
 }
 

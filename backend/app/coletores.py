@@ -27,7 +27,8 @@ def col_conectividade():
             esp = f_esp.result()
         except Exception:
             esp = None  # NOAA fora: o resto da conectividade segue
-    sonda.atualizar_externo(reg, ip, cint, esp)
+    sonda.atualizar_externo(reg, ip, cint, esp)  # dado global; o nivel e por ponto (espaco_no_ponto)
+    esp = conectividade.espaco_no_ponto(esp, CASA_LAT, CASA_LON)
     det = [{"t": f"{d['nome']}: {d['ms']:.0f} ms (perda {d['perda']}%)" if d["ms"] is not None
             else f"{d['nome']}: FALHOU ({d['erro']})"} for d in m["destinos"]]
     dns = m["dns"]

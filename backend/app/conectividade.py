@@ -6,6 +6,7 @@ o backend roda, nao a do usuario. A visao regional vem da posicao (AGENTS.md): e
 (app/local.py) e pais, consultados na IODA sob demanda com cache por ponto; Cinturao e IP vem da coleta de 15 min.
 """
 import logging
+import math
 import re
 import socket
 import statistics
@@ -19,7 +20,7 @@ from .config import (AMARELO, CONECT_INTERVALO_S, CONECT_PERDA_AMARELO, CONECT_R
                      ETICE_VISIBILIDADE_MIN, HOSTS_TESTE, IODA, IODA_JANELA_H, IODA_REGIOES_CACHE_S, IODA_SINAIS, RIPESTAT,
                      VERDE, VERMELHO)
 from . import banco, cache, local
-from .config import LIMIAR
+from .config import G_LATITUDE_MAG, G_NOME, LIMIAR, POLO_GEOMAGNETICO
 from .util import agora, get_json, nivel_por
 
 log = logging.getLogger("sentinela")
@@ -242,23 +243,62 @@ def problemas_cinturao(c, m):
 
 
 # --- clima espacial (NOAA SWPC): efeito em GPS/GNSS e radio HF, por isso fica junto da conectividade ---------
+def _escala(bloco, k):
+    try:
+        return int(((bloco or {}).get(k) or {}).get("Scale") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def espaco():
-    d = get_json("https://services.swpc.noaa.gov/products/noaa-scales.json")["0"]
-    esc = {}
-    for k in "RSG":
-        try:
-            esc[k] = int((d.get(k) or {}).get("Scale") or 0)
-        except (TypeError, ValueError):
-            esc[k] = 0
+    """Escalas da NOAA agora (R, S, G), Kp mais recente e a previsao de G para hoje e os 2 dias seguintes. Dado global,
+    sem nivel: o nivel depende da latitude geomagnetica do ponto (espaco_no_ponto)."""
+    todas = get_json("https://services.swpc.noaa.gov/products/noaa-scales.json")
+    d = todas["0"]
     kp = None
     try:
         ult = get_json("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json")[-1]
         kp = float(ult[1]) if isinstance(ult, list) else float(ult.get("Kp", ult.get("kp_index")))
     except Exception:
         pass
-    nivel = nivel_por(max(esc.values()), LIMIAR["escala_noaa"])
-    return {"r": esc["R"], "s": esc["S"], "g": esc["G"], "kp": kp, "nivel": nivel,
-            "impacto": "GPS/GNSS e rádio HF provavelmente degradados; não é risco direto à saúde." if nivel else None}
+    prev = [{"data": todas[k].get("DateStamp") or "", "g": _escala(todas[k], "G")}
+            for k in ("1", "2", "3") if isinstance(todas.get(k), dict)]
+    return {"r": _escala(d, "R"), "s": _escala(d, "S"), "g": _escala(d, "G"), "kp": kp, "previsao_g": prev}
+
+
+def latitude_geomagnetica(lat, lon):
+    """Latitude no dipolo geomagnetico (graus): mede ate onde uma tempestade G chega, nao a latitude do mapa."""
+    plat, plon = map(math.radians, POLO_GEOMAGNETICO)
+    la, lo = math.radians(lat), math.radians(lon)
+    s = math.sin(la) * math.sin(plat) + math.cos(la) * math.cos(plat) * math.cos(lo - plon)
+    return math.degrees(math.asin(max(-1.0, min(1.0, s))))
+
+
+def espaco_no_ponto(esp, lat, lon):
+    """Clima espacial para o ponto (AGENTS.md, regra 5): R e S pela regua da NOAA; G conta inteiro so onde a tempestade
+    alcanca (|latitude geomagnetica| >= G_LATITUDE_MAG[g]); fora dessa faixa so pesa o efeito global de G3 para cima."""
+    if not esp:
+        return None
+    r, s, g = esp["r"], esp["s"], esp["g"]
+    mlat = abs(latitude_geomagnetica(lat, lon))
+    faixa = g >= 1 and mlat >= G_LATITUDE_MAG[min(g, 5)]
+    nivel_g = nivel_por(g, LIMIAR["escala_g_faixa" if faixa else "escala_g_fora"])
+    nivel = max(nivel_por(max(r, s), LIMIAR["escala_noaa"]), nivel_g)
+    partes = []
+    if g >= 1:
+        nome = f"Tempestade geomagnética G{g} ({G_NOME[min(g, 5)]})"
+        if faixa:
+            partes.append(f"{nome} alcança sua latitude geomagnética ({mlat:.0f}°): aurora possível, oscilações na rede "
+                          "elétrica e GPS menos preciso")
+        elif nivel_g:
+            partes.append(f"{nome}: GPS e rádio HF podem ficar intermitentes em qualquer latitude")
+        else:
+            partes.append(f"{nome} em curso, sem efeito esperado na sua latitude geomagnética ({mlat:.0f}°): aurora e "
+                          f"oscilações na rede ficam acima de {G_LATITUDE_MAG[min(g, 5)]}°")
+    if max(r, s) >= LIMIAR["escala_noaa"][0]:
+        partes.append("rádio HF e GPS/GNSS provavelmente degradados")
+    impacto = ("; ".join(partes) + (". Não é risco direto à saúde." if nivel else ".")) if partes else None
+    return {**esp, "lat_mag": round(mlat), "faixa_g": faixa, "efeito_g": nivel_g > 0, "nivel": nivel, "impacto": impacto}
 
 
 def ip_publico():
@@ -299,7 +339,9 @@ def resumo(m, reg, cint=None, esp=None):
         texto += f" · {alvo['nome']} {ESTADO_REGIONAL[alvo['estado']]}"
     if problemas_cinturao(cint, m):
         texto += " · Cinturão Digital com problema"
-    if esp and esp.get("nivel"):
+    if esp and esp.get("g"):  # tempestade em curso aparece mesmo sem efeito no ponto (fica escondida senao)
+        texto += f" · tempestade geomagnética G{esp['g']}" + ("" if esp.get("efeito_g") else " sem efeito aqui")
+    elif esp and esp.get("nivel"):
         texto += f" · clima espacial R{esp['r']} S{esp['s']} G{esp['g']}"
     return texto
 

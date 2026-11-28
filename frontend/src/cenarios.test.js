@@ -1,6 +1,6 @@
 // Modo Rua · cenario e plano (crise/public/rua/cenarios.js): condicoes combinadas e UMA decisao para ficar seguro.
 import { describe, expect, it } from "vitest";
-import { FICHAS, INCENDIO_CASA_KM, cenario, condicoesDoDiagnostico, plano, pontoPreferido } from "../../crise/public/rua/cenarios.js";
+import { FICHAS, INCENDIO_CASA_KM, acaoDe, cenario, condicoesDoDiagnostico, plano, pontoPreferido } from "../../crise/public/rua/cenarios.js";
 import { distanciaKm, minutosAPe, minutosVeiculo } from "../../crise/public/rua/logica.js";
 
 const AGORA = Date.parse("2026-11-13T19:30:00Z");
@@ -81,6 +81,33 @@ describe("plano", () => {
     expect(plano({ cen: cen([{ tipo: "chuva", nivel: 1 }]), pos: POS, casa: CASA, pontos: [], agora: AGORA }).tipo).toBe("abrigo_sem_ponto");
   });
 
+  it("tempestade e chuva: só manda a um lugar da lista se der para chegar antes; senão, o prédio mais próximo agora", () => {
+    const delegacia = ponto("policia", -0.02);                                   // ~2,2 km: ~39 min a pé
+    const tp = (km) => cenario({ agora: AGORA, pos: POS, casa: CASA, tempestade: tempestade(km) });
+    const sobre = plano({ cen: tp(3), pos: POS, casa: CASA, pontos: [delegacia], agora: AGORA });   // ja dentro da celula
+    expect(sobre).toMatchObject({ tipo: "abrigo_agora", destino: null, prazo: 0 });
+    expect(sobre.texto).toBe("A tempestade já está sobre você: entre agora no prédio firme ou carro fechado mais próximo e espere passar"
+      + " (policia teste fica a 39 min a pé).");
+    const cedo = tp(30);                                                          // chega em ~38 min
+    expect(plano({ cen: cedo, pos: POS, casa: CASA, pontos: [ponto("farmacia", 0.003)], agora: AGORA }).tipo).toBe("abrigo");  // 6 min: dá
+    expect(plano({ cen: cedo, pos: POS, casa: CASA, pontos: [ponto("policia", -0.03)], agora: AGORA }).tipo).toBe("abrigo_agora");  // 58 min: não
+    // chuva: o pico previsto em `t`; a chuva da hora pode começar 1 h antes
+    const chuva = (minAtePico) => cen([{ tipo: "chuva", nivel: 1, t: new Date(AGORA + minAtePico * 60000).toISOString() }]);
+    const ja = plano({ cen: chuva(50), pos: POS, casa: CASA, pontos: [delegacia], agora: AGORA });
+    expect(ja.tipo).toBe("abrigo_agora");
+    expect(ja.texto.startsWith("A chuva forte já está sobre você: entre agora no prédio firme mais próximo")).toBe(true);
+    const daTempo = plano({ cen: chuva(120), pos: POS, casa: CASA, pontos: [delegacia], agora: AGORA });   // começa em ~60 min
+    expect(daTempo.tipo).toBe("abrigo");
+    expect(plano({ cen: chuva(80), pos: POS, casa: CASA, pontos: [delegacia], agora: AGORA }).texto)
+      .toBe("A chuva forte chega em ~20 min: entre agora no prédio firme mais próximo e espere passar (policia teste fica a 39 min a pé).");
+    // casa a 300 m (~5 min) mas a tempestade já está em cima: o prédio mais próximo, não a casa
+    const casaPerto = { lat: POS.lat + 0.0027, lon: POS.lon };
+    const c = cenario({ agora: AGORA, pos: POS, casa: casaPerto, tempestade: tempestade(3) });
+    expect(plano({ cen: c, pos: POS, casa: casaPerto, pontos: [], agora: AGORA }).tipo).toBe("abrigo_agora");
+    // chuva sem `t` (pacote antigo): sem prazo, como antes
+    expect(plano({ cen: cen([{ tipo: "chuva", nivel: 1 }]), pos: POS, casa: CASA, pontos: [delegacia], agora: AGORA }).tipo).toBe("abrigo");
+  });
+
   it("aviso: prefere hospital/bombeiros/polícia; sem eles, o lugar mais perto", () => {
     const pontos = [ponto("farmacia", 0.001), ponto("bombeiros", 0.006)];
     expect(plano({ cen: cen([{ tipo: "aviso", nivel: 2 }]), pos: POS, casa: CASA, pontos, agora: AGORA }).destino.tipo).toBe("bombeiros");
@@ -95,9 +122,40 @@ describe("plano", () => {
     expect(pontoPreferido(f, [ponto("farmacia", 0.001)], POS, 5)).toBeNull();          // farmacia nao e da ficha
   });
 
+  it("nível 0 só informa: greve noticiada de manhã e noite comum longe de casa não mandam sair nem esperar", () => {
+    const min = minutosAPe(distanciaKm(POS, CASA));
+    const greve = plano({ cen: cen([{ tipo: "transporte", nivel: 0 }]), pos: POS, casa: CASA, pontos: [], luz: dia(600), agora: AGORA });
+    expect(greve).toMatchObject({ tipo: "acompanhar", minutos: min });
+    expect(greve.destino.tipo).toBe("casa");                                                   // "Ir para casa" continua
+    expect(greve.texto).toMatch(/^Transporte parado: decida cedo como voltar e avise alguém do caminho\. Casa a 3,7 km \(1 h 0\d a pé\)\.$/);
+    // noite sem crise: Normal, sem "espere num lugar 24 h"
+    const pontos = [ponto("posto", 0.004, { h24: true, nome: "Posto 24" })];
+    const noite = cenario({ luz: NOITE, agora: AGORA, pos: POS, casa: CASA });
+    expect(noite.condicoes).toMatchObject([{ tipo: "anoitecer", nivel: 0 }]);
+    expect(noite.nivel).toBe(0);
+    const pl = plano({ cen: noite, pos: POS, casa: CASA, pontos, luz: NOITE, agora: AGORA });
+    expect(pl.tipo).toBe("acompanhar");
+    expect(pl.texto).toMatch(/^Já escureceu: volte por ruas iluminadas e movimentadas; a pé passa de 30 min: prefira transporte ou carona\. Casa a 3,7 km/);
+    // com uma crise ativa, o escuro volta a pesar (Atenção) e o lugar 24 h volta a valer
+    const comCrise = cenario({ diag: { condicoes: [{ tipo: "apagao_regional", nivel: 2 }] }, luz: NOITE, agora: AGORA, pos: POS, casa: CASA });
+    expect(comCrise.condicoes.find((c) => c.tipo === "anoitecer").nivel).toBe(1);
+    expect(plano({ cen: comCrise, pos: POS, casa: CASA, pontos, luz: NOITE, agora: AGORA }).tipo).toBe("ponto_24h");
+  });
+
+  it("aviso de Atenção: acompanhar, não abrigar; Alerta ou mais: abrigo", () => {
+    const delegacia = ponto("policia", -0.02);
+    const amarelo = plano({ cen: cen([{ tipo: "aviso", nivel: 1 }]), pos: POS, casa: CASA, pontos: [delegacia], luz: dia(600), agora: AGORA });
+    expect(amarelo.tipo).toBe("acompanhar");
+    expect(amarelo.texto).toMatch(/^Acompanhe o aviso oficial, siga o dia com cuidado e saiba onde se abrigar se piorar\. Casa a /);
+    expect(acaoDe({ tipo: "aviso", nivel: 1 })).toBe(FICHAS.aviso.acaoAtencao);
+    expect(acaoDe({ tipo: "aviso", nivel: 2 })).toBe(FICHAS.aviso.acao);
+    expect(acaoDe({ tipo: "chuva", nivel: 1 })).toBe(FICHAS.chuva.acao);
+    expect(plano({ cen: cen([{ tipo: "aviso", nivel: 2 }]), pos: POS, casa: CASA, pontos: [delegacia], agora: AGORA }).tipo).toBe("abrigo");
+  });
+
   it("casa com luz; longe e escurecendo: lugar 24 h ou carona; perto no escuro: vai assim mesmo", () => {
     const min = minutosAPe(distanciaKm(POS, CASA));
-    const transporte = [{ tipo: "transporte", nivel: 0 }];
+    const transporte = [{ tipo: "desordem", nivel: 1 }];   // crise que manda para casa (greve noticiada tem nível 0: só informa)
     const pl = plano({ cen: cen(transporte), pos: POS, casa: CASA, pontos: [], luz: dia(min + 90), agora: AGORA });
     expect(pl).toMatchObject({ tipo: "casa", minutos: min, modo: "a pé" });
     expect(pl.texto).toMatch(/^Vá para casa agora: 1 h 0\d a pé; escurece em 2 h 3\d\.$/);

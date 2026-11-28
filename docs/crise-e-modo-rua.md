@@ -32,7 +32,11 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   central da barra de abas e ⚙ para ajustes (visual de 11/2026: painel único de indicadores com divisórias, listas
   agrupadas com selo colorido por tipo de ponto, números tabulares). `rua.js` = dados (pacote, chave lembrada, vigia, Overpass), `telas.js` = desenho de cada aba a partir
   do estado (funções puras, testes em `frontend/src/ruaTelas.test.js`), `app.js` = efeitos (senha, GPS, bússola,
-  caminho único, ações por `data-acao`; não redesenha enquanto um campo está em uso), `icones.js` = ícones SVG montados
+  caminho único, ações por `data-acao`; não redesenha enquanto um campo está em uso; com o app aberto, revalida o pacote a
+  cada 5 min, ao voltar para a frente e ao voltar a rede — `recarregarPacote`, só reabre quando os bytes mudam
+  (`mesmosBytes`), porque os `.bin` ficam fora do manifesto e a atualização do app não os traz; sem bússola, o rumo vem do
+  GPS a cada leitura em movimento e expira 20 s parado — `direcaoPeloGps` em `logica.js`; o SMS e o SOS dizem a hora da
+  leitura do GPS — `posT`, com "há N min" quando passa de 5 min), `icones.js` = ícones SVG montados
   pelo DOM. A aba Agora é desenhada pelo cenário (abaixo). Tema claro de alto contraste ou grafite seguindo o celular,
   `data-tema` fixa (ajustes). Configuração (casa, contatos, bússola, tema, esquecer senha) fica fora da tela de crise.
 - Por crise e por contexto (11/2026, fases 1–3 de "repensar o Modo Rua"):
@@ -46,7 +50,16 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
     rural — as duas últimas só ajustam) e ordena; `plano()` devolve UMA decisão: abrigo no ponto preferido mais perto
     (casa ganha a ≤ 500 m), casa com luz, lugar 24 h (dos tipos da ficha, senão qualquer) quando vai escurecer antes de
     chegar e a casa fica a > 30 min, carona; apagão prefere 24 h (gerador) se a ≤ 1,5× do mais perto; rural conta de
-    carro.
+    carro. Prazo do abrigo (11/2026): tempestade (`eta`) e chuva (`t` do pico; começa até 1 h antes) dão um prazo
+    (`prazoMin`); casa ou lugar da lista que não se alcança dentro dele não serve, e o plano vira `abrigo_agora` ("entre
+    agora no prédio firme mais próximo", com o lugar da lista e o tempo até ele, sem botão Ir) — antes mandava andar
+    2 km com a tempestade em cima. Sem prazo (chuva de pacote antigo, aviso), como antes.
+    Nível de agir (11/2026, decisão do usuário): condição abaixo de `nivelDeAgir(ficha)` — nível 0 (notícia de greve,
+    escuro sem crise) ou aviso de Atenção (`abrigoDesde: 2`: amarelo cobre área enorme por 24–48 h) — vira plano
+    `acompanhar`: informa ("Transporte parado: decida cedo…", "Acompanhe o aviso oficial…", "Já escureceu: volte por
+    ruas iluminadas…; a pé passa de 30 min: prefira transporte ou carona") e mostra a casa com o Ir, sem "vá para casa
+    agora" nem lugar 24 h. O anoitecer só tem nível 1 junto de uma crise ativa (condição que decide com nível ≥ 1); sozinho
+    é 0, porque acontece toda noite fora de casa. O cartão usa `acaoDe(c)` (aviso de Atenção: `acaoAtencao`).
   - **Aba Agora:** faixa (nível do cenário; frase do diagnóstico, ou do item quando a `situacao` não cobre, ex.: calor,
     ou do anoitecer), "Seu plano" com o botão Ir, até 3 cartões de condição (ação, detalhe da crise — gerador, terminal,
     pico, eventos, escuro — e "Como agir" abrindo o guia), notas para os modificadores e só os blocos relevantes (casa;

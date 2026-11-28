@@ -365,9 +365,10 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         m = sonda.ultima
         if m and not loc["cinturao_cobre"]:
             m = {**m, "etice": []}  # servidores da ETICE so interessam a quem esta no Ceara
-        return {"agora": m, **loc, "cinturao": cint or None, "espaco": sonda.espaco, "ip": sonda.ip, "historico": hist,
-                "nivel": m and conectividade.nivel_conectividade(m, loc["regional"], cint or None, sonda.espaco),
-                "resumo": m and conectividade.resumo(m, loc["regional"], cint or None, sonda.espaco)}
+        esp = conectividade.espaco_no_ponto(sonda.espaco, la, lo)  # tempestade G pesa pela latitude geomagnetica do ponto
+        return {"agora": m, **loc, "cinturao": cint or None, "espaco": esp, "ip": sonda.ip, "historico": hist,
+                "nivel": m and conectividade.nivel_conectividade(m, loc["regional"], cint or None, esp),
+                "resumo": m and conectividade.resumo(m, loc["regional"], cint or None, esp)}
 
     @app.get("/api/infraestrutura", response_model=InfraCard)
     def infraestrutura_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),

@@ -59,7 +59,10 @@ ROTULO = {VERDE: "Normal", AMARELO: "Atenção", LARANJA: "Alerta", VERMELHO: "P
 ESCALA = 4                            # versao da escala: vai no pacote do celular e marca a migracao dos bancos
 
 LIMIAR = {
-    "escala_noaa": (2, 3, 4),     # maior escala R/S/G (NOAA): >=2 atencao, >=3 alerta, >=4 perigo
+    "escala_noaa": (2, 3, 4),     # maior escala R/S (NOAA): >=2 atencao, >=3 alerta, >=4 perigo
+    # escala G (tempestade geomagnetica) depende da latitude geomagnetica do ponto (G_LATITUDE_MAG):
+    "escala_g_faixa": (1, 3, 4),  # o ponto esta na faixa que a tempestade alcanca: G1 atencao, G3 alerta, G4 perigo
+    "escala_g_fora": (3, 4, None),  # fora dela so sobra o efeito global: G3 GPS/HF intermitentes, G4 GPS degradado por horas
     "chuva_dia_mm": (50, 100),    # chuva prevista em 24 h
     "rajada_kmh": (60, 90),
     "sensacao_c": (41, 46),
@@ -70,6 +73,12 @@ LIMIAR = {
     "voos_queda": 0.30,           # trafego < 30% da mediana do mesmo horario
     "voos_min_amostras": 10,
 }
+
+# Clima espacial: ate onde cada degrau G da NOAA chega (latitude geomagnetica, graus) pela tabela NOAA Space Weather
+# Scales (aurora e efeitos na rede eletrica); abaixo disso G1/G2 nao mudam nada no chao.
+G_LATITUDE_MAG = {1: 60, 2: 55, 3: 50, 4: 45, 5: 40}
+G_NOME = {1: "menor", 2: "moderada", 3: "forte", 4: "severa", 5: "extrema"}
+POLO_GEOMAGNETICO = (80.8, -72.7)    # polo norte do dipolo (IGRF, 2025); aproximacao de dipolo, erro de poucos graus
 
 # Noticias (app/noticias.py): cidade e pais vem do Google News pela posicao; estes sao os feeds do "mundo"
 FEEDS = [  # (nome, url, idioma)

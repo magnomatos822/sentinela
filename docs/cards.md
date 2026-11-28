@@ -67,7 +67,12 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   que há em estoque, então cada consulta grava um snapshot em `saude_estoque` no SQLite e o sinal é a queda de
   produtos distintos frente à posição guardada ≥ 3 semanas antes); surtos OMS; pólen só Europa; o UV detalhado
   fica em Tempo) · Conectividade e
-  infraestrutura (clima espacial NOAA; "Serviços essenciais" no topo = quadro que junta energia, água, internet da
+  infraestrutura (clima espacial NOAA: escalas R/S/G, Kp e previsão de G em `conectividade.espaco()`, global, sem nível;
+  o nível é do ponto em `espaco_no_ponto`: R e S pela régua `escala_noaa`, G pela latitude geomagnética do ponto (dipolo,
+  `POLO_GEOMAGNETICO`) contra o alcance de cada degrau da tabela da NOAA (`G_LATITUDE_MAG`: G1 60°, G2 55°, G3 50°, G4
+  45°, G5 40°); dentro do alcance `escala_g_faixa` (G1 atenção, G3 alerta, G4 perigo), fora só o efeito global
+  `escala_g_fora` (G3 atenção, G4 alerta); tempestade em curso sem efeito no ponto aparece por extenso no resumo e na
+  linha do bloco Internet, "sem efeito aqui"; "Serviços essenciais" no topo = quadro que junta energia, água, internet da
   região e farmácia municipal do card Saúde, sem mudar nível; `/api/infraestrutura?lat&lon`, `app/infraestrutura.py`,
   queda de tráfego de internet = Cloudflare Radar (`app/radar.py`, bloco `radar`, global, token `CLOUDFLARE_RADAR_TOKEN`):
   o Radar não marcou nenhuma queda no Brasil em 52 semanas (11/2026), então há um detector próprio — série HTTP por hora

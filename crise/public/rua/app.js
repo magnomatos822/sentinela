@@ -1,6 +1,6 @@
 // Modo Rua · app: abas (#agora #perto #viagem #guias #sos #ajustes), senha, GPS, bussola, vigia e acoes.
 // O desenho de cada aba esta em telas.js (funcoes puras, testadas); aqui ficam os efeitos.
-import { ajustesContexto, contexto, direcaoDoQuaternion, direcaoDoSensor, distanciaKm, mediaCircular } from "./logica.js";
+import { ajustesContexto, contexto, direcaoDoQuaternion, direcaoDoSensor, direcaoPeloGps, distanciaKm, mediaCircular } from "./logica.js";
 import { FICHAS } from "./cenarios.js";
 import { limparFeito } from "./adiante.js";
 import { apagarMapa, avisoRede, baixarMapa, lerMeta, planoDaArea } from "./mapa-offline.js";
@@ -12,6 +12,19 @@ import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderS
 import { montarViagem, planejarCaminho } from "./viagem-ui.js";
 
 export const ABAS = ["agora", "perto", "viagem", "guias", "sos", "ajustes"];
+export const RECARREGAR_PACOTE_MS = 5 * 60000;   // o pacote sai a cada 15 min; 5 min = no maximo ~5 min de atraso
+
+/** Mesmo conteudo? (ArrayBuffer do v2/v3 ou objeto do retrato v1; null = ausente). */
+export function mesmosBytes(a, b) {
+  if (a == null || b == null) return a == b;
+  if (a instanceof ArrayBuffer && b instanceof ArrayBuffer) {
+    if (a.byteLength !== b.byteLength) return false;
+    const x = new Uint8Array(a), y = new Uint8Array(b);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+    return true;
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
+}
 export const abaDoHash = (h) => { const a = String(h || "").replace(/^#/, ""); return ABAS.includes(a) ? a : "agora"; };
 
 /** Para onde o "‹" do cabecalho leva: no servidor de casa (/crise/rua/) ha o painel; no Firebase (/rua/), o retrato. */
@@ -52,7 +65,7 @@ export async function iniciar(doc = document) {
   const navegacaoSalva = ler(ARMAZEM.navegacao);
   const navegacao = navegacaoSalva && navegacaoSalva.destino ? { ...navegacaoSalva, modo: null, rota: null, carregando: false, erro: null }
     : navegacaoSalva ? { destino: navegacaoSalva, modo: null, rota: null, carregando: false, erro: null } : null;
-  const estado = { r: null, vigia: null, vigiaErro: null, pos: null, precisao: null, direcao: null, bussolaFonte: null, online: navigator.onLine,
+  const estado = { r: null, vigia: null, vigiaErro: null, pos: null, posT: null, precisao: null, direcao: null, direcaoT: null, bussolaFonte: null, online: navigator.onLine,
     perto: ler(ARMAZEM.perto), casaPropria: ler(ARMAZEM.casa), contatos: ler(ARMAZEM.contatos) || [], tema: ler(ARMAZEM.tema) || "auto",
     navegacao, acesso: ler(ARMAZEM.acesso), filtro: null, aberto: null, guia: null, lembrada: false, agora: Date.now(),
     velocidade: null, velocidadeT: null, gpsPreciso: null, declinacao: null, feito: limparFeito(ler(ARMAZEM.feito)),
@@ -144,6 +157,23 @@ export async function iniciar(doc = document) {
     estado.vigia = r.vigia; estado.vigiaErro = r.erro;
     desenhar();
   };
+  // pacote da casa com o app aberto: antes so era lido ao abrir a pagina (os .bin ficam fora do manifesto, entao a
+  // atualizacao do app nao recarrega). Revalida a cada 5 min, ao voltar para a frente e ao voltar a rede: 304 sem corpo
+  // quando nada mudou; sem rede o service worker devolve a copia guardada (bytes iguais = nada a fazer).
+  let recarregando = false;
+  const recarregarPacote = async () => {
+    if (!chave || !pacote || recarregando || globalThis.RETRATO) return;
+    recarregando = true;
+    try {
+      const novo = await pacotesRetrato(globalThis.fetch, u);
+      if (!mesmosBytes(novo.estado, pacote.estado) || !mesmosBytes(novo.pontos, pacote.pontos)) {
+        estado.r = await abrirTudo(novo, chave);   // senha trocada: falha e fica com o que tem
+        pacote = novo;
+        desenhar();
+      }
+    } catch { /* sem rede ou servidor fora: segue com o pacote atual */ }
+    recarregando = false;
+  };
   const mostrar = () => {
     entrada.hidden = true; casca.hidden = false;
     const conta = estado.r && estado.r.usuario;
@@ -192,6 +222,11 @@ export async function iniciar(doc = document) {
   });
 
   // --- GPS (baixa precisao, leitura reaproveitada por 1 min: economia de bateria) ----------------------------
+  // sem bussola, o rumo vem do GPS a cada leitura em movimento e expira parado (antes ficava preso na 1a leitura)
+  const rumoGps = (coords, t) => {
+    const r = direcaoPeloGps({ direcao: estado.direcao, fonte: estado.bussolaFonte, t: estado.direcaoT }, coords, t);
+    estado.direcao = r.direcao; estado.bussolaFonte = r.fonte; estado.direcaoT = r.t;
+  };
   let ultimaBusca = 0;
   let anterior = null;   // ultima leitura, para a velocidade quando o aparelho nao informa
   const aoPosicao = (p) => {
@@ -202,10 +237,8 @@ export async function iniciar(doc = document) {
       else if (anterior && t - anterior.t >= 1000) estado.velocidade = (distanciaKm(anterior, estado.pos) / ((t - anterior.t) / 3600000));
       anterior = { ...estado.pos, t };
       estado.velocidadeT = t;
-      if (estado.direcao == null && typeof p.coords.heading === "number" && p.coords.heading >= 0) {
-        estado.direcao = p.coords.heading;
-        estado.bussolaFonte = "GPS em movimento";
-      }
+      estado.posT = t;   // hora da leitura: o SMS diz de quando e a posicao
+      rumoGps(p.coords, t);
       const casa = estado.casaPropria || (estado.r && estado.r.rua && estado.r.rua.casa);
       // longe da casa (fora do pacote) ou no rural: busca pontos com a caixa e o intervalo do contexto (rural 10 km / 60 min);
       // no rural perto da casa, completa o pacote em vez de trocar. No rural, tambem o acesso pavimentado mais proximo.
@@ -433,8 +466,10 @@ export async function iniciar(doc = document) {
     desenhar(true);
   });
   window.addEventListener("hashchange", () => { estado.guia = null; window.scrollTo(0, 0); desenhar(true); });
-  window.addEventListener("online", () => { estado.online = true; desenhar(); atualizarVigia(); });
+  window.addEventListener("online", () => { estado.online = true; desenhar(); atualizarVigia(); recarregarPacote(); });
   window.addEventListener("offline", () => { estado.online = false; desenhar(); });
-  setInterval(() => desenhar(), 30000);   // contagem do por do sol
+  doc.addEventListener("visibilitychange", () => { if (doc.visibilityState === "visible") recarregarPacote(); });
+  setInterval(() => { rumoGps(null, Date.now()); desenhar(); }, 30000);   // contagem do por do sol; rumo do GPS parado expira
   setInterval(atualizarVigia, 10 * 60000);
+  setInterval(recarregarPacote, RECARREGAR_PACOTE_MS);
 }

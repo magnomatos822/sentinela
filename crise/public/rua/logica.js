@@ -162,14 +162,33 @@ export function guiasPara(diag, l, agora = Date.now(), semRede = false) {
   return [...new Set(g)];
 }
 
-/** Texto do SMS (posicao com 4 casas, ~10 m: e para a familia, nao para um servico de terceiros). */
-export function textoSms(tipo, pos, agora = Date.now(), extra = null) {
-  const h = new Date(agora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+/** Texto do SMS (posicao com 4 casas, ~10 m: e para a familia, nao para um servico de terceiros). A hora da posicao e
+ * a da leitura do GPS (`posT`), nao a de agora: dentro de um predio a ultima leitura pode ter dezenas de minutos. */
+export const SMS_POSICAO_VELHA_MIN = 5;
+export function textoSms(tipo, pos, agora = Date.now(), extra = null, posT = null) {
+  const hm = (ms) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   const inicio = tipo === "ajuda" ? "PRECISO DE AJUDA." : "Estou bem.";
   const fim = extra ? ` ${extra}` : "";   // ex.: acesso pavimentado mais proximo, para quem vem buscar
-  if (!pos) return `${inicio} (${h}, sem localização no momento)${fim}`;
+  if (!pos) return `${inicio} (${hm(agora)}, sem localização no momento)${fim}`;
   const ll = `${pos.lat.toFixed(4)},${pos.lon.toFixed(4)}`;
-  return `${inicio} Minha posição às ${h}: ${ll} https://maps.google.com/?q=${ll}${fim}`;
+  const lida = Number.isFinite(posT) ? Math.min(posT, agora) : agora;
+  const idade = Math.round((agora - lida) / 60000);
+  const velha = idade > SMS_POSICAO_VELHA_MIN ? ` (há ${duracao(idade)})` : "";
+  return `${inicio} Minha posição às ${hm(lida)}${velha}: ${ll} https://maps.google.com/?q=${ll}${fim}`;
+}
+
+/** Rumo pelo GPS (so quando nao ha bussola): o `heading` vale enquanto a pessoa anda; parada, o GPS nao informa e o
+ * rumo antigo expira em GPS_RUMO_VALIDO_MS (a seta volta a ser relativa ao norte, com o "N", em vez de mentir).
+ * Leitura de bussola (fonte que nao e o GPS) sempre manda. `atual` = {direcao, fonte, t}; `coords` null so expira. */
+export const FONTE_GPS = "GPS em movimento";
+export const GPS_RUMO_VALIDO_MS = 20000;
+export function direcaoPeloGps(atual, coords, t) {
+  if (atual.fonte && atual.fonte !== FONTE_GPS) return atual;
+  const h = coords && coords.heading, v = coords && coords.speed;
+  const valido = typeof h === "number" && Number.isFinite(h) && h >= 0 && !(typeof v === "number" && v < 0.5);
+  if (valido) return { direcao: h, fonte: FONTE_GPS, t };
+  if (atual.fonte === FONTE_GPS && t - (atual.t ?? 0) > GPS_RUMO_VALIDO_MS) return { direcao: null, fonte: null, t: null };
+  return atual;
 }
 
 /** Link sms: para varios numeros ("?&body=" funciona no Android e no iPhone). */
