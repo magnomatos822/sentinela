@@ -14,7 +14,7 @@ export interface Eu { id: number; login: string; nome: string; admin: boolean }
 export interface Convite { id: number; admin: boolean; criado: string; expira: string; link?: string }
 export interface Membro { id: number; login: string; nome: string; admin: boolean; criado: string }
 
-async function pedir<T>(url: string, metodo = "GET", corpo?: unknown): Promise<T> {
+export async function pedir<T>(url: string, metodo = "GET", corpo?: unknown): Promise<T> {
   const r = await fetch(url, { method: metodo, credentials: "same-origin",
     headers: { Accept: "application/json", ...(corpo !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: corpo !== undefined ? JSON.stringify(corpo) : undefined });

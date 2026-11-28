@@ -13,7 +13,7 @@ de produto ou implementação.
 Regras:
 
 1. **Nunca fixe cidade, estado ou país no código.** Nada de "Fortaleza", "Ceará", coordenadas, fuso ou
-   aeroporto embutidos em lógica, filtros ou textos. Valores do `.env` (`CASA_LAT`/`CASA_LON`) são só a
+   aeroporto embutidos em lógica, filtros ou textos. Valores do `.env` ou da página Instalação (`CASA_LAT`/`CASA_LON`) são só a
    reserva quando não há posição do navegador nem lugar escolhido; o painel chama isso de "posição aproximada" e nunca
    mostra ".env" ao usuário (é detalhe de instalação).
 2. **A posição vem do navegador** (Geolocation API, pedida ao abrir: é o padrão) **ou de um lugar escolhido pelo

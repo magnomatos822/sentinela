@@ -360,3 +360,75 @@ ESTACOES_RAJADA_KMH = (40, 60, 100)   # rajada medida: a regua dos avisos do INM
 ESTACOES_CHUVA_1H_MM = (20, 30, 60)    # chuva medida em 1 h: a mesma regua (20-30, 30-60, > 60 mm/h)
 ESTACOES_MAX_IDADE_S = 5400            # leitura mais velha que 1 h 30 nao conta como "agora"
 ESTACOES_CONFIRMA_KM = 30             # estacao ate isso da borda da celula confirma a tempestade
+
+
+# --- configuracao da instalacao editada no painel (pagina Instalacao, so administrador) -------------------------------
+# So o que nao e segredo e que so o backend le: segredos (CASAS_CHAVE, SENTINELA_INTERNO, chaves de API, credencial do
+# Firebase) e o que outros containers leem (Firebase, vigia, Drive, porta, HD) continuam no .env. O valor salvo no banco
+# (tabela `instalacao`, app/instalacao.py) vale por cima do .env e e aplicado AQUI, uma vez, antes dos outros modulos
+# importarem as constantes (`from .config import CASA_LAT`): por isso uma mudanca so vale depois de reiniciar o backend.
+# (chave, tipo, minimo, maximo, rotulo, ajuda)
+INSTALACAO_CAMPOS = (
+    ("CASA_LAT", float, -90, 90, "Posição aproximada: latitude",
+     "Usada só quando a pessoa não dá a posição do navegador nem escolhe um lugar; também é o ponto da coleta de 15 min. "
+     "Nunca é a casa de uma conta."),
+    ("CASA_LON", float, -180, 180, "Posição aproximada: longitude", "Junto com a latitude."),
+    ("RADAR_KM", float, 5, RAIO_MAX_KM, "Raio do radar de aeronaves (km)", "Raio padrão do mapa de aeronaves no painel."),
+    ("INTERVALO_MIN", int, 5, 120, "Coleta geral (min)", "Intervalo da coleta da posição aproximada (cards-base e rede)."),
+    ("CASAS_INTERVALO_MIN", int, 15, 240, "Coleta das casas (min)",
+     "Intervalo do ciclo das casas das contas. 30 min cabe na cota grátis do TomTom."),
+    ("NTFY_TOPIC", str, 0, 64, "Tópico ntfy da posição aproximada",
+     "Alerta no celular para o ponto da coleta geral (cada conta tem o próprio tópico em Alertas). Vazio desliga."),
+    ("SENTINELA_URL", str, 0, 200, "Endereço público do painel",
+     "Usado nos links de convite e de alertas (ex.: https://sentinela.exemplo.ts.net). Vazio usa o endereço do pedido."),
+)
+_INSTALACAO_FORMATO = {"NTFY_TOPIC": r"[A-Za-z0-9_-]*", "SENTINELA_URL": r"(https://[A-Za-z0-9.-]+(:\d+)?(/[^\s]*)?)?"}
+
+
+def converter_instalacao(chave, texto):
+    """Texto -> valor validado do campo (ValueError com mensagem para a tela)."""
+    campo = next((c for c in INSTALACAO_CAMPOS if c[0] == chave), None)
+    if not campo:
+        raise ValueError(f"campo desconhecido: {chave}")
+    _, tipo, minimo, maximo, rotulo, _ = campo
+    texto = str(texto).strip()
+    if tipo is str:
+        if len(texto) > maximo or not __import__("re").fullmatch(_INSTALACAO_FORMATO.get(chave, r".*"), texto):
+            raise ValueError(f"{rotulo}: formato inválido")
+        return texto
+    try:
+        v = tipo(float(texto.replace(",", "."))) if tipo is int else float(texto.replace(",", "."))
+    except ValueError:
+        raise ValueError(f"{rotulo}: precisa ser um número") from None
+    if tipo is int and float(texto.replace(",", ".")) != v:
+        raise ValueError(f"{rotulo}: precisa ser um número inteiro")
+    if not (minimo <= v <= maximo):
+        raise ValueError(f"{rotulo}: entre {minimo} e {maximo}")
+    return v
+
+
+# padrao da instalacao (.env ou o valor do codigo), guardado antes de aplicar o banco: a pagina mostra e "voltar ao padrao"
+INSTALACAO_PADRAO = {c[0]: globals()[c[0]] for c in INSTALACAO_CAMPOS}
+INSTALACAO_APLICADA = {}   # o que veio do banco nesta inicializacao (o "em uso")
+
+
+def _aplicar_instalacao():
+    if os.environ.get("SENTINELA_LER_INSTALACAO", "1") == "0" or not os.path.exists(DB_PATH):
+        return
+    import sqlite3
+    try:
+        con = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=2)
+        try:
+            linhas = con.execute("SELECT chave, valor FROM instalacao").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return   # banco novo (sem a tabela) ou ocupado: fica o .env
+    for chave, texto in linhas:
+        try:
+            globals()[chave] = INSTALACAO_APLICADA[chave] = converter_instalacao(chave, texto)
+        except ValueError:
+            pass   # valor que deixou de ser valido (limite mudou): fica o padrao
+
+
+_aplicar_instalacao()

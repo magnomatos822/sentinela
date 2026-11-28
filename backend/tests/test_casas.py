@@ -44,13 +44,30 @@ def test_ponto_cifrado_e_amarrado_a_conta():
     c.close()
 
 
+def test_chave_trocada_vale_como_sem_casa_e_recadastro_sobrescreve(monkeypatch):
+    c = casas.con()
+    casas.salvar(c, 1, "Casa", -3.72, -38.54)
+    monkeypatch.setattr(config, "CASAS_CHAVE", base64.urlsafe_b64encode(bytes(range(1, 33))).decode())   # chave nova
+    assert casas.obter(c, 1) is None                    # nao estoura: o painel mostra "Onde fica sua casa?"
+    assert casas.todas(c) == []
+    assert casas.salvar(c, 1, "Casa", -3.73, -38.53)["lat"] == -3.73   # recadastro com a chave nova
+    assert len(casas.todas(c)) == 1
+    c.close()
+
+
 def test_sem_chave_ou_ponto_invalido(monkeypatch):
     c = casas.con()
     with pytest.raises(casas.ErroCasa, match="fora do mapa"):
         casas.salvar(c, 1, "x", 95, 0)
     monkeypatch.setattr(config, "CASAS_CHAVE", "")
-    with pytest.raises(casas.ErroCasa, match="CASAS_CHAVE"):
+    with pytest.raises(casas.ErroCasa, match="ainda não foi ativado neste servidor") as e:
         casas.salvar(c, 1, "x", 1, 1)
+    assert "CASAS_CHAVE" not in str(e.value) and ".env" not in str(e.value)   # detalhe de instalacao so no log
+    for ruim in ("curta", "!!!nao-e-base64!!!"):
+        monkeypatch.setattr(config, "CASAS_CHAVE", ruim)
+        with pytest.raises(casas.ErroCasa, match="problema de configuração") as e:
+            casas.salvar(c, 1, "x", 1, 1)
+        assert "CASAS_CHAVE" not in str(e.value)
     c.close()
 
 

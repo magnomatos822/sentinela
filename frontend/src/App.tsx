@@ -10,6 +10,7 @@ import { ProvedorLocalizacao, useLocal } from "./localizacao";
 import { VisaoGeral, idAba } from "./componentes/VisaoGeral";
 import { useHashAba } from "./useHashAba";
 import { AceitarConvite, Entrar, PaginaAlertas, Pessoas, useConta, type Eu } from "./conta";
+import { PaginaInstalacao } from "./componentes/Instalacao";
 import { PaginaModoRua } from "./modoRua";
 import { novos, useVersaoCiencia } from "./ciencia";
 import { motivos, validos } from "./visao";
@@ -88,6 +89,7 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
             : `${loc.fonte === "navegador" ? "sua posição" : "posição aproximada"}${loc.local?.pais ? ` (${loc.local.pais.nome})` : ""}`}
           pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} offline={!!offline} />
         {eu?.admin && window.location.hash === "#pessoas" ? <Pessoas eu={eu} />
+          : eu?.admin && window.location.hash === "#instalacao" ? <PaginaInstalacao />
           : eu && window.location.hash === "#alertas" ? <PaginaAlertas temCasa={!!loc.casa} />
           : eu && window.location.hash === "#modo-rua" ? <PaginaModoRua temCasa={!!loc.casa} senhaConta={senhaSessao} /> : setor ? <Setor setor={setor} avisos={avisos} tempo={tempo} saude={saude} riscos={riscos} mar={mar} conectividade={conect} infra={infra} noticias={noticias} tendencias={tendencias} economia={economia} municipal={municipal} tempestade={tempestade} alagamentos={alagamentos} padrao={!loc.ponto} ancora={ancora} /> : <VisaoGeral estado={estado} ponto={loc.ponto} pos={loc.fonte === "navegador" ? loc.ponto : null} casa={loc.casa} ancora={ancora} lugar={loc.lugar ? loc.lugar.nome : "minha"}
           cards={cards} />}

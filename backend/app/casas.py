@@ -9,6 +9,7 @@
 - Cada conta precisa indicar a propria casa; o `.env` nunca preenche uma casa de pessoa.
 """
 import base64
+import logging
 import os
 import sqlite3
 import threading
@@ -18,6 +19,8 @@ from datetime import datetime, timedelta, timezone
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import banco, config
+
+log = logging.getLogger("sentinela")
 
 NOME_MAX = 40
 CONTEXTOS = ("avisos", "clima", "mar", "riscos", "saude", "conectividade", "economia")
@@ -48,12 +51,18 @@ def con():
 
 # --- cifra do ponto ------------------------------------------------------------------------------
 def _chave():
+    # a tela nunca mostra detalhe de instalacao (nome de variavel, .env): o motivo tecnico vai so para o log
     k = config.CASAS_CHAVE
     if not k:
-        raise ErroCasa("CASAS_CHAVE não configurada no servidor")
-    chave = base64.urlsafe_b64decode(k + "=" * (-len(k) % 4))
+        log.error("casas: CASAS_CHAVE vazia no .env; gere 32 bytes em base64url (docs/contas.md)")
+        raise ErroCasa("O cadastro de casa ainda não foi ativado neste servidor. Avise quem administra o Sentinela.")
+    try:
+        chave = base64.urlsafe_b64decode(k + "=" * (-len(k) % 4))
+    except ValueError:
+        chave = b""
     if len(chave) != 32:
-        raise ErroCasa("CASAS_CHAVE inválida (precisa de 32 bytes)")
+        log.error("casas: CASAS_CHAVE inválida no .env (precisa de 32 bytes em base64url)")
+        raise ErroCasa("O cadastro de casa está com um problema de configuração neste servidor. Avise quem administra o Sentinela.")
     return chave
 
 
@@ -93,7 +102,15 @@ def obter(c, usuario_id):
     row = c.execute("SELECT * FROM casas WHERE usuario_id=?", (usuario_id,)).fetchone()
     if not row:
         return None
-    lat, lon = decifrar_ponto(row["ponto"], usuario_id)
+    try:
+        lat, lon = decifrar_ponto(row["ponto"], usuario_id)
+    except ErroCasa:
+        raise   # sem chave ou chave invalida: a tela diz que o cadastro nao esta ativo
+    except Exception:
+        # gravada com outra CASAS_CHAVE (chave trocada): como `todas`, vale como sem casa; a pessoa cadastra de novo e o
+        # salvar sobrescreve
+        log.warning("casas: casa da conta %s nao abre com a CASAS_CHAVE atual (chave trocada); precisa recadastrar", usuario_id)
+        return None
     return {"nome": row["nome"], "lat": lat, "lon": lon, "atualizado": row["atualizado"]}
 
 

@@ -1,8 +1,10 @@
+import os
 import sqlite3
 
 import pytest
 
-from app import config
+os.environ.setdefault("SENTINELA_LER_INSTALACAO", "0")   # antes do import: o config.py nao le o banco real da maquina
+from app import config  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

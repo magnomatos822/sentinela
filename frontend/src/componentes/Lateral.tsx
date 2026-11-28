@@ -228,6 +228,7 @@ export function Lateral({ estado, aba, eu = null }: { estado: Estado; aba: strin
           <span className="conta-acoes">
             <a href="#alertas">Alertas</a>
             {eu.admin && <a href="#pessoas">Pessoas</a>}
+            {eu.admin && <a href="#instalacao">Instalação</a>}
             <button type="button" onClick={() => { void sair(); }}>Sair</button>
           </span>
         </div>

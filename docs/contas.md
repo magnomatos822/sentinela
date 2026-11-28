@@ -20,6 +20,14 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
 - Acesso de fora: Tailscale Funnel (`docker compose --profile publico up -d`, `publico/funnel.json`, `TS_AUTHKEY`),
   endereço fixo `https://<TS_NOME>.<rede>.ts.net` sem domínio; `SENTINELA_URL` monta os links de convite.
 - Nos testes, `conftest` desliga o login (`config.EXIGIR_LOGIN = False`); os testes de contas ligam.
+- Instalação (`#instalacao`, só administrador; `app/instalacao.py`, `componentes/Instalacao.tsx`): configuração que não é
+  segredo e que só o backend lê (`config.INSTALACAO_CAMPOS`: posição aproximada, raio do radar, intervalos, tópico ntfy
+  global, endereço público) fica na tabela `instalacao` por cima do `.env`. O `config.py` aplica o banco uma vez, ao
+  importar (os módulos fazem `from .config import X`), então salvar só grava e "Aplicar agora" reinicia o backend
+  (`POST /api/instalacao/reiniciar`: encerra o processo e o Docker sobe de novo). Tudo ou nada na gravação; latitude e
+  longitude andam juntas; número vazio volta ao padrão. Segredos (`CASAS_CHAVE`, `SENTINELA_INTERNO`, chaves de API,
+  credencial do Firebase) e o que outros containers leem (Firebase, vigia, Drive, porta, HD) continuam no `.env`: a
+  tabela vai nas réplicas. Nos testes, `SENTINELA_LER_INSTALACAO=0` (conftest) impede ler o banco da máquina.
 - Casa por pessoa (U2, `app/casas.py`): uma casa por conta, ponto cifrado (AES-256-GCM, associado ao id da conta) com
   `CASAS_CHAVE` do `.env`, que não vai nas réplicas — perdê-la obriga a recadastrar as casas. Rotas `GET/PUT/DELETE
   /api/conta/casa` só da própria conta (não existe rota para ver a casa de outra pessoa). Ciclo de casas em thread a cada

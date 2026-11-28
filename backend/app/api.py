@@ -15,7 +15,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from . import config
-from . import aeronaves, alagamentos, nuvens, tempestade as tempestade_, avisos, backup, banco, cache, chuva_radar, ciclo, raios, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, alertas, casas, contas, noticias, pacotes, lugares, observatorio, riscos, saude, tempo, tendencias
+from . import aeronaves, alagamentos, nuvens, tempestade as tempestade_, avisos, backup, banco, cache, chuva_radar, ciclo, raios, crise, conectividade, economia, embarcacoes, infraestrutura, local, mar, alertas, casas, contas, instalacao, noticias, pacotes, lugares, observatorio, riscos, saude, tempo, tendencias
 from .coletores import VETORES
 from .config import (CASA_LAT, CASA_LON, INTERVALO_MIN, RADAR_KM, RAIO_MAX_KM, RAIO_NM, ROTULO)
 from .modelos import (Aeronaves, Avisos, Conectividade, Embarcacoes, Estado, HistoricoNiveis, InfraCard, NoticiasCard, ServicosPerto, LocalUsuario, MarCosta, RiscosCard, Saude,
@@ -100,7 +100,7 @@ class Monitor:
 LIVRES = {"/api/saude", "/api/conta/entrar", "/api/conta/eu", "/api/conta/sair"}
 LIVRES_PREFIXO = "/api/conta/convite/"
 ADMIN = ("/api/coletar", "/api/cache", "/api/backup", "/api/relatorio-crise", "/api/publicacao/", "/api/conta/convites",
-         "/api/conta/usuarios")
+         "/api/conta/usuarios", "/api/instalacao")
 INTERNOS = ("/api/relatorio-crise", "/api/publicacao/", "/api/pacote/")   # aceitam a chave interna (publicador, kit)
 
 
@@ -270,6 +270,42 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         finally:
             c.close()
         return {"ok": True}
+
+    # --- instalacao (so administrador): configuracao que nao e segredo, no banco por cima do .env ---------------------
+    @app.get("/api/instalacao")
+    def instalacao_ver():
+        c = instalacao.con()
+        try:
+            return instalacao.listar(c)
+        finally:
+            c.close()
+
+    @app.put("/api/instalacao")
+    def instalacao_salvar(request: Request, valores: dict = Body(..., embed=True)):
+        c = instalacao.con()
+        try:
+            u = getattr(request.state, "usuario", None)   # sem login (testes): sem autor
+            return instalacao.salvar(c, valores, u["login"] if u else None)
+        except instalacao.ErroInstalacao as e:
+            raise HTTPException(422, str(e))
+        finally:
+            c.close()
+
+    @app.post("/api/instalacao/padrao")
+    def instalacao_padrao(chaves: list[str] = Body(..., embed=True)):
+        validas = {cp[0] for cp in config.INSTALACAO_CAMPOS}
+        if not chaves or any(k not in validas for k in chaves):
+            raise HTTPException(422, "campo desconhecido")
+        c = instalacao.con()
+        try:
+            return instalacao.voltar_padrao(c, chaves)
+        finally:
+            c.close()
+
+    @app.post("/api/instalacao/reiniciar")
+    def instalacao_reiniciar():
+        instalacao.reiniciar()
+        return {"ok": True, "detail": "reiniciando: o painel volta em alguns segundos"}
 
     @app.get("/api/conta/usuarios")
     def usuarios_lista():

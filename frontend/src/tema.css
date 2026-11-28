@@ -519,8 +519,9 @@ display:grid;grid-template-columns:repeat(5,1fr);gap:3px;list-style:none;margin:
 /* ver outro lugar */
 .loc.outro .loc-val{color:var(--n1)}
 .loc-outro{display:flex;flex-direction:column;gap:4px;margin-top:6px}
-.loc-busca{display:flex;gap:4px}
-.loc-busca input{border-radius:var(--raio-p);flex:1;min-width:0;font:var(--fs-2) var(--fonte);padding:6px 8px;background:var(--sup2);color:var(--texto);border:1px solid var(--linha)}
+/* barra estreita (celular, ~220 px): o campo pede ~10rem para o placeholder caber; sem espaco, o botao desce de linha */
+.loc-busca{display:flex;flex-wrap:wrap;gap:4px}
+.loc-busca input{border-radius:var(--raio-p);flex:1 1 10rem;min-width:0;font:var(--fs-2) var(--fonte);padding:6px 8px;background:var(--sup2);color:var(--texto);border:1px solid var(--linha)}
 .loc-busca button,.loc .loc-recentes button,.loc .loc-lista button{margin-top:0}
 .loc-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
 .loc .loc-lista button{align-self:stretch;width:100%;text-align:left;text-transform:none;letter-spacing:0;font:var(--fs-2) system-ui,sans-serif}
@@ -544,6 +545,14 @@ border:1px solid var(--n1);background:var(--n1-bg);color:var(--n1);font:600 var(
 .pessoas-link{border-radius:var(--raio-p);display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--linha);background:var(--sup2)}
 .pessoas-link code{font:var(--fs-2) var(--fonte);word-break:break-all;color:var(--texto)}
 .pessoas-lista{list-style:none;margin:6px 0 14px;padding:0;display:flex;flex-direction:column;gap:6px}
+/* Instalacao (#instalacao, so administrador): um campo por linha, cabe em 320 px */
+.instalacao-form{display:flex;flex-direction:column;gap:14px;margin:10px 0;max-width:560px}
+.instalacao-campo{display:flex;flex-direction:column;gap:4px}
+.instalacao-campo label{font:600 var(--fs-2) var(--fonte);color:var(--texto)}
+.instalacao-campo input{border-radius:var(--raio-p);font:var(--fs-2) var(--fonte);padding:6px 8px;background:var(--sup2);color:var(--texto);border:1px solid var(--linha);min-width:0}
+.instalacao-campo .fraco-bt{align-self:flex-start}
+.instalacao-meta{overflow-wrap:anywhere}
+.instalacao-pendente{border-radius:var(--raio-p);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px;margin:10px 0;border:1px solid var(--linha);background:var(--sup2)}
 .pessoas-lista li{border-radius:var(--raio-p);display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--linha)}
 .pessoas .fraco-bt{background:none;color:var(--fraco);border:1px solid var(--linha)}
 .loc-casa{display:flex;flex-direction:column;gap:5px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--linha)}
