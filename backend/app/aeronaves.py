@@ -16,11 +16,14 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .config import AERONAVES_CACHE_S, RAIO_NM, ROTA_APROXIMACAO, ROTA_DESVIO_MAX, ROTAS_TTL_S
+from .config import (ADSB_TIMEOUT_PRINCIPAL, AERONAVES_CACHE_S, RAIO_NM, ROTA_APROXIMACAO, ROTA_DESVIO_MAX,
+                     ROTAS_TTL_S, TIMEOUT)
 from .util import agora, dist_km, get_json
 
-FONTES = ("https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
-          "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}")
+# (nome, url, timeout). Consultadas juntas e unidas (ver `unir`); mesmo formato readsb nas duas.
+# A airplanes.live saiu em 11/2026 (403 fixo: exige cadastro).
+FONTES = (("adsb.lol", "https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}", ADSB_TIMEOUT_PRINCIPAL),
+          ("adsb.fi", "https://opendata.adsb.fi/api/v2/lat/{lat}/lon/{lon}/dist/{nm}", TIMEOUT))
 URL_ROTA = "https://vrs-standing-data.adsb.lol/routes/{p}/{cs}.json"
 ARQUIVO_AEROPORTOS = Path(__file__).parent / "dados" / "aeroportos.json"
 INDICATIVO = re.compile(r"^[A-Z0-9]{3,8}$")
@@ -62,25 +65,74 @@ def desvio(a, b):
     return abs((a - b + 180) % 360 - 180)
 
 
+def _motivo(e):
+    """Motivo curto da falha de uma fonte (o card corta a mensagem em 80 caracteres)."""
+    if isinstance(e, urllib.error.HTTPError):
+        return f"HTTP {e.code}"
+    r = getattr(e, "reason", e)
+    if isinstance(r, TimeoutError):  # inclui o handshake TLS que estoura o tempo
+        return "tempo esgotado"
+    return type(r).__name__ if isinstance(r, BaseException) else str(r)[:30]
+
+
+def _idade(a):
+    """Segundos desde a ultima posicao (ou mensagem) da aeronave; sem informacao conta como a mais velha."""
+    for k in ("seen_pos", "seen"):
+        if isinstance(a.get(k), (int, float)):
+            return a[k]
+    return math.inf
+
+
+def unir(listas):
+    """Une as aeronaves de varias redes pelo hex ICAO, ficando com a posicao mais recente de cada uma.
+
+    Cada rede comunitaria tem os seus receptores: numa regiao uma ve o que a outra nao ve (11/2026, a adsb.lol
+    perdeu a cobertura em volta de um ponto onde a adsb.fi ainda via voos). Sem hex nao da para casar: entra como esta."""
+    por_hex, sem_hex = {}, []
+    for ac in listas:
+        for a in ac:
+            h = str(a.get("hex") or "").strip().lower()
+            if not h:
+                sem_hex.append(a)
+            elif h not in por_hex or _idade(a) < _idade(por_hex[h]):
+                por_hex[h] = a
+    return list(por_hex.values()) + sem_hex
+
+
+def _uma_fonte(url, timeout):
+    d = get_json(url, timeout)
+    return d.get("ac") or d.get("aircraft") or []
+
+
+def baixar(lat, lon, nm):
+    """Aeronaves cruas de todas as redes de FONTES (em paralelo, unidas pelo hex) num raio em milhas nauticas.
+
+    Coordenadas arredondadas (~1 km) antes de sair. Devolve (aeronaves, fontes que responderam, falhas
+    "nome: motivo"). Uma rede fora do ar nao derruba as outras; se todas falham, o erro traz o motivo de cada uma."""
+    lat, lon = round(lat, 2), round(lon, 2)
+    with ThreadPoolExecutor(max_workers=len(FONTES)) as ex:
+        tarefas = [(nome, ex.submit(_uma_fonte, url.format(lat=lat, lon=lon, nm=nm), timeout))
+                   for nome, url, timeout in FONTES]
+    listas, fontes, falhas = [], [], []
+    for nome, t in tarefas:
+        try:
+            listas.append(t.result())
+            fontes.append(nome)
+        except Exception as e:
+            falhas.append(f"{nome}: {_motivo(e)}")
+    if not fontes:
+        raise RuntimeError("; ".join(falhas))
+    return unir(listas), fontes, falhas
+
+
 def buscar_ao_vivo(lat, lon, raio_km):
-    """Aeronaves cruas da adsb.lol (reserva: airplanes.live). Coordenadas arredondadas (~1 km)."""
+    """Aeronaves cruas perto do ponto, reaproveitadas por AERONAVES_CACHE_S."""
     chave = (round(lat, 2), round(lon, 2), min(RAIO_NM, math.ceil(raio_km / 1.852) + 1))
     with _trava:
         c = _cache_vivo.get(chave)
         if c and time.monotonic() - c[0] < AERONAVES_CACHE_S:
             return c[1]
-    erros = []
-    for u in FONTES:
-        try:
-            d = get_json(u.format(lat=chave[0], lon=chave[1], nm=chave[2]))
-            ac = d.get("ac") or d.get("aircraft") or []
-            break
-        except Exception as e:
-            erros.append(e)
-    else:
-        # Alguns provedores bloqueiam o IP do servidor com 403. Preserve o
-        # primeiro erro para não atribuir uma falha transitória ao reserva.
-        raise erros[0] if erros else RuntimeError("nenhuma fonte ADS-B respondeu")
+    ac = baixar(*chave)[0]
     with _trava:
         _cache_vivo.clear()  # so o ultimo ponto consultado interessa
         _cache_vivo[chave] = (time.monotonic(), ac)

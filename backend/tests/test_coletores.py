@@ -1,5 +1,7 @@
+import json
 import math
 
+from app import aeronaves as av
 from app import coletores
 from app.config import CASA_LAT, CASA_LON
 
@@ -31,7 +33,7 @@ def aeronaves():
 
 
 def test_col_voos_radar(monkeypatch, con_vazia):
-    monkeypatch.setattr(coletores, "get_json", lambda u: {"ac": aeronaves()})
+    monkeypatch.setattr(av, "get_json", lambda u, timeout=None: {"ac": aeronaves()})
     r = coletores.col_voos(con_vazia)
     km = {p["id"]: p["km"] for p in r["radar"]["ac"]}
     assert set(km) == {"NORTE20", "LESTE30", "BORDA49", "SOLO", "EMERG", "SEMRUMO"}
@@ -47,15 +49,47 @@ def test_col_voos_radar(monkeypatch, con_vazia):
 def test_col_voos_api_reserva(monkeypatch, con_vazia):
     chamadas = []
 
-    def falsa(u):
+    def falsa(u, timeout=None):
         chamadas.append(u)
         if "adsb.lol" in u:
             raise OSError("fora")
         return {"aircraft": []}
 
-    monkeypatch.setattr(coletores, "get_json", falsa)
+    monkeypatch.setattr(av, "get_json", falsa)
     r = coletores.col_voos(con_vazia)
     assert len(chamadas) == 2 and r["radar"]["ac"] == [] and r["dados"]["n"] == 0
+    # o ponto da reserva sai arredondado (~1 km), como manda a regra de privacidade
+    la, lo, nm = round(CASA_LAT, 2), round(CASA_LON, 2), coletores.RAIO_NM
+    assert sorted(chamadas) == sorted([f"https://api.adsb.lol/v2/point/{la}/{lo}/{nm}",
+                                       f"https://opendata.adsb.fi/api/v2/lat/{la}/lon/{lo}/dist/{nm}"])
+    assert r["dados"]["fontes"] == "adsb.fi"
+    textos = [d["t"] for d in r["detalhes"]]
+    assert any(t.startswith("Fontes: adsb.fi (redes comunitárias") for t in textos)
+    assert "Sem resposta de adsb.lol (OSError): número pode estar menor que o real" in textos
+
+
+def test_col_voos_linha_de_base_so_da_mesma_combinacao_de_fontes(monkeypatch, con_vazia):
+    from datetime import timedelta
+    agora = coletores.agora()
+    # 12 amostras antigas, de quando so a adsb.lol via a regiao (sem "fontes") e 12 de outra combinacao:
+    # nenhuma pode virar linha de base, senao 0 aeronaves agora dispara "trafego muito abaixo do normal"
+    for i in range(12):
+        ts = (agora - timedelta(days=1 + i)).isoformat()
+        con_vazia.execute("INSERT INTO leituras VALUES(?,?,?,?,?)",
+                          (ts, "voos", 0, "", json.dumps({"n": 40, "hora": agora.hour})))
+        con_vazia.execute("INSERT INTO leituras VALUES(?,?,?,?,?)",
+                          (ts, "voos", 0, "", json.dumps({"n": 40, "hora": agora.hour, "fontes": "adsb.lol"})))
+    monkeypatch.setattr(av, "get_json", lambda u, timeout=None: {"ac": []})
+    r = coletores.col_voos(con_vazia)
+    assert r["nivel"] == 0 and r["dados"]["fontes"] == "adsb.lol+adsb.fi"
+    assert any(d["t"].startswith("Formando linha de base (0/") for d in r["detalhes"])
+    # com amostras da mesma combinacao a regra volta a valer
+    for i in range(12):
+        con_vazia.execute("INSERT INTO leituras VALUES(?,?,?,?,?)",
+                          ((agora - timedelta(days=1 + i)).isoformat(), "voos", 0, "",
+                           json.dumps({"n": 40, "hora": agora.hour, "fontes": "adsb.lol+adsb.fi"})))
+    r = coletores.col_voos(con_vazia)
+    assert r["nivel"] == 1 and any(d["t"].startswith("Tráfego muito abaixo") for d in r["detalhes"])
 
 
 def test_limiares_dos_coletores_json(monkeypatch):

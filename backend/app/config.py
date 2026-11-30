@@ -17,6 +17,7 @@ CASA_LON = _env_float("CASA_LON", -38.5359)
 RADAR_KM = _env_float("RADAR_KM", 50)       # raio do radar de aeronaves no painel
 RAIO_MAX_KM = 150                     # maior raio aceito por /api/aeronaves
 AERONAVES_CACHE_S = 10                # resposta ao vivo da adsb.lol reaproveitada por este tempo
+ADSB_TIMEOUT_PRINCIPAL = 8            # adsb.lol: um no travado no rodizio de DNS nao segura a resposta inteira
 ROTAS_TTL_S = 6 * 3600                # rota por indicativo (base publica) reaproveitada por este tempo
 ROTA_DESVIO_MAX = 60                  # graus entre rumo atual e direcao do destino para a rota ser plausivel
 ROTA_APROXIMACAO = (40, 10000)        # a menos de 40 km do destino e abaixo de 10.000 ft: manobrando para pousar

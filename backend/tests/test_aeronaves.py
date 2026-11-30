@@ -25,7 +25,7 @@ class Falsa:
     def __init__(self, rotas=None, ac=None):
         self.rotas, self.ac, self.urls = rotas or {}, ac or [], []
 
-    def __call__(self, u):
+    def __call__(self, u, timeout=None):
         self.urls.append(u)
         if "/routes/" in u:
             cs = u.rsplit("/", 1)[1][:-5]
@@ -109,7 +109,7 @@ def test_listar_raio_ordem_rota_e_cache(monkeypatch):
     r = av.listar(-3.717123, -38.535987, 50)
     assert [x["id"] for x in r["ac"]] == ["XAPET", "e", "TAM3506"]
     assert "Pinto Martins" in r["aeroporto"]["nome"]  # referencia do ponto, nao fixa
-    assert f.urls[0] == "https://api.adsb.lol/v2/point/-3.72/-38.54/28"  # arredondado; 50 km = 27 nm + 1
+    assert "https://api.adsb.lol/v2/point/-3.72/-38.54/28" in f.urls  # arredondado; 50 km = 27 nm + 1
     tam = r["ac"][2]
     assert tam["rota"]["destino"]["iata"] == "FOR" and tam["rota"]["plausivel"] is True
     assert (tam["matricula"], tam["vs"], tam["tipo"]) == ("PR-XYZ", -800, "A320")
@@ -119,26 +119,69 @@ def test_listar_raio_ordem_rota_e_cache(monkeypatch):
     assert len(f.urls) == n  # ao vivo e rotas vieram do cache
 
 
-def test_listar_reserva_quando_adsb_lol_falha(monkeypatch):
-    def falsa(u):
+def test_listar_segue_com_adsb_fi_quando_adsb_lol_estoura_o_tempo(monkeypatch):
+    chamadas = {}
+
+    def falsa(u, timeout=None):
+        chamadas[u] = timeout
         if "adsb.lol/v2" in u:
-            raise OSError("fora")
-        return {"aircraft": []}
-    monkeypatch.setattr(av, "get_json", falsa)
-    assert av.listar(CASA_LAT, CASA_LON, 50)["ac"] == []
-
-
-def test_listar_preserva_erro_da_fonte_principal_se_reserva_for_403(monkeypatch):
-    principal = urllib.error.HTTPError("adsb", 503, "Service Unavailable", {}, None)
-    reserva = urllib.error.HTTPError("airplanes", 403, "Forbidden", {}, None)
-
-    def falsa(u):
-        raise principal if "adsb.lol" in u else reserva
+            raise urllib.error.URLError(TimeoutError("_ssl.c:1018: The handshake operation timed out"))
+        return {"aircraft": [{"hex": "x", "lat": CASA_LAT, "lon": CASA_LON}]}
 
     monkeypatch.setattr(av, "get_json", falsa)
-    with pytest.raises(urllib.error.HTTPError) as erro:
+    assert [a["id"] for a in av.listar(-3.717123, -38.535987, 50)["ac"]] == ["x"]
+    assert chamadas["https://api.adsb.lol/v2/point/-3.72/-38.54/28"] == av.ADSB_TIMEOUT_PRINCIPAL
+    # arredondado, no formato da adsb.fi
+    assert chamadas["https://opendata.adsb.fi/api/v2/lat/-3.72/lon/-38.54/dist/28"] == av.TIMEOUT
+
+
+def test_unir_pelo_hex_fica_com_a_posicao_mais_recente():
+    lol = [{"hex": "E49889", "lat": 1, "seen_pos": 5}, {"hex": "aaa111", "lat": 2}, {"lat": 9}]
+    fi = [{"hex": "e49889", "lat": 3, "seen_pos": 0.1}, {"hex": "aaa111", "lat": 4, "seen": 1},
+          {"hex": "bbb222", "lat": 5}, {"hex": "", "lat": 8}]
+    r = av.unir([lol, fi])
+    por = {a.get("hex", "").lower(): a["lat"] for a in r if a.get("hex")}
+    assert por == {"e49889": 3, "aaa111": 4, "bbb222": 5}  # sem idade conta como a mais velha
+    assert sorted(a["lat"] for a in r if not a.get("hex")) == [8, 9]  # sem hex nao casa: entram as duas
+    assert len(r) == 5
+
+
+def test_baixar_junta_as_redes_e_avisa_a_que_falhou(monkeypatch):
+    def ambas(u, timeout=None):
+        if "adsb.lol" in u:
+            return {"ac": [{"hex": "a"}, {"hex": "b"}]}
+        return {"aircraft": [{"hex": "b"}, {"hex": "c"}]}
+
+    monkeypatch.setattr(av, "get_json", ambas)
+    ac, fontes, falhas = av.baixar(1.234, 5.678, 100)
+    assert sorted(a["hex"] for a in ac) == ["a", "b", "c"] and fontes == ["adsb.lol", "adsb.fi"] and falhas == []
+
+    def so_lol(u, timeout=None):
+        if "adsb.fi" in u:
+            raise urllib.error.HTTPError(u, 429, "Too Many Requests", {}, None)
+        return {"ac": [{"hex": "a"}]}
+
+    monkeypatch.setattr(av, "get_json", so_lol)
+    assert av.baixar(1.234, 5.678, 100) == ([{"hex": "a"}], ["adsb.lol"], ["adsb.fi: HTTP 429"])
+
+
+def test_listar_erro_traz_o_motivo_de_cada_fonte(monkeypatch):
+    def falsa(u, timeout=None):
+        if "adsb.lol" in u:
+            raise urllib.error.URLError(TimeoutError("handshake"))
+        raise urllib.error.HTTPError(u, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(av, "get_json", falsa)
+    with pytest.raises(RuntimeError) as erro:
         av.listar(CASA_LAT, CASA_LON, 50)
-    assert erro.value.code == 503
+    assert str(erro.value) == "adsb.lol: tempo esgotado; adsb.fi: HTTP 403"
+
+
+def test_motivo_curto():
+    assert av._motivo(TimeoutError("timed out")) == "tempo esgotado"
+    assert av._motivo(urllib.error.URLError(ConnectionRefusedError())) == "ConnectionRefusedError"
+    assert av._motivo(urllib.error.URLError("nome nao resolvido")) == "nome nao resolvido"
+    assert av._motivo(ValueError("json")) == "ValueError"
 
 
 def test_aeroporto_proximo_segue_o_ponto():

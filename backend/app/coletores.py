@@ -4,7 +4,7 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
-from . import avisos, conectividade, economia, infraestrutura, mar, noticias, riscos, saude, tempo
+from . import aeronaves, avisos, conectividade, economia, infraestrutura, mar, noticias, riscos, saude, tempo
 from .config import (AMARELO, AVISOS_RAIO_CONTEXTO_KM, CASA_LAT, CASA_LON, LIMIAR, RADAR_KM, RAIO_NM, VERDE)
 from .util import R, agora, dist_km, get_json
 
@@ -172,21 +172,15 @@ def col_avisos():
 
 
 def col_voos(con):
-    erros, ac = [], None
-    for u in (f"https://api.adsb.lol/v2/point/{CASA_LAT}/{CASA_LON}/{RAIO_NM}",
-              f"https://api.airplanes.live/v2/point/{CASA_LAT}/{CASA_LON}/{RAIO_NM}"):
-        try:
-            d = get_json(u)
-            ac = d.get("ac") or d.get("aircraft") or []
-            break
-        except Exception as e:
-            erros.append(e)
-    if ac is None:
-        raise erros[0] if erros else RuntimeError("nenhuma fonte ADS-B respondeu")
+    # todas as redes juntas, ponto arredondado; erro so se todas falham, com o motivo de cada uma
+    ac, fontes, falhas = aeronaves.baixar(CASA_LAT, CASA_LON, RAIO_NM)
+    combinacao = "+".join(fontes)
     no_ar = [a for a in ac if a.get("alt_baro") != "ground"]
     emerg = [a for a in ac if str(a.get("squawk")) in ("7500", "7600", "7700")]
     hora, n = agora().hour, len(no_ar)  # hora UTC
-    # linha de base: mediana do mesmo horario (+-1 h) nos ultimos 30 dias.
+    # linha de base: mediana do mesmo horario (+-1 h) nos ultimos 30 dias, so com amostras da mesma combinacao
+    # de redes: cada rede tem seus receptores, e mudar de rede (ou uma cair) nao e queda de trafego.
+    # Amostras sem "fontes" (antes de 11/2026, so adsb.lol) ficam de fora.
     # Amostras gravadas quando o backend usava UTC-3 (ts terminado em -03:00) sao convertidas para UTC.
     desde = (agora() - timedelta(days=30)).isoformat()
     hist = []
@@ -194,6 +188,8 @@ def col_voos(con):
                               "AND ts>=?", (desde,)):
         try:
             x = json.loads(dj)
+            if x.get("fontes") != combinacao:
+                continue
             h = (x["hora"] + 3) % 24 if str(ts).endswith("-03:00") else x["hora"]
             if min(abs(h - hora), 24 - abs(h - hora)) <= 1:
                 hist.append(x["n"])
@@ -214,7 +210,11 @@ def col_voos(con):
         det.append({"t": f"Squawk de emergência {a.get('squawk')}: {(a.get('flight') or a.get('hex') or '?').strip()}"})
     mil = sum(1 for a in ac if (a.get("dbFlags") or 0) & 1)
     det.append({"t": f"{len(ac)} aeronaves no total, {mil} marcadas como militares"})
-    r = R(nivel, f"{n} aeronaves em voo num raio de {RAIO_NM} mn", det, {"n": n, "hora": hora})
+    det.append({"t": f"Fontes: {' + '.join(fontes)} (redes comunitárias de ADS-B: só veem o que os receptores "
+                     "voluntários da região captam, podem não ver todos os voos)"})
+    for f in falhas:
+        det.append({"t": f"Sem resposta de {f.replace(': ', ' (', 1)}): número pode estar menor que o real"})
+    r = R(nivel, f"{n} aeronaves em voo num raio de {RAIO_NM} mn", det, {"n": n, "hora": hora, "fontes": combinacao})
     # posicoes perto de casa: so para o desenho do radar, fora de "dados" para nao inflar o banco
     perto = []
     for a in ac:
