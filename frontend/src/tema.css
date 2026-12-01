@@ -690,8 +690,20 @@ color:var(--acento);background:var(--acento-bg);border:1px solid color-mix(in sr
 /* alvo de toque de 44 px no celular e em tela de toque (WCAG 2.5.5); com mouse o chip continua compacto */
 @media (max-width:1023px),(pointer:coarse){
   .vg-cgrupo-chips .MuiChip-root{height:auto;min-height:44px}
-  .vg-radar .vg-ciente,.vg-sit-lado>summary{min-height:44px}
+  .vg-radar .vg-ciente,.vg-sit-lado>summary,.vg-sit-foco .vg-ciente,.vg-vermapa,.vg-sit-fontes>summary{min-height:44px}
 }
+/* "Ver no mapa" (Alertas e acoes -> mapa de situacao): botao com cara de link; linha do foco acima do mapa; contorno do aviso */
+.vg-vermapa{font:inherit;font-size:var(--fs-1);color:var(--acento);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.vg-vermapa:focus-visible,.vg-sit-foco:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.vg-sit-foco{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px;padding:8px 12px;font-size:var(--fs-2);color:var(--texto);
+background:var(--sup2);border:1px solid var(--linha-forte);border-radius:var(--raio-p);scroll-margin-top:12px}
+path.foco-destaque{stroke:var(--texto);stroke-width:3.5px;stroke-dasharray:none;fill:none}
+/* link do balao para o card de origem e "Fontes e metodo" do mapa (fechado, no fim do bloco) */
+.balao .balao-card{display:inline-block;margin-top:6px;font-weight:var(--peso-forte);color:var(--acento)}
+.vg-sit-fontes{margin-top:8px;font-size:var(--fs-1);color:var(--fraco)}
+.vg-sit-fontes>summary{cursor:pointer;display:flex;align-items:center;font-weight:var(--peso-forte)}
+.vg-sit-fontes ul{margin:4px 0 6px;padding-left:18px}.vg-sit-fontes li+li{margin-top:2px}.vg-sit-fontes p{margin:0 0 6px}
+.vg-sit-fontes strong{color:var(--texto)}
 @media (min-width:600px) and (max-width:1023px),(min-width:600px) and (pointer:coarse){.vg-cgrupo-tit{min-height:44px}}
 .vg-radar-rotulo{display:inline-flex;align-items:center;gap:8px}
 .mapa.mapa-situacao{height:clamp(300px,52vh,520px)}

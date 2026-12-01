@@ -2,10 +2,12 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Periodico } from "../api";
-import { avisos } from "../teste/avisos";
+import L from "leaflet";
+import { QuadroPerto, balao, desenharAvisos } from "../camadas";
+import { aviso, avisos } from "../teste/avisos";
 import { infraCard, riscosCard } from "../teste/blocos";
 import type { Cards } from "../visao";
-import { MapaSituacao, PADRAO, contagem, estadoVivo, lerCamadas, resumoPerto } from "./MapaSituacao";
+import { CARD_DA_CAMADA, MapaSituacao, PADRAO, anexarCard, contagem, fontesDoMapa, estadoVivo, lerCamadas, resumoPerto, temNoMapa, textoFoco } from "./MapaSituacao";
 
 const p = <T,>(dados: T | null): Periodico<T> => ({ dados, erro: null, ultimaResposta: null });
 const cards = (): Cards => ({ avisos: p(avisos()), riscos: p(riscosCard()), infra: p(infraCard()) });
@@ -73,6 +75,77 @@ describe("mapa de situação", () => {
     await act(async () => {});
     const av = screen.getByRole("button", { name: "Aeronaves: fora do ar" });
     expect(av.classList.contains("vg-chip-fora")).toBe(true);
+  });
+
+  it("Ver no mapa: abre o mapa fechado, liga a camada sem gravar, diz o que mostra e contorna o aviso", async () => {
+    localStorage.setItem("sentinela:camadas", JSON.stringify(["vias"]));               // avisos desligado na escolha
+    const limpar = vi.fn();
+    const r = render(<MapaSituacao cards={{ avisos: p(avisos()) }} centro={CENTRO} abertoInicial={false}
+      foco={{ camada: "avisos", alvo: "a1", n: 1 }} aoLimparFoco={limpar} />);
+    await act(async () => {});
+    expect(r.container.querySelector(".mapa-situacao")).toBeTruthy();
+    const linha = screen.getByRole("status");
+    expect(linha.textContent).toMatch(/^Mostrando no mapa: Acumulado de Chuva \(contorno em destaque\)\./);
+    expect(document.activeElement).toBe(linha);
+    expect(r.container.querySelector("path.foco-destaque")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Avisos oficiais/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(lerCamadas().has("avisos")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao quadro" }));
+    expect(limpar).toHaveBeenCalled();
+  });
+
+  it("texto do foco e se a camada tem o que mostrar", () => {
+    expect(textoFoco({}, { camada: "fogo", n: 1 })).toBe("Nada de incêndios a até 50 km; veja “Fora do quadro”, abaixo do mapa.");
+    const c = { riscos: p({ fogo: { incendios: [{ km: 10, lat: -3.8, lon: -38.6 }] }, sismos: [], desastres: { perto: [] } }) } as unknown as Cards;
+    expect(textoFoco(c, { camada: "fogo", n: 1 })).toBe("Mostrando no mapa: 1 incêndio a até 50 km.");
+    expect(temNoMapa(c, "fogo")).toBe(true);
+    expect(temNoMapa(c, "sismos")).toBe(false);
+    expect(temNoMapa({ avisos: p(avisos()) }, "avisos", "a1")).toBe(true);
+    expect(temNoMapa({ avisos: p(avisos()) }, "avisos", "outro")).toBe(false);
+  });
+
+  it("balão ganha o link do card de origem, inclusive em grupo aninhado; sem card, nada muda", () => {
+    const g = L.layerGroup();
+    desenharAvisos(g, { ativos: [aviso()], proximos: [] }, new QuadroPerto(CENTRO, 25));
+    const dentro = L.layerGroup().addTo(g);
+    L.marker([-3.7, -38.5]).bindPopup(balao("Incêndio a 3 km")).addTo(dentro);
+    const conteudos = () => { const xs: HTMLElement[] = [];
+      const ir = (x: L.LayerGroup) => x.eachLayer((l) => {
+        if (l instanceof L.LayerGroup) ir(l); else if (l.getPopup()) xs.push(l.getPopup()!.getContent() as HTMLElement);
+      });
+      ir(g); return xs; };
+    expect(conteudos()).toHaveLength(2);                                             // o aviso e o do grupo aninhado
+    anexarCard(g, null);
+    expect(conteudos().some((c) => c.querySelector(".balao-card"))).toBe(false);
+    anexarCard(g, { href: "#sec-01", nome: "Alertas oficiais" });
+    anexarCard(g, { href: "#sec-01", nome: "Alertas oficiais" });                    // de novo: não duplica
+    for (const c of conteudos()) {
+      const links = c.querySelectorAll<HTMLAnchorElement>("a.balao-card");
+      expect(links).toHaveLength(1);
+      expect(links[0].getAttribute("href")).toBe("#sec-01");
+      expect(links[0].textContent).toBe("Abrir card Alertas oficiais");
+    }
+    expect(CARD_DA_CAMADA).toMatchObject({ avisos: "avisos", tempestade: "clima", fogo: "riscos", alagou: "riscos", vias: "conectividade", aeronaves: "voos", navios: "mar" });
+  });
+
+  it("Fontes e método: só as camadas ligadas, com a fonte do próprio dado onde existe; começa fechado", async () => {
+    const c = { avisos: p(avisos()), tempestade: p({ fonte: "GOES-19 GLM (NOAA)" }), alagamentos: p({ fontes: ["Histórico do Sentinela", "Prefeitura"] }) } as unknown as Cards;
+    const f = fontesDoMapa(c, new Set(["avisos", "tempestade", "alagou", "radar", "fogo"]), RADAR);
+    expect(f).toEqual([
+      { nome: "Raios e tempestades", texto: "GOES-19 GLM (NOAA)" },
+      { nome: "Já alagou", texto: "Histórico do Sentinela; Prefeitura" },
+      { nome: "Radar de chuva", texto: "RainViewer; últimas 2 h, só onde há radar, visão de região" },
+      { nome: "Avisos oficiais", texto: "INMET; \"atinge\" = seu ponto dentro do contorno oficial do aviso" },
+      { nome: "Incêndios", texto: "NASA FIRMS (focos de calor por satélite)" },
+    ]);
+    expect(fontesDoMapa({}, new Set(["tempestade"]), null)).toEqual([{ nome: "Raios e tempestades", texto: "sem dados agora" }]);
+    localStorage.setItem("sentinela:camadas", JSON.stringify(["avisos", "sismos"]));
+    const r = render(<MapaSituacao cards={cards()} centro={CENTRO} abertoInicial />);
+    await act(async () => {});
+    const det = r.container.querySelector<HTMLDetailsElement>(".vg-sit-fontes")!;
+    expect(det.open).toBe(false);
+    expect([...det.querySelectorAll("li")].map((l) => l.textContent)).toEqual([
+      "Avisos oficiais: INMET; \"atinge\" = seu ponto dentro do contorno oficial do aviso.", "Sismos (7 dias): USGS, últimos 7 dias."]);
   });
 
   it("níveis na legenda só com aviso ou desastre no mapa", async () => {

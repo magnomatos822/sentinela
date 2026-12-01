@@ -12,7 +12,10 @@ import { ordenarAvisos } from "./PainelAvisos";
 /** Quantos avisos o bloco lista; o resto fica no card (que tem todos). */
 export const AVISOS_NO_BLOCO = 5;
 
-export function AvisosVisao({ avisos, ancora }: { avisos?: Periodico<Avisos>; ancora: (chave: string) => string | null }) {
+export function AvisosVisao({ avisos, ancora, ver }: {
+  avisos?: Periodico<Avisos>; ancora: (chave: string) => string | null;
+  ver?: (id: string) => (() => void) | null;   // "Ver no mapa" daquele aviso (null = sem contorno para mostrar)
+}) {
   const d = avisos?.dados ?? null;
   const card = ancora("avisos");
   const meus = d?.cobertura ? ordenarAvisos(d.ativos.filter((a) => a.atinge === true)) : [];
@@ -35,6 +38,7 @@ export function AvisosVisao({ avisos, ancora }: { avisos?: Periodico<Avisos>; an
               {a.link && /^https?:\/\//i.test(a.link) && (
                 <a href={a.link} target="_blank" rel="noopener noreferrer">{`Fonte oficial (${a.fonte}) ↗`}</a>
               )}
+              {(() => { const f = ver?.(a.id); return f ? <button type="button" className="vg-vermapa" onClick={f}>Ver no mapa</button> : null; })()}
             </span>
           </li>
         ))}

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Periodico } from "./api";
 import type { Conectividade } from "./tipos";
@@ -29,6 +29,39 @@ afterEach(() => {
 });
 
 describe("visão geral: lógica", () => {
+  it("motivo ganha camada do mapa só por ligação exata (id do aviso, card de origem ou bloco do backend)", () => {
+    const c = {
+      avisos: p(avisos()),
+      tempestade: p({ cobertura: true, nivel: 2, motivos: ["tempestade a 8 km, chegando"], fonte: "GOES-19 GLM", celulas: [] }),
+      riscos: p({ nivel: 1, motivos: ["2 incêndios a 10 km", "rio subindo", "sismo M4,8 a 40 km"], erros: {},
+        motivos_bloco: [{ bloco: "fogo", nivel: 1, texto: "2 incêndios a 10 km" }, { bloco: "rios", nivel: 1, texto: "rio subindo" }] }),
+      infra: p({ nivel: 1, motivos: ["via interditada a 3 km"], erros: {}, motivos_bloco: [{ bloco: "vias", nivel: 1, texto: "via interditada a 3 km" }] }),
+      saude: p({ nivel: 1, motivos: ["dengue em alta"], erros: {} }),
+    } as unknown as Cards;
+    const m = motivos({ ...estadoTeste(), setores: [] }, c);
+    const por = (t: string) => m.find((x) => x.texto === t)!;
+    expect(por("Acumulado de Chuva (Perigo Potencial) na sua localização")).toMatchObject({ camada: "avisos", alvo: "a1" });
+    expect(por("Tempestade a 8 km, chegando").camada).toBe("tempestade");
+    expect(por("2 incêndios a 10 km").camada).toBe("fogo");
+    expect(por("Via interditada a 3 km").camada).toBe("vias");
+    expect(por("Rio subindo").camada).toBeUndefined();            // bloco sem camada no mapa
+    expect(por("Sismo M4,8 a 40 km").camada).toBeUndefined();     // texto fora de motivos_bloco: sem adivinhar pelo texto
+    expect(por("Dengue em alta").camada).toBeUndefined();
+  });
+
+  it("Ver no mapa de um aviso leva o foco à linha do mapa de situação", async () => {
+    const { container } = render(<VisaoGeral estado={estadoTeste()} cards={cards()} ponto={{ lat: -3.72, lon: -38.54 }} />);
+    const botao = container.querySelector<HTMLButtonElement>(".vg-avisos .vg-vermapa")!;
+    expect(botao.textContent).toBe("Ver no mapa");
+    expect(container.querySelector(".vg-brief .vg-vermapa")?.textContent).toBe("Ver no mapa");   // o motivo do aviso também
+    await act(async () => { fireEvent.click(botao); });
+    const linha = container.querySelector(".vg-sit-foco")!;
+    expect(linha.textContent).toMatch(/^Mostrando no mapa: Acumulado de Chuva \(contorno em destaque\)\./);
+    expect(document.activeElement).toBe(linha);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Voltar ao quadro" })); });
+    expect(container.querySelector(".vg-sit-foco")).toBeNull();
+  });
+
   it("motivos de todos os cards, do mais grave; ações do dia", () => {
     const m = motivos(estadoTeste(), cards());
     expect(m[0]).toMatchObject({ nivel: 3, card: "riscos" });

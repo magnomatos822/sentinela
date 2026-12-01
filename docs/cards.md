@@ -145,7 +145,14 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   (contorno tracejado, com a hora do último dado) no chip; chips de 44 px no celular e em tela de toque. Faixa larga logo
   abaixo da cabine (antes de Planos; no computador a legenda fica aberta ao lado, no celular recolhida), aberta em qualquer
   fase; no Normal o radar começa desligado sem gravar a escolha (`poupar`) e só consulta se a pessoa ligar o chip; camada
-  ao vivo só consulta ligada e com o mapa aberto. Radar:
+  ao vivo só consulta ligada e com o mapa aberto. "Ver no mapa" nos avisos e nos Motivos do nível: o motivo ganha
+  `camada` só por ligação exata (id do aviso, card da tempestade ou `bloco` de `motivos_bloco` em Riscos e Infra; nunca
+  pelo texto); o clique abre o mapa, liga a camada sem gravar, enquadra o anel e os itens dela a até 50 km (aviso: quadro
+  de sempre com o contorno dele em destaque), rola e põe o foco na linha "Mostrando no mapa…" ("Voltar ao quadro").
+  Cada balão termina com "Abrir card X" (`anexarCard` + `CARD_DA_CAMADA`; sem mexer em `camadas.ts`: cada camada desenha
+  num subgrupo próprio). "Fontes e método" fechado no fim do bloco (`fontesDoMapa`): só as camadas ligadas, com a fonte do
+  próprio dado onde ele traz (avisos, tempestade, radar, já alagou); FIRMS, USGS, GDACS, TomTom, ADS-B e aisstream.io são
+  texto fixo, então mudar a fonte no backend pede mudar `fontesDoMapa` junto. Radar:
   `/api/radar-chuva` (`app/chuva_radar.py`, RainViewer, gratuito para uso pessoal com crédito) com a lista de quadros em
   cache; as peças o navegador baixa de `tilecache.rainviewer.com` (CSP do nginx). Limites da fonte (11/2026): últimas 2 h em
   passos de 10 min (animação e régua), zoom nativo 7 (visão de região), sem previsão, só onde há radar. Marcadores com a

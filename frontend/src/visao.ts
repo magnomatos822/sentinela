@@ -42,26 +42,42 @@ export function validos(c: Cards): Cards {
 }
 
 // --- V1: por que este nivel ------------------------------------------------------------------
-export interface Motivo { nivel: number; texto: string; card: string; fonte: string }
+/** Camada do mapa de situacao que mostra o motivo ("Ver no mapa"); `alvo` = id do aviso oficial. So por ligacao exata
+ *  (id do aviso, card de origem ou bloco do backend em `motivos_bloco`), nunca procurando palavras no texto. */
+export type CamadaMotivo = "avisos" | "tempestade" | "fogo" | "sismos" | "desastres" | "vias";
+export interface Motivo { nivel: number; texto: string; card: string; fonte: string; camada?: CamadaMotivo; alvo?: string }
+/** Pedido de "Ver no mapa": `n` cresce a cada clique, para o mesmo botao funcionar de novo. */
+export interface FocoMapa { camada: CamadaMotivo; alvo?: string; n: number }
 
 const maiusc = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Bloco do backend (mesma chave de BLOCOS em riscos.py e infraestrutura.py) -> camada do mapa. */
+const CAMADA_DO_BLOCO: Record<string, CamadaMotivo> = { fogo: "fogo", sismos: "sismos", desastres: "desastres", vias: "vias" };
+/** Camada de um motivo de card de blocos: o texto e o mesmo de `motivos_bloco` (avaliar so junta os textos por bloco). */
+const camadaPorBloco = (texto: string, mb: { bloco: string; texto: string }[] | undefined): CamadaMotivo | undefined =>
+  CAMADA_DO_BLOCO[mb?.find((x) => x.texto === texto)?.bloco ?? ""];
 
 export function motivos(estado: Estado, c: Cards): Motivo[] {
   const lista: Motivo[] = [];
-  const add = (nivel: Nivel | undefined, textos: string[] | undefined, card: string, fonte: string) => {
+  const add = (nivel: Nivel | undefined, textos: string[] | undefined, card: string, fonte: string,
+    camada: (t: string) => CamadaMotivo | undefined = () => undefined) => {
     if (!nivel) return;
-    for (const t of textos ?? []) lista.push({ nivel, texto: maiusc(t), card, fonte });
+    for (const t of textos ?? []) {
+      const cm = camada(t);
+      lista.push({ nivel, texto: maiusc(t), card, fonte, ...(cm ? { camada: cm } : {}) });
+    }
   };
   const av = c.avisos?.dados;
   for (const a of av?.ativos?.filter((x) => x.atinge) ?? []) {
-    lista.push({ nivel: Math.max(ATENCAO, nivelAviso(a.grau)), texto: `${a.evento} (${a.severidade}) na sua localização`, card: "avisos", fonte: a.fonte });
+    lista.push({ nivel: Math.max(ATENCAO, nivelAviso(a.grau)), texto: `${a.evento} (${a.severidade}) na sua localização`, card: "avisos", fonte: a.fonte,
+      camada: "avisos", alvo: a.id });
   }
   add(c.tempo?.dados?.nivel, c.tempo?.dados?.motivos, "clima", "Open-Meteo");
-  if (c.tempestade?.dados?.cobertura) add(c.tempestade.dados.nivel, c.tempestade.dados.motivos, "clima", c.tempestade.dados.fonte);
+  if (c.tempestade?.dados?.cobertura) add(c.tempestade.dados.nivel, c.tempestade.dados.motivos, "clima", c.tempestade.dados.fonte, () => "tempestade");
   add(c.saude?.dados?.nivel, c.saude?.dados?.motivos, "saude", "várias (card Saúde)");
-  add(c.riscos?.dados?.nivel, c.riscos?.dados?.motivos, "riscos", "várias (card Riscos)");
+  const rk = c.riscos?.dados, inf = c.infra?.dados;
+  add(rk?.nivel, rk?.motivos, "riscos", "várias (card Riscos)", (t) => camadaPorBloco(t, rk?.motivos_bloco));
   if (c.mar?.dados?.litoral) add(c.mar.dados.nivel, c.mar.dados.motivos, "mar", "Open-Meteo Marine");
-  add(c.infra?.dados?.nivel, c.infra?.dados?.motivos, "conectividade", "ONS/ANA");
+  add(inf?.nivel, inf?.motivos, "conectividade", "ONS/ANA", (t) => camadaPorBloco(t, inf?.motivos_bloco));
   add(c.economia?.dados?.nivel, c.economia?.dados?.motivos, "economia", "IBGE, BCB, maquininhas e imprensa");
   const con = c.conectividade?.dados;
   if (con?.nivel) lista.push({ nivel: con.nivel, texto: `Internet: ${con.resumo ?? "problema detectado"}`, card: "conectividade", fonte: "medida própria/IODA" });

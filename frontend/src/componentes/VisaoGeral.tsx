@@ -11,9 +11,9 @@ import { adiante, aSeguir, entradaDosCards, idaParaCasa, luzDosCards, tarefasPre
 import { agrupar, alarmes, darCiencia, lerDiario, ordenar, registrarDiario, useVersaoCiencia, type Alarme, type Entrada } from "../ciencia";
 import { cadeias, modoVisao, type Cadeia } from "../cascata";
 import { COLUNAS, FOCO, RECUPERACAO_H, ROTULO_FASE, faseOperacao, type Coluna } from "../fase";
-import { diaHora, planoDeAcao, dominios, eventos48h, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type Vistos, validos } from "../visao";
+import { diaHora, planoDeAcao, dominios, eventos48h, gravarVistos, lerVistos, motivos, mudancas, type Cards, type Dominio, type Evento, type FocoMapa, type Motivo, type Vistos, validos } from "../visao";
 import { ASeguir, ListaPreparo, PrepareSe, Semana, Vantagem } from "./Adiante";
-import { MapaSituacao } from "./MapaSituacao";
+import { MapaSituacao, temNoMapa } from "./MapaSituacao";
 import { INTERVALO_CARD, frescor } from "../frescor";
 import { ICONE_DOMINIO, Icone, IconeNivel } from "../icones";
 import { SeloFrescor } from "./Estado";
@@ -37,8 +37,12 @@ const SETA = { sobe: "▲", desce: "▼", estavel: "▬" } as const;
 const rot = (n: Nivel) => ROTULO[String(n)];
 
 /** Um motivo do nivel com o estado de alarme: novo (destaque, "Ciente") ou ciente (compacto). */
-function LinhaMotivo({ a, ancora, nome, lugar }: { a: Alarme; ancora: (k: string) => string | null; nome: (k: string) => string; lugar: string }) {
+/** "Ver no mapa" de um motivo: so quando ele tem camada exata (visao.ts) e ela tem algo desenhavel. */
+type VerNoMapa = (m: Motivo) => (() => void) | null;
+
+function LinhaMotivo({ a, ancora, nome, lugar, ver }: { a: Alarme; ancora: (k: string) => string | null; nome: (k: string) => string; lugar: string; ver: VerNoMapa }) {
   const link = ancora(a.card);
+  const verMapa = ver(a);
   return (
     <li className={`vg-motivo ${cls(a.nivel as Nivel)} ${a.estado}`}>
       <span className="vg-motivo-lin">
@@ -47,14 +51,15 @@ function LinhaMotivo({ a, ancora, nome, lugar }: { a: Alarme; ancora: (k: string
       </span>
       <span className="vg-meta">
         <span>{`Fonte: ${a.fonte}`}</span>{link && <a href={link}>{`Abrir ${nome(a.card)}`}</a>}
+        {verMapa && <button type="button" className="vg-vermapa" onClick={verMapa}>Ver no mapa</button>}
         {a.estado === "novo" && <button type="button" className="vg-ciente" onClick={() => darCiencia([a], lugar)}>Ciente</button>}
       </span>
     </li>
   );
 }
 
-function Briefing({ estado, cards, ancora, anterior, lugar }: {
-  estado: Estado; cards: Cards; ancora: (k: string) => string | null; anterior: Vistos | null; lugar: string;
+function Briefing({ estado, cards, ancora, anterior, lugar, ver }: {
+  estado: Estado; cards: Cards; ancora: (k: string) => string | null; anterior: Vistos | null; lugar: string; ver: VerNoMapa;
 }) {
   useVersaoCiencia();   // re-desenha quando alguem da ciencia (aqui ou na barra)
   const lista = motivos(estado, cards);
@@ -81,7 +86,7 @@ function Briefing({ estado, cards, ancora, anterior, lugar }: {
       {lista.length ? (
         <ul className="vg-motivos">
           {visiveis.map((g) => (g.itens.length === 1
-            ? <LinhaMotivo key={g.itens[0].id} a={g.itens[0]} ancora={ancora} nome={nome} lugar={lugar} />
+            ? <LinhaMotivo key={g.itens[0].id} a={g.itens[0]} ancora={ancora} nome={nome} lugar={lugar} ver={ver} />
             : (
               <li key={`g-${g.card}`} className={`vg-motivo vg-grupo ${cls(Math.max(...g.itens.map((x) => x.nivel)) as Nivel)}`}>
                 <details>
@@ -89,7 +94,7 @@ function Briefing({ estado, cards, ancora, anterior, lugar }: {
                     {g.itens.some((x) => x.estado === "novo") && <span className="vg-novo">{`${g.itens.filter((x) => x.estado === "novo").length} novo(s)`}</span>}
                     {`${nome(g.card)}: ${g.itens[0].texto} · +${g.itens.length - 1} parecido(s)`}
                   </summary>
-                  <ul className="vg-motivos">{g.itens.map((a) => <LinhaMotivo key={a.id} a={a} ancora={ancora} nome={nome} lugar={lugar} />)}</ul>
+                  <ul className="vg-motivos">{g.itens.map((a) => <LinhaMotivo key={a.id} a={a} ancora={ancora} nome={nome} lugar={lugar} ver={ver} />)}</ul>
                 </details>
               </li>
             )))}
@@ -354,7 +359,16 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const abertas = etapasAbertas({ ativos, terminados: fase === "recuperacao" ? recentes : [],
     previsto: fase === "preparacao" ? tipoDoGuia(ad.janela?.guia) : null });
   const lista = dominios(estado, cards);
-  const brief = <Briefing key="brief" estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} lugar={lugar} />;
+  // link "Abrir card X" nos baloes do mapa: o mesmo endereco e titulo do "Abrir card" dos motivos
+  const abrirCard = (k: string) => {
+    const href = link(k);
+    return href ? { href, nome: estado.setores.find((x) => x.chave === k)?.titulo ?? k } : null;
+  };
+  // "Ver no mapa": o pedido desce ao mapa de situacao (abre, liga a camada sem gravar, enquadra, rola e foca a linha)
+  const [focoMapa, setFocoMapa] = useState<FocoMapa | null>(null);
+  const ver: VerNoMapa = (m) => (m.camada && temNoMapa(cards, m.camada, m.alvo)
+    ? () => setFocoMapa((f) => ({ camada: m.camada!, alvo: m.alvo, n: (f?.n ?? 0) + 1 })) : null);
+  const brief = <Briefing key="brief" estado={estado} cards={cards} ancora={link} anterior={anterior.current.v} lugar={lugar} ver={ver} />;
   const cad = <FalhasEmCadeia key="cadeia" cadeia={cadeia} modo={modoBase} agora={agora} ancora={link} />;
   // fora do normal, a matriz mostra so o que saiu do normal (o resto atras do botao); a posicao nao muda
   const matriz = <Matriz key="matriz" lista={lista} agora={agora} ancora={link} hist={perto} soAtencao={modo !== "normal"} />;
@@ -381,10 +395,11 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const semana = <Semana key="semana" dias={ad.semana} ancora={link} />;
   const centro = ponto ?? (cards.tempo?.dados ? { lat: cards.tempo.dados.lat, lon: cards.tempo.dados.lon } : null);
   // faixa larga logo abaixo da cabine, aberta em qualquer fase; no Normal o radar so consulta se a pessoa ligar
-  const mapaSit = <MapaSituacao cards={cards} centro={centro} casa={casa} abertoInicial poupar={modo === "normal"} />;
+  const mapaSit = <MapaSituacao cards={cards} centro={centro} casa={casa} abertoInicial poupar={modo === "normal"}
+    foco={focoMapa} aoLimparFoco={() => setFocoMapa(null)} abrirCard={abrirCard} />;
   // posicao fixa em qualquer fase (so a enfase muda): cabine de 3 colunas e, embaixo, matriz, diario, fontes e mais
   const conteudo: Record<Coluna, ReactNode[]> = {
-    alertas: [<AvisosVisao key="avisos" avisos={cards.avisos} ancora={link} />, brief, acoesLista, proc, cad, stat],
+    alertas: [<AvisosVisao key="avisos" avisos={cards.avisos} ancora={link} ver={(id) => ver({ nivel: 0, texto: "", card: "avisos", fonte: "", camada: "avisos", alvo: id })} />, brief, acoesLista, proc, cad, stat],
     agora: [<CardsContexto key="cards" estado={estado} cards={cards} agora={agora} />],
     vem: [prep, seguir, prox, semana, vant],
   };
