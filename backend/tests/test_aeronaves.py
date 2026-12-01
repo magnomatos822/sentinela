@@ -129,7 +129,10 @@ def test_listar_segue_com_adsb_fi_quando_adsb_lol_estoura_o_tempo(monkeypatch):
         return {"aircraft": [{"hex": "x", "lat": CASA_LAT, "lon": CASA_LON}]}
 
     monkeypatch.setattr(av, "get_json", falsa)
-    assert [a["id"] for a in av.listar(-3.717123, -38.535987, 50)["ac"]] == ["x"]
+    r = av.listar(-3.717123, -38.535987, 50)
+    assert [a["id"] for a in r["ac"]] == ["x"]
+    assert (r["fontes"], r["falhas"]) == (["adsb.fi"], ["adsb.lol: tempo esgotado"])  # o radar mostra isso
+    assert av.listar(-3.717123, -38.535987, 50)["fontes"] == ["adsb.fi"]  # do cache, com as fontes
     assert chamadas["https://api.adsb.lol/v2/point/-3.72/-38.54/28"] == av.ADSB_TIMEOUT_PRINCIPAL
     # arredondado, no formato da adsb.fi
     assert chamadas["https://opendata.adsb.fi/api/v2/lat/-3.72/lon/-38.54/dist/28"] == av.TIMEOUT
@@ -200,6 +203,7 @@ def test_api_aeronaves(monkeypatch):
     c = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False))
     j = c.get("/api/aeronaves").json()
     assert chamadas[-1] == (CASA_LAT, CASA_LON, 50) and "Pinto Martins" in j["aeroporto"]["nome"]
+    assert (j["fontes"], j["falhas"]) == ([], [])  # campos novos com padrao: resposta sem eles continua valida
     assert c.get("/api/aeronaves?lat=-3.8&lon=-38.6&raio_km=30").status_code == 200
     assert chamadas[-1] == (-3.8, -38.6, 30)
     assert c.get("/api/aeronaves?raio_km=500").status_code == 422

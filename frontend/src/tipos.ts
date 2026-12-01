@@ -34,6 +34,8 @@ export interface Radar {
   raio_km: number;
   aeroporto: (Ponto & { nome: string }) | null; // o mais próximo do centro; null se desconhecido
   ac: Aeronave[];
+  fontes?: string[]; // redes ADS-B que responderam (foto antiga: ausente)
+  falhas?: string[]; // "rede: motivo" das que não responderam
 }
 
 export interface AeroportoRota extends Ponto {
@@ -63,6 +65,8 @@ export interface Aeronaves {
   raio_km: number;
   aeroporto: (Ponto & { nome: string }) | null; // o mais próximo do centro; null se desconhecido
   ac: AeronaveVivo[];
+  fontes?: string[]; // redes ADS-B que responderam
+  falhas?: string[]; // "rede: motivo" das que não responderam
 }
 
 export interface Setor {

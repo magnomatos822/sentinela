@@ -380,11 +380,12 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
   const vant = ad.janela ? null : <Vantagem key="vant" ad={ad} agora={agora} ancora={link} />;
   const semana = <Semana key="semana" dias={ad.semana} ancora={link} />;
   const centro = ponto ?? (cards.tempo?.dados ? { lat: cards.tempo.dados.lat, lon: cards.tempo.dados.lon } : null);
-  const mapaSit = <MapaSituacao key="situacao" cards={cards} centro={centro} casa={casa} abertoInicial={modo !== "normal"} />;
+  // faixa larga logo abaixo da cabine, aberta em qualquer fase; no Normal o radar so consulta se a pessoa ligar
+  const mapaSit = <MapaSituacao cards={cards} centro={centro} casa={casa} abertoInicial poupar={modo === "normal"} />;
   // posicao fixa em qualquer fase (so a enfase muda): cabine de 3 colunas e, embaixo, matriz, diario, fontes e mais
   const conteudo: Record<Coluna, ReactNode[]> = {
     alertas: [<AvisosVisao key="avisos" avisos={cards.avisos} ancora={link} />, brief, acoesLista, proc, cad, stat],
-    agora: [<CardsContexto key="cards" estado={estado} cards={cards} agora={agora} />, mapaSit],
+    agora: [<CardsContexto key="cards" estado={estado} cards={cards} agora={agora} />],
     vem: [prep, seguir, prox, semana, vant],
   };
   const foco = FOCO[fase];
@@ -405,6 +406,7 @@ export function VisaoGeral({ estado, cards: brutos = {}, ponto = null, pos = nul
           </section>
         ))}
       </div>
+      {mapaSit}
       <Planos abertas={abertas} fins={fins} agora={agora} />
       {matriz}{diar}{mais}
     </section>

@@ -126,17 +126,17 @@ def baixar(lat, lon, nm):
 
 
 def buscar_ao_vivo(lat, lon, raio_km):
-    """Aeronaves cruas perto do ponto, reaproveitadas por AERONAVES_CACHE_S."""
+    """(aeronaves cruas, fontes, falhas) perto do ponto, como em `baixar`, reaproveitadas por AERONAVES_CACHE_S."""
     chave = (round(lat, 2), round(lon, 2), min(RAIO_NM, math.ceil(raio_km / 1.852) + 1))
     with _trava:
         c = _cache_vivo.get(chave)
         if c and time.monotonic() - c[0] < AERONAVES_CACHE_S:
             return c[1]
-    ac = baixar(*chave)[0]
+    res = baixar(*chave)
     with _trava:
         _cache_vivo.clear()  # so o ultimo ponto consultado interessa
-        _cache_vivo[chave] = (time.monotonic(), ac)
-    return ac
+        _cache_vivo[chave] = (time.monotonic(), res)
+    return res
 
 
 def rota_crua(indicativo):
@@ -191,7 +191,7 @@ def montar_rota(aps, lat, lon, rumo, alt=None):
 
 
 def listar(lat, lon, raio_km):
-    ac = buscar_ao_vivo(lat, lon, raio_km)
+    ac, fontes, falhas = buscar_ao_vivo(lat, lon, raio_km)
     perto = []
     for a in ac:
         if not isinstance(a.get("lat"), (int, float)) or not isinstance(a.get("lon"), (int, float)):
@@ -216,4 +216,5 @@ def listar(lat, lon, raio_km):
             "rota": montar_rota(rotas.get(cs), a["lat"], a["lon"], rumo, a.get("alt_baro")),
         })
     return {"hora": agora().isoformat(timespec="seconds"), "centro": {"lat": lat, "lon": lon},
-            "raio_km": raio_km, "aeroporto": aeroporto_proximo(lat, lon), "ac": saida}
+            "raio_km": raio_km, "aeroporto": aeroporto_proximo(lat, lon), "ac": saida,
+            "fontes": fontes, "falhas": falhas}

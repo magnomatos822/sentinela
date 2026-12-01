@@ -3,11 +3,11 @@
 // navegador. Camada ao vivo so consulta a fonte quando esta ligada e o mapa aberto.
 import { Chip } from "@mui/material";
 import L from "leaflet";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useAeronaves, useEmbarcacoes, useRadarChuva } from "../api";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useAeronaves, useEmbarcacoes, useRadarChuva, type Periodico } from "../api";
 import { MAPA_PERTO_KM, OPCOES_BALAO, QuadroPerto, balao, desenharAlagamentos, foraDoQuadro, desenharTempestade, desenharAvisos, desenharDesastres, desenharFogo, desenharSismos, desenharVias, desenharVoce } from "../camadas";
 import { criarMapa, enquadrar, ll } from "../mapaBase";
-import type { AeronaveVivo, Embarcacao, Ponto, RadarChuva } from "../tipos";
+import type { AeronaveVivo, Aviso, Embarcacao, Ponto, RadarChuva } from "../tipos";
 import type { Cards } from "../visao";
 import { icone as iconeNavio, nomeNavio, nos } from "./Embarcacoes";
 import { ForaDoQuadro, LEGENDA, LegendaMapa, legendaGdacs } from "./LegendaMapa";
@@ -35,19 +35,63 @@ export function lerCamadas(): Set<Camada> {
   return new Set(PADRAO);
 }
 
-/** Quantas ocorrencias cada camada de card tem (o chip mostra; camada vazia continua ligavel). */
-export function contagem(c: Cards): Record<Exclude<Camada, "radar" | "aeronaves" | "navios">, number> {
+/** Chips em grupos fixos: o que acontece agora, contexto/historico e ao vivo (consulta a cada 10-60 s). */
+export const GRUPOS: { id: string; titulo: string; camadas: Camada[] }[] = [
+  { id: "agora", titulo: "Agora", camadas: ["tempestade", "radar", "avisos", "fogo", "vias"] },
+  { id: "contexto", titulo: "Contexto", camadas: ["alagou", "sismos", "desastres"] },
+  { id: "vivo", titulo: "Ao vivo", camadas: ["aeronaves", "navios"] },
+];
+const POR_CHAVE = Object.fromEntries(CAMADAS.map((c) => [c.chave, c])) as Record<Camada, (typeof CAMADAS)[number]>;
+
+type CamadaCard = Exclude<Camada, "radar" | "aeronaves" | "navios">;
+/** Aviso perto: voce dentro, aviso por codigo de area (sem desenho nem distancia) ou a ate `raio` km. */
+const avisoPerto = (x: Aviso, raio: number) =>
+  x.atinge === true || (x.atinge == null && x.distancia_km == null) || (x.distancia_km != null && x.distancia_km <= raio);
+
+/** Quantas ocorrencias cada camada de card tem a ate `raio` km (chip e titulo contam so o perto; o mapa desenha tudo e o
+ *  que fica longe aparece em "Fora do quadro"). Camada vazia continua ligavel. */
+export function contagem(c: Cards, raio = MAPA_PERTO_KM): Record<CamadaCard, number> {
   const a = c.avisos?.dados, r = c.riscos?.dados, v = c.infra?.dados?.vias, tp = c.tempestade?.dados, al = c.alagamentos?.dados;
+  const ate = (km: number | null | undefined) => km != null && km <= raio;
   return {
-    tempestade: tp?.cobertura && Array.isArray(tp.celulas) ? tp.celulas.length : 0,
-    alagou: al ? al.pontos.length + al.areas.length : 0,
-    avisos: (a?.ativos.length ?? 0) + (a?.proximos.length ?? 0),
-    fogo: r?.fogo?.incendios?.length ?? 0,
-    sismos: (r?.sismos ?? []).filter((s) => s.horas <= SISMOS_H && s.lat != null).length,
-    desastres: r?.desastres?.perto.length ?? 0,
-    vias: v?.ativo ? (v.lista ?? []).length : 0,
+    tempestade: tp?.cobertura && Array.isArray(tp.celulas) ? tp.celulas.filter((x) => ate(x.dist_km)).length : 0,
+    alagou: al ? al.pontos.filter((x) => ate(x.km)).length + al.areas.filter((x) => ate(x.km)).length : 0,
+    avisos: [...(a?.ativos ?? []), ...(a?.proximos ?? [])].filter((x) => avisoPerto(x, raio)).length,
+    fogo: (r?.fogo?.incendios ?? []).filter((x) => ate(x.km)).length,
+    sismos: (r?.sismos ?? []).filter((s) => s.horas <= SISMOS_H && s.lat != null && ate(s.km)).length,
+    desastres: (r?.desastres?.perto ?? []).filter((d) => d.na_area || ate(d.km)).length,
+    vias: v?.ativo ? (v.lista ?? []).filter((x) => ate(x.km)).length : 0,
   };
 }
+
+const NOMES: Record<Exclude<CamadaCard, "alagou">, [string, string]> = {
+  tempestade: ["tempestade", "tempestades"], avisos: ["aviso oficial em vigor", "avisos oficiais em vigor"],
+  fogo: ["incêndio", "incêndios"], vias: ["ocorrência nas vias", "ocorrências nas vias"],
+  sismos: ["sismo", "sismos"], desastres: ["desastre (GDACS)", "desastres (GDACS)"],
+};
+const emLista = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs.at(-1)}`);
+
+/** Titulo do mapa: o que acontece agora a ate `raio` km, separado do historico (onde ja alagou). Aviso previsto fica de
+ *  fora (nao e "agora"; esta em Alertas e acoes); radar, aeronaves e navios tambem. Conta mesmo camada desligada. */
+export function resumoPerto(c: Cards, raio = MAPA_PERTO_KM): string {
+  const n = contagem(c, raio);
+  const emVigor = (c.avisos?.dados?.ativos ?? []).filter((x) => avisoPerto(x, raio)).length;
+  const partes = (Object.keys(NOMES) as (keyof typeof NOMES)[])
+    .map((k) => [k, k === "avisos" ? emVigor : n[k]] as const)
+    .filter(([, q]) => q > 0)
+    .map(([k, q]) => `${q} ${NOMES[k][q === 1 ? 0 : 1]}`);
+  const agora = partes.length ? `${emLista(partes)} a até ${raio} km` : `nada a até ${raio} km de você agora`;
+  const hist = n.alagou ? ` · ${n.alagou} ${n.alagou === 1 ? "local que já alagou" : "locais que já alagaram"} (histórico)` : "";
+  return agora + hist;
+}
+
+/** Estado de uma camada ao vivo no chip: carregando, fora do ar (com a hora do ultimo dado bom) ou null (normal). */
+export function estadoVivo(p: Periodico<unknown>, ligada: boolean): { texto: string; fora: boolean } | null {
+  if (!ligada) return null;
+  if (p.erro) return { texto: p.dados && p.ultimaResposta ? `fora do ar (dado de ${horaCurta(p.ultimaResposta)})` : "fora do ar", fora: true };
+  return p.dados == null ? { texto: "carregando…", fora: false } : null;
+}
+const horaCurta = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 /** URL da peca de um quadro do radar (256 px, esquema de cor 2, suavizado, sem neve). */
 export const urlRadar = (r: RadarChuva, caminho: string) => `${r.host}${caminho}/256/{z}/{x}/{y}/2/1_0.png`;
@@ -133,35 +177,57 @@ function ControleRadar({ radar, quadro, setQuadro }: { radar: RadarChuva; quadro
   return (
     <div className="vg-radar">
       <button type="button" className="vg-ciente" aria-pressed={tocando} onClick={() => setTocando(!tocando)}>{tocando ? "Pausar" : "Animar 2 h"}</button>
-      <input type="range" min={0} max={n - 1} value={quadro} aria-label="Quadro do radar"
-        onChange={(e) => { setTocando(false); setQuadro(Number(e.target.value)); }} />
+      <label className="vg-radar-rotulo">Hora do radar
+        <input type="range" min={0} max={n - 1} value={quadro}
+          onChange={(e) => { setTocando(false); setQuadro(Number(e.target.value)); }} />
+      </label>
       <span className="vg-radar-hora">{`radar de ${horaQuadro(radar.quadros[quadro].t)}${quadro === n - 1 ? " (mais recente)" : ""}`}</span>
       {radar.velho && <span className="sub">fonte fora: últimos quadros guardados</span>}
     </div>
   );
 }
 
-/** Bloco recolhivel: aberto em atencao/crise, recolhido no normal; fechado, o Leaflet nem e montado e nada ao vivo consulta. */
-export function MapaSituacao({ cards, centro, casa = null, abertoInicial }: { cards: Cards; centro: Ponto | null; casa?: Ponto | null; abertoInicial: boolean }) {
+/** Bloco recolhivel; fechado, o Leaflet nem e montado e nada ao vivo consulta. Com `poupar` (Visao geral no Normal), abre
+ *  so com as camadas que ja vem dos cards: o radar comeca desligado (sem gravar a escolha) ate a pessoa ligar o chip. */
+export function MapaSituacao({ cards, centro, casa = null, abertoInicial, poupar = false }: {
+  cards: Cards; centro: Ponto | null; casa?: Ponto | null; abertoInicial: boolean; poupar?: boolean;
+}) {
   const [aberto, setAberto] = useState(abertoInicial);
   const [escolhidas, setLigadas] = useState<Set<Camada>>(lerCamadas);
   // tempestade a caminho liga "Já alagou" sozinha (sem gravar a escolha): onde a rua costuma encher
   const chegando = !!cards.tempestade?.dados?.celulas?.some((c) => c.chega);
   const [mexeuAlagou, setMexeuAlagou] = useState(false);   // desligou a mao: respeita
-  const ligadas = useMemo(() => (chegando && !mexeuAlagou && !escolhidas.has("alagou") ? new Set([...escolhidas, "alagou" as Camada]) : escolhidas), [escolhidas, chegando, mexeuAlagou]);
+  const [mexeuRadar, setMexeuRadar] = useState(false);     // ligou a mao no Normal: respeita
+  const ligadas = useMemo(() => {
+    const s = new Set(escolhidas);
+    if (chegando && !mexeuAlagou) s.add("alagou");
+    if (poupar && !mexeuRadar) s.delete("radar");
+    return s;
+  }, [escolhidas, chegando, mexeuAlagou, poupar, mexeuRadar]);
   const usar = (k: Camada) => aberto && !!centro && ligadas.has(k);
   // resposta fora do formato (servidor com problema) conta como "sem dados", nunca quebra a tela
-  const r = useRadarChuva(usar("radar")).dados;
+  const pr = useRadarChuva(usar("radar"));
+  const r = pr.dados;
   const radar = r && Array.isArray(r.quadros) ? r : null;
-  const a = useAeronaves(centro, RAIO_AEREO_KM, undefined, usar("aeronaves")).dados;
+  const pa = useAeronaves(centro, RAIO_AEREO_KM, undefined, usar("aeronaves"));
+  const a = pa.dados;
   const aereo = a && Array.isArray(a.ac) ? a : null;
-  const m = useEmbarcacoes(centro, undefined, usar("navios")).dados;
+  const pm = useEmbarcacoes(centro, undefined, usar("navios"));
+  const m = pm.dados;
   const mar = m && Array.isArray(m.navios) ? m : null;
+  const vivo: Partial<Record<Camada, ReturnType<typeof estadoVivo>>> = {
+    radar: estadoVivo(pr, usar("radar")), aeronaves: estadoVivo(pa, usar("aeronaves")), navios: estadoVivo(pm, usar("navios")),
+  };
+  const uid = useId();
+  // legenda aberta ao lado do mapa no computador; no celular fechada (o balao de cada simbolo tambem explica)
+  const [legAberta] = useState(() => typeof matchMedia === "function" && matchMedia("(min-width:1024px)").matches);
   const [quadro, setQuadroBruto] = useState<number | null>(null);
   const ultimo = radar ? radar.quadros.length - 1 : 0;
   const q = quadro == null || quadro > ultimo ? ultimo : quadro;   // sem escolha: o mais recente
-  const n = contagem(cards);
+  const n = contagem(cards);                 // a ate 50 km: chips e titulo
+  const tudo = contagem(cards, Infinity);    // tudo o que o mapa desenha: legenda
   const rc = cards.riscos?.dados;
+  const temNivel = (ligadas.has("avisos") && tudo.avisos > 0) || (ligadas.has("desastres") && (rc?.desastres?.perto ?? []).some((d) => d.lat != null));
   const fora = centro ? foraDoQuadro({ centro, casa,
     avisos: ligadas.has("avisos") ? cards.avisos?.dados?.ativos ?? [] : [],
     desastres: ligadas.has("desastres") ? rc?.desastres?.perto ?? [] : [],
@@ -169,47 +235,66 @@ export function MapaSituacao({ cards, centro, casa = null, abertoInicial }: { ca
     incendios: ligadas.has("fogo") ? rc?.fogo?.incendios ?? [] : [] }) : [];
   const alternar = (k: Camada) => {
     if (k === "alagou") setMexeuAlagou(true);
+    if (k === "radar") setMexeuRadar(true);
     const novo = new Set(escolhidas);
     if (ligadas.has(k)) novo.delete(k); else novo.add(k);
     setLigadas(novo);
     try { localStorage.setItem(CHAVE, JSON.stringify([...novo])); } catch { /* sem armazenamento */ }
   };
-  const rotulo = (c: (typeof CAMADAS)[number]) =>
-    c.chave === "aeronaves" ? `${c.nome}${aereo && ligadas.has(c.chave) ? ` ${aereo.ac.length}` : ""}`
-      : c.chave === "navios" ? `${c.nome}${mar && ligadas.has(c.chave) ? ` ${mar.navios.length}` : ""}`
-        : c.chave === "radar" ? c.nome : `${c.nome} ${n[c.chave]}`;
-  const total = Object.values(n).reduce((s, x) => s + x, 0);
+  // contagem a ate 50 km (aeronaves ja vem nesse raio; navios filtrados aqui); zero vira "nenhum"
+  const contar = (nome: string, q: number) => (q ? `${nome} ${q}` : `${nome}: nenhum`);
+  const rotulo = (c: (typeof CAMADAS)[number]) => {
+    const v = vivo[c.chave];
+    if (v) return `${c.nome}: ${v.texto}`;
+    if (c.chave === "aeronaves") return aereo && ligadas.has(c.chave) ? contar(c.nome, aereo.ac.length) : c.nome;
+    if (c.chave === "navios") return mar && ligadas.has(c.chave) ? contar(c.nome, mar.navios.filter((x) => x.km <= MAPA_PERTO_KM).length) : c.nome;
+    return c.chave === "radar" ? c.nome : contar(c.nome, n[c.chave]);
+  };
   return (
     <details className="vg-situacao" open={aberto} onToggle={(e) => setAberto(e.currentTarget.open)}>
-      <summary>{`Mapa de situação${total ? `: ${total} ocorrência(s)` : ""}`}</summary>
+      <summary>{`Mapa de situação: ${resumoPerto(cards)}`}</summary>
       {aberto && (
         centro ? (
           <>
             <div className="vg-camadas" role="group" aria-label="Camadas do mapa">
-              {CAMADAS.map((c) => (
-                <Chip key={c.chave} component="button" label={rotulo(c)} aria-pressed={ligadas.has(c.chave)}
-                  color={ligadas.has(c.chave) ? "primary" : "default"} variant={ligadas.has(c.chave) ? "filled" : "outlined"}
-                  onClick={() => alternar(c.chave)} />
+              {GRUPOS.map((g) => (
+                <div key={g.id} className="vg-cgrupo" role="group" aria-labelledby={`${uid}-${g.id}`}>
+                  <span className="vg-cgrupo-tit" id={`${uid}-${g.id}`}>{g.titulo}</span>
+                  <div className="vg-cgrupo-chips">
+                    {g.camadas.map((k) => (
+                      <Chip key={k} component="button" label={rotulo(POR_CHAVE[k])} aria-pressed={ligadas.has(k)}
+                        aria-busy={vivo[k] && !vivo[k]!.fora ? true : undefined} className={vivo[k]?.fora ? "vg-chip-fora" : undefined}
+                        color={ligadas.has(k) ? "primary" : "default"} variant={ligadas.has(k) ? "filled" : "outlined"}
+                        onClick={() => alternar(k)} />
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
             {ligadas.has("radar") && radar && <ControleRadar radar={radar} quadro={q} setQuadro={setQuadroBruto} />}
-            <Mapa cards={cards} centro={centro} casa={casa} ligadas={ligadas} radar={radar} quadro={q}
-              aeronaves={aereo?.ac ?? []} navios={mar?.navios ?? []} />
-            <LegendaMapa itens={[
-              ...(ligadas.has("avisos") || ligadas.has("desastres") ? LEGENDA.niveis : []),
-              ...(ligadas.has("avisos") && n.avisos ? [LEGENDA.avisoPrevisto] : []),
-              ...(ligadas.has("tempestade") && n.tempestade ? [LEGENDA.tempestade] : []),
-              ...(ligadas.has("alagou") && n.alagou ? [LEGENDA.alagou] : []),
-              ...(ligadas.has("radar") ? [LEGENDA.radar] : []),
-              ...(ligadas.has("fogo") ? [LEGENDA.incendio] : []), ...(ligadas.has("sismos") ? [LEGENDA.sismo] : []),
-              // um simbolo por tipo de evento do GDACS no mapa (terremoto, ciclone, inundacao...), sem repetir sismo e incendio
-              ...(ligadas.has("desastres") ? legendaGdacs((cards.riscos?.dados?.desastres?.perto ?? []).filter((d) => d.lat != null).map((d) => d.codigo),
-                [...(ligadas.has("fogo") ? ["fogo" as const] : []), ...(ligadas.has("sismos") ? ["sismo" as const] : [])]) : []),
-              ...(ligadas.has("vias") ? [LEGENDA.via] : []), LEGENDA.voce, ...(casa ? [LEGENDA.casa] : []),
-            ]} nota={`Anel de ${ANEL_KM} km em volta de você; o quadro inclui o que está a até ${MAPA_PERTO_KM} km.${ligadas.has("radar") ? " Radar: últimas 2 h, só onde há radar, visão de região (RainViewer)." : ""}`} />
+            {/* tela larga: legenda ao lado do mapa; estreita: embaixo */}
+            <div className="vg-sit-corpo">
+              <Mapa cards={cards} centro={centro} casa={casa} ligadas={ligadas} radar={radar} quadro={q}
+                aeronaves={aereo?.ac ?? []} navios={mar?.navios ?? []} />
+              <details className="vg-sit-lado" open={legAberta}>
+                <summary>Legenda</summary>
+                <LegendaMapa itens={[
+                  ...(temNivel ? LEGENDA.niveis : []),
+                  ...(ligadas.has("avisos") && tudo.avisos ? [LEGENDA.avisoPrevisto] : []),
+                  ...(ligadas.has("tempestade") && tudo.tempestade ? [LEGENDA.tempestade] : []),
+                  ...(ligadas.has("alagou") && tudo.alagou ? [LEGENDA.alagou] : []),
+                  ...(ligadas.has("radar") ? [LEGENDA.radar] : []),
+                  ...(ligadas.has("fogo") ? [LEGENDA.incendio] : []), ...(ligadas.has("sismos") ? [LEGENDA.sismo] : []),
+                  // um simbolo por tipo de evento do GDACS no mapa (terremoto, ciclone, inundacao...), sem repetir sismo e incendio
+                  ...(ligadas.has("desastres") ? legendaGdacs((cards.riscos?.dados?.desastres?.perto ?? []).filter((d) => d.lat != null).map((d) => d.codigo),
+                    [...(ligadas.has("fogo") ? ["fogo" as const] : []), ...(ligadas.has("sismos") ? ["sismo" as const] : [])]) : []),
+                  ...(ligadas.has("vias") ? [LEGENDA.via] : []), LEGENDA.voce, ...(casa ? [LEGENDA.casa] : []),
+                ]} nota={`Anel de ${ANEL_KM} km em volta de você; o quadro inclui o que está a até ${MAPA_PERTO_KM} km.${ligadas.has("radar") ? " Radar: últimas 2 h, só onde há radar, visão de região (RainViewer)." : ""}`} />
+              </details>
+            </div>
             {fora.length > 0 && <ForaDoQuadro itens={fora} />}
           </>
-        ) : <div className="amb-na">Sem posição para centrar o mapa.</div>
+        ) : <div className="amb-na">Sem posição para centrar o mapa: ative a localização ou escolha um lugar em “ver outro lugar”.</div>
       )}
     </details>
   );

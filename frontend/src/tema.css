@@ -676,8 +676,34 @@ color:var(--acento);background:var(--acento-bg);border:1px solid color-mix(in sr
 
 /* Mapa de situacao (componentes/MapaSituacao.tsx): camadas dos cards num mapa so */
 .vg-situacao[open]{padding-bottom:4px}
-.vg-camadas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+/* chips em grupos fixos (Agora / Contexto / Ao vivo): quebram linha dentro do grupo; rotulo em cima no celular */
+.vg-camadas{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.vg-cgrupo{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.vg-cgrupo-tit{display:flex;align-items:center;font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco);text-transform:uppercase;letter-spacing:.04em}
+.vg-cgrupo-chips{display:flex;flex-wrap:wrap;gap:4px 6px}
+.vg-camadas .vg-chip-fora{border-style:dashed}
+@media (min-width:600px){
+  .vg-cgrupo{grid-template-columns:5.5rem minmax(0,1fr);gap:8px;align-items:start}
+  .vg-cgrupo-tit{min-height:24px}
+}
+.vg-sit-lado>summary{cursor:pointer;min-height:24px;display:flex;align-items:center;font-size:var(--fs-1);font-weight:var(--peso-forte);color:var(--fraco)}
+/* alvo de toque de 44 px no celular e em tela de toque (WCAG 2.5.5); com mouse o chip continua compacto */
+@media (max-width:1023px),(pointer:coarse){
+  .vg-cgrupo-chips .MuiChip-root{height:auto;min-height:44px}
+  .vg-radar .vg-ciente,.vg-sit-lado>summary{min-height:44px}
+}
+@media (min-width:600px) and (max-width:1023px),(min-width:600px) and (pointer:coarse){.vg-cgrupo-tit{min-height:44px}}
+.vg-radar-rotulo{display:inline-flex;align-items:center;gap:8px}
 .mapa.mapa-situacao{height:clamp(300px,52vh,520px)}
+/* faixa larga abaixo da cabine (VisaoGeral.tsx): no computador, mapa maior e legenda numa coluna ao lado */
+.visao>.vg-situacao{margin:4px 0 16px}
+.vg-sit-corpo{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.vg-sit-lado{min-width:0}
+@media (min-width:1024px){
+  .vg-sit-corpo{grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:16px;align-items:start}
+  .vg-sit-corpo .mapa.mapa-situacao{height:clamp(360px,60vh,640px)}
+  .vg-sit-lado .leg-mapa{flex-direction:column;align-items:flex-start;gap:8px;margin-top:0}
+}
 .anel-situacao{stroke:var(--acento);stroke-opacity:.5}
 .legenda .l-situacao{border-top:1.5px dashed var(--acento)}
 .casa-marca{width:12px;height:12px;background:var(--sup);border:2.5px solid var(--texto);border-radius:2px}

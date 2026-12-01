@@ -88,6 +88,35 @@ describe("MapaAereo", () => {
     expect(container.querySelectorAll(".av-icone")).toHaveLength(4);
   });
 
+  it("mostra de onde vem o ao vivo e avisa a rede que nao respondeu", async () => {
+    const comFontes = { ...vivo, fontes: ["adsb.lol", "adsb.fi"], falhas: [] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(comFontes), { status: 200 })));
+    const { container, unmount } = montar();
+    await act(async () => {});
+    expect(container.querySelector(".alvos .sub")?.textContent).toBe("3 no raio de 50 km · ao vivo 13:40"); // contagem intacta
+    expect(container.querySelector(".av-fontes")?.textContent).toBe(
+      "Fontes: adsb.lol + adsb.fi · redes comunitárias de ADS-B, podem não ver todos os voos");
+    unmount();
+    const umaFalhou = { ...vivo, fontes: ["adsb.lol"], falhas: ["adsb.fi: HTTP 429"] };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(umaFalhou), { status: 200 })));
+    const outro = montar();
+    await act(async () => {});
+    expect(outro.container.querySelector(".av-fontes")?.textContent).toBe(
+      "Fontes: adsb.lol · redes comunitárias de ADS-B, podem não ver todos os voos" +
+      " · sem resposta de adsb.fi (HTTP 429): pode faltar aeronave na lista");
+  });
+
+  it("foto antiga sem fontes nao mostra a linha; foto nova mostra", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+    const { container, unmount } = montar(); // estadoTeste: radar sem fontes
+    await act(async () => {});
+    expect(container.querySelector(".av-fontes")).toBeNull();
+    unmount();
+    const nova = render(<ProvedorLocalizacao><MapaAereo foto={{ ...foto, fontes: ["adsb.fi"], falhas: [] }} /></ProvedorLocalizacao>);
+    await act(async () => {});
+    expect(nova.container.querySelector(".av-fontes")?.textContent).toContain("Fontes: adsb.fi ·");
+  });
+
   it("sem a posicao do navegador o mapa diz que usa a posicao aproximada e onde ativar", async () => {
     montar();
     await act(async () => {});

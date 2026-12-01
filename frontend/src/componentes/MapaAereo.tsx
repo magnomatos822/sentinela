@@ -20,6 +20,16 @@ export function daFoto(r: Radar): Aeronaves {
   return { ...r, ac: r.ac.map((a) => ({ ...a, matricula: "", vs: null, squawk: "", rota: null })) };
 }
 
+/** De onde vêm as aeronaves; vazio quando a resposta não diz (foto antiga). */
+export function textoFontes(d: Pick<Aeronaves, "fontes" | "falhas">): string {
+  if (!d.fontes?.length) return "";
+  const falhas = (d.falhas ?? []).map((f) => {
+    const [rede, ...motivo] = f.split(": ");
+    return ` · sem resposta de ${rede}${motivo.length ? ` (${motivo.join(": ")})` : ""}: pode faltar aeronave na lista`;
+  });
+  return `Fontes: ${d.fontes.join(" + ")} · redes comunitárias de ADS-B, podem não ver todos os voos${falhas.join("")}`;
+}
+
 function classeAv(a: AeronaveVivo) {
   return a.emerg ? "emerg" : a.alt === "ground" ? "solo" : "voo";
 }
@@ -165,6 +175,7 @@ export function MapaAereo({ foto }: { foto: Radar }) {
             : `${dados.ac.length} no raio de ${dados.raio_km} km · foto da coleta das ${fmtHora(dados.hora)}` +
               (vivo.erro ? ` · ao vivo indisponível (${vivo.erro})` : "")}
         </div>
+        {textoFontes(dados) && <div className="sub av-fontes">{textoFontes(dados)}</div>}
         {dados.ac.length > 0 && (
           <TableContainer component={Paper} className="saude-tabela">
             <Table aria-label="Aeronaves no raio">

@@ -1,11 +1,11 @@
 // Mapa de situacao (MapaSituacao.tsx): camadas dos cards, radar de chuva animado e camadas ao vivo sob demanda.
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Periodico } from "../api";
 import { avisos } from "../teste/avisos";
 import { infraCard, riscosCard } from "../teste/blocos";
 import type { Cards } from "../visao";
-import { MapaSituacao, PADRAO, contagem, lerCamadas } from "./MapaSituacao";
+import { MapaSituacao, PADRAO, contagem, estadoVivo, lerCamadas, resumoPerto } from "./MapaSituacao";
 
 const p = <T,>(dados: T | null): Periodico<T> => ({ dados, erro: null, ultimaResposta: null });
 const cards = (): Cards => ({ avisos: p(avisos()), riscos: p(riscosCard()), infra: p(infraCard()) });
@@ -35,6 +35,56 @@ describe("mapa de situação", () => {
     expect(contagem({})).toEqual({ tempestade: 0, alagou: 0, avisos: 0, fogo: 0, sismos: 0, desastres: 0, vias: 0 });
   });
 
+  it("chips e título contam só até 50 km; histórico separado; aviso previsto fora do título", () => {
+    const c = {
+      avisos: p({ ativos: [{ atinge: true, distancia_km: 0 }, { atinge: false, distancia_km: 120 }], proximos: [{ atinge: true, distancia_km: 0 }] }),
+      riscos: p({ fogo: { incendios: [{ km: 10 }, { km: 12 }, { km: 80 }] }, sismos: [], desastres: { perto: [] } }),
+      infra: p({ vias: { ativo: true, lista: [{ km: 3 }, { km: 70 }] } }),
+      alagamentos: p({ pontos: [{ km: 1 }, { km: 2 }], areas: [{ km: 60 }] }),
+    } as unknown as Cards;
+    expect(contagem(c)).toEqual({ tempestade: 0, alagou: 2, avisos: 2, fogo: 2, sismos: 0, desastres: 0, vias: 1 });
+    expect(contagem(c, Infinity).fogo).toBe(3);                                       // a legenda olha tudo o que está desenhado
+    expect(resumoPerto(c)).toBe("1 aviso oficial em vigor, 2 incêndios e 1 ocorrência nas vias a até 50 km · 2 locais que já alagaram (histórico)");
+    expect(resumoPerto({})).toBe("nada a até 50 km de você agora");
+  });
+
+  it("estado da camada ao vivo: carregando, fora do ar (com a hora do último dado) ou normal", () => {
+    const vazio = { dados: null, erro: null, ultimaResposta: null };
+    expect(estadoVivo(vazio, false)).toBeNull();
+    expect(estadoVivo(vazio, true)).toEqual({ texto: "carregando…", fora: false });
+    expect(estadoVivo({ ...vazio, erro: "HTTP 502" }, true)).toEqual({ texto: "fora do ar", fora: true });
+    expect(estadoVivo({ dados: {}, erro: "HTTP 502", ultimaResposta: new Date(2026, 11, 1, 10, 42) }, true)?.texto).toBe("fora do ar (dado de 10:42)");
+    expect(estadoVivo({ dados: {}, erro: null, ultimaResposta: new Date() }, true)).toBeNull();
+  });
+
+  it("chips em 3 grupos com rótulo; zero diz nenhum; fonte ao vivo fora do ar fica tracejada", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      pedidos.push(url);
+      return url.startsWith("/api/aeronaves") ? new Response("erro", { status: 502 }) : new Response(JSON.stringify(RADAR), { status: 200 });
+    }));
+    const { container } = render(<MapaSituacao cards={{}} centro={CENTRO} abertoInicial />);
+    await act(async () => {});
+    expect(container.querySelector("summary")?.textContent).toBe("Mapa de situação: nada a até 50 km de você agora");
+    const nomes = (g: string) => within(screen.getByRole("group", { name: g })).getAllByRole("button").map((b) => b.textContent);
+    expect(nomes("Agora")).toEqual(["Raios e tempestades: nenhum", "Radar de chuva", "Avisos oficiais: nenhum", "Incêndios: nenhum", "Vias e alagamentos: nenhum"]);
+    expect(nomes("Contexto")).toEqual(["Já alagou: nenhum", "Sismos (7 dias): nenhum", "Desastres (GDACS): nenhum"]);
+    expect(nomes("Ao vivo")).toEqual(["Aeronaves", "Navios (AIS)"]);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Aeronaves" })); });
+    await act(async () => {});
+    const av = screen.getByRole("button", { name: "Aeronaves: fora do ar" });
+    expect(av.classList.contains("vg-chip-fora")).toBe(true);
+  });
+
+  it("níveis na legenda só com aviso ou desastre no mapa", async () => {
+    const sem = render(<MapaSituacao cards={{}} centro={CENTRO} abertoInicial />);
+    await act(async () => {});
+    expect(sem.container.querySelector(".leg-nivel")).toBeNull();
+    cleanup();
+    const com = render(<MapaSituacao cards={{ avisos: p(avisos()) }} centro={CENTRO} abertoInicial />);
+    await act(async () => {});
+    expect(com.container.querySelector(".leg-nivel")).toBeTruthy();
+  });
+
   it("fechado não monta o mapa nem consulta nada ao vivo", async () => {
     const r = render(<MapaSituacao cards={cards()} centro={CENTRO} abertoInicial={false} />);
     await act(async () => {});
@@ -50,12 +100,27 @@ describe("mapa de situação", () => {
     expect(pecas().length).toBeGreaterThan(0);
     expect(pecas().every((u) => u.startsWith("https://tilecache.rainviewer.com/v2/radar/1763649600/256/") && u.endsWith("/2/1_0.png"))).toBe(true);
     expect(container.querySelector(".vg-radar-hora")?.textContent).toMatch(/\(mais recente\)$/);
-    fireEvent.change(screen.getByRole("slider", { name: "Quadro do radar" }), { target: { value: "0" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Hora do radar" }), { target: { value: "0" } });
     await act(async () => {});
     expect(pecas().every((u) => u.includes("/v2/radar/1763649000/"))).toBe(true);
     expect(container.querySelector(".casa-marca")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Avisos oficiais \d+$/ }));
     expect(lerCamadas().has("avisos")).toBe(false);
+  });
+
+  it("no Normal (poupar) abre sem consultar nada ao vivo; o radar só vem quando a pessoa liga o chip", async () => {
+    const { container } = render(<MapaSituacao cards={cards()} centro={CENTRO} abertoInicial poupar />);
+    await act(async () => {});
+    expect(container.querySelector(".mapa-situacao")).toBeTruthy();
+    expect(pedidos).toEqual([]);
+    const chip = screen.getByRole("button", { name: "Radar de chuva" });
+    expect(chip.getAttribute("aria-pressed")).toBe("false");
+    expect(lerCamadas().has("radar")).toBe(true);                                    // a escolha guardada não muda
+    await act(async () => { fireEvent.click(chip); });
+    await act(async () => {});
+    expect(pedidos).toEqual(["/api/radar-chuva"]);
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector(".camada-radar")).toBeTruthy();
   });
 
   it("aeronaves só consultam quando ligadas", async () => {
@@ -77,6 +142,6 @@ describe("mapa de situação", () => {
     expect(r.container.querySelector(".vg-radar")).toBeNull();
     cleanup();
     render(<MapaSituacao cards={cards()} centro={null} abertoInicial />);
-    expect(screen.getByText("Sem posição para centrar o mapa.")).toBeTruthy();
+    expect(screen.getByText(/^Sem posição para centrar o mapa: ative a localização/)).toBeTruthy();
   });
 });

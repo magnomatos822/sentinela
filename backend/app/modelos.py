@@ -39,6 +39,8 @@ class Radar(BaseModel):
     raio_km: float
     aeroporto: Optional[Aeroporto]  # o mais proximo do centro (OurAirports); None se desconhecido
     ac: list[Aeronave]
+    fontes: list[str] = []         # redes ADS-B que responderam (foto antiga: vazia)
+    falhas: list[str] = []         # "rede: motivo" das que nao responderam
 
 
 class AeroportoRota(Ponto):
@@ -67,6 +69,8 @@ class Aeronaves(BaseModel):
     raio_km: float
     aeroporto: Optional[Aeroporto]  # o mais proximo do centro (OurAirports); None se desconhecido
     ac: list[AeronaveVivo]
+    fontes: list[str] = []         # redes ADS-B que responderam
+    falhas: list[str] = []         # "rede: motivo" das que nao responderam
 
 
 class Setor(BaseModel):

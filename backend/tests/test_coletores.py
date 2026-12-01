@@ -63,6 +63,7 @@ def test_col_voos_api_reserva(monkeypatch, con_vazia):
     assert sorted(chamadas) == sorted([f"https://api.adsb.lol/v2/point/{la}/{lo}/{nm}",
                                        f"https://opendata.adsb.fi/api/v2/lat/{la}/lon/{lo}/dist/{nm}"])
     assert r["dados"]["fontes"] == "adsb.fi"
+    assert (r["radar"]["fontes"], r["radar"]["falhas"]) == (["adsb.fi"], ["adsb.lol: OSError"])  # foto do radar
     textos = [d["t"] for d in r["detalhes"]]
     assert any(t.startswith("Fontes: adsb.fi (redes comunitárias") for t in textos)
     assert "Sem resposta de adsb.lol (OSError): número pode estar menor que o real" in textos

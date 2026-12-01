@@ -138,8 +138,14 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   Alertas e ações → Agora → O que vem. A grade de cards por contexto (um por contexto, na ordem de `VETORES`: nível com forma,
   resumo, selo de dado velho e link para o card; destaque só em Alerta e Perigo) fica no topo da coluna Agora. As linhas vitais (FEMA) foram
   experimentadas e retiradas a pedido do usuário (11/2026). **Mapa de situação** (`MapaSituacao.tsx`) junta avisos, incêndios, sismos (7 dias), GDACS, vias, radar de chuva e,
-  se ligados, aeronaves e navios ao vivo, por chips com contagem (escolha em `sentinela:camadas`; aeronaves e navios
-  desligados no começo), aberto fora do modo normal; camada ao vivo só consulta ligada e com o mapa aberto. Radar:
+  se ligados, aeronaves e navios ao vivo, por chips em três grupos fixos (Agora / Contexto / Ao vivo; escolha em
+  `sentinela:camadas`; aeronaves e navios desligados no começo). Chips e título contam só o que está a até 50 km
+  (`contagem`; o mapa desenha tudo e o resto vai para "Fora do quadro"); o título (`resumoPerto`) separa o que acontece
+  agora do histórico de onde já alagou e deixa de fora aviso previsto. Camada ao vivo mostra "carregando…" ou "fora do ar"
+  (contorno tracejado, com a hora do último dado) no chip; chips de 44 px no celular e em tela de toque. Faixa larga logo
+  abaixo da cabine (antes de Planos; no computador a legenda fica aberta ao lado, no celular recolhida), aberta em qualquer
+  fase; no Normal o radar começa desligado sem gravar a escolha (`poupar`) e só consulta se a pessoa ligar o chip; camada
+  ao vivo só consulta ligada e com o mapa aberto. Radar:
   `/api/radar-chuva` (`app/chuva_radar.py`, RainViewer, gratuito para uso pessoal com crédito) com a lista de quadros em
   cache; as peças o navegador baixa de `tilecache.rainviewer.com` (CSP do nginx). Limites da fonte (11/2026): últimas 2 h em
   passos de 10 min (animação e régua), zoom nativo 7 (visão de região), sem previsão, só onde há radar. Marcadores com a

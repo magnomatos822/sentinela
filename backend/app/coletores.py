@@ -226,7 +226,8 @@ def col_voos(con):
                           "tipo": str(a.get("t") or ""), "lat": a["lat"], "lon": a["lon"], "km": km,
                           "alt": a.get("alt_baro"), "rumo": a.get("track"), "gs": a.get("gs"),
                           "emerg": str(a.get("squawk")) in ("7500", "7600", "7700")})
-    r["radar"] = {"hora": agora().isoformat(timespec="seconds"), "ac": sorted(perto, key=lambda p: p["km"])}
+    r["radar"] = {"hora": agora().isoformat(timespec="seconds"), "ac": sorted(perto, key=lambda p: p["km"]),
+                  "fontes": fontes, "falhas": falhas}
     return r
 
 
