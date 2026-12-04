@@ -106,7 +106,16 @@ def test_surtos_do_seu_pais_e_recentes(monkeypatch):
     assert [x["titulo"] for x in k["lista"] if x["seu_pais"]] == ["Ebola - Democratic Republic of the Congo"]
 
 
+class _RelogioFixo(datetime):
+    """datetime.now() de app.saude parado em AGORA: os coletores nao recebem `agora`, e os surtos da OMS acima so sao
+    "recentes" (30 dias) perto de 10/11/2026; com o relogio real o teste expirava em 01/12/2026."""
+    @classmethod
+    def now(cls, tz=None):
+        return AGORA.astimezone(tz) if tz else AGORA.replace(tzinfo=None)
+
+
 def test_cards_coletores_e_rotas(monkeypatch):
+    monkeypatch.setattr(saude, "datetime", _RelogioFixo)
     monkeypatch.setattr(riscos, "http_get", lambda u: GDACS)
     monkeypatch.setattr(riscos, "get_json", lambda u: [])                              # Cemaden sem estacoes
     cache.limpar(disco=True)
