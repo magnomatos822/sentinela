@@ -1,0 +1,7 @@
+# Acesso de fora numa VPS: HTTPS automatico (Let's Encrypt) na frente do frontend.
+# DOMINIO no .env: seu dominio, ou <ip-com-tracos>.sslip.io quando nao ha dominio (ex.: 203-0-113-7.sslip.io).
+# Sobe com: docker compose --profile vps up -d. Defina tambem SENTINELA_URL=https://<DOMINIO> (cookie Secure, convites).
+{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy frontend:80
+}

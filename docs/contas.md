@@ -18,7 +18,10 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   lateral); 401 em qualquer consulta dispara `EVENTO_SESSAO` e volta à tela de entrar; o service worker nunca guarda
   `/api/conta/*` e sair apaga as cópias da API do aparelho.
 - Acesso de fora: Tailscale Funnel (`docker compose --profile publico up -d`, `publico/funnel.json`, `TS_AUTHKEY`),
-  endereço fixo `https://<TS_NOME>.<rede>.ts.net` sem domínio; `SENTINELA_URL` monta os links de convite.
+  endereço fixo `https://<TS_NOME>.<rede>.ts.net` sem domínio; `SENTINELA_URL` monta os links de convite. Em VPS com
+  IP público: perfil `vps` (Caddy, `publico/Caddyfile`, HTTPS Let's Encrypt em `DOMINIO`, que pode ser
+  `<ip-com-traços>.sslip.io`), com `PORTA=127.0.0.1:8080` para o nginx ficar só atrás do Caddy. O cookie sai Secure
+  porque o `Host` bate com `SENTINELA_URL` (`_https` em `api.py`), sem depender de `X-Forwarded-Proto`.
 - Nos testes, `conftest` desliga o login (`config.EXIGIR_LOGIN = False`); os testes de contas ligam.
 - Instalação (`#instalacao`, só administrador; `app/instalacao.py`, `componentes/Instalacao.tsx`): configuração que não é
   segredo e que só o backend lê (`config.INSTALACAO_CAMPOS`: posição aproximada, raio do radar, intervalos, tópico ntfy

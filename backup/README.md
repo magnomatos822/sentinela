@@ -190,6 +190,44 @@ instalar nada:
 6. Ponha esse endereço no `.env` como `SENTINELA_URL=https://sentinela.<sua-rede>.ts.net` e rode
    `docker compose up -d backend`. Assim os links de convite já saem com o endereço público.
 
+**Endereço público numa VPS (Caddy, HTTPS grátis, com ou sem domínio).** Use em vez do Tailscale quando o painel
+roda num servidor com IP público. O HTTPS é obrigatório na prática: sem ele, o navegador bloqueia a localização e o
+painel fica na posição aproximada.
+
+1. No servidor (Debian/Ubuntu), instale o Docker pelo repositório oficial
+   (https://docs.docker.com/engine/install/debian/) e o `rsync`.
+2. Do seu computador, envie o projeto (sem dependências, builds nem banco local):
+
+   ```sh
+   rsync -az --exclude node_modules --exclude dist --exclude .venv --exclude .git \
+     --exclude '/sentinela.db*' --exclude '/backup/replica-local/' --exclude '/backup/rclone/' --exclude '/backup/gcp/' \
+     ./ root@<IP>:/opt/sentinela/
+   ```
+
+   Na primeira vez o `.env` vai junto. Nas próximas, acrescente `--exclude .env` para não apagar o que foi ajustado
+   no servidor.
+3. No `.env` **do servidor**, acrescente (troque o IP, com traços no lugar dos pontos, ou use seu domínio já
+   apontado para o IP):
+
+   ```dotenv
+   DOMINIO=203-0-113-7.sslip.io
+   SENTINELA_URL=https://203-0-113-7.sslip.io
+   PORTA=127.0.0.1:8080
+   ```
+
+   `PORTA` assim deixa o painel acessível só pelo Caddy; as portas 80 e 443 precisam estar livres no firewall.
+4. Suba (com 1 GB de RAM, sem Drive nem Firebase configurados, deixe `rclone` e `publicador` de fora):
+
+   ```sh
+   cd /opt/sentinela && docker compose --profile vps up -d --build backend frontend litestream caddy
+   ```
+
+   O Caddy pede o certificado sozinho em alguns segundos (`docker compose logs caddy`).
+5. Crie o administrador com `docker compose exec backend python -m app.contas primeiro-admin` e abra o link.
+
+Para atualizar: repita o `rsync` (com `--exclude .env`) e o comando do passo 4. Acesse sempre pelo endereço de
+`DOMINIO`: `http://<IP>` redireciona para `https://<IP>`, que não tem certificado.
+
 **Casa de cada pessoa.** Cada um cadastra a própria casa em "Minha casa", na barra lateral. A casa fica cifrada no
 banco com a `CASAS_CHAVE` do `.env`, que foi gerada na instalação e **não vai nas cópias** (HD e Drive). Guarde essa
 chave junto das outras senhas: sem ela, quem restaurar o banco precisa cadastrar as casas de novo.

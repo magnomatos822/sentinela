@@ -93,8 +93,31 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Acesso de fora numa VPS com IP publico: Caddy com HTTPS automatico em ${DOMINIO} (portas 80 e 443).
+  # So sobe com o perfil "vps": docker compose --profile vps up -d. Na VPS, PORTA=127.0.0.1:8080 no .env
+  # deixa o nginx so para o Caddy. Passo a passo em publico/Caddyfile.
+  caddy:
+    image: caddy:2.10.2-alpine
+    profiles: ["vps"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: ${DOMINIO:-}
+    volumes:
+      - ./publico/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-dados:/data
+      - caddy-config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   sentinela-data:
   backup-status:
   pagina-status:
   tailscale-estado:
+  caddy-dados:
+  caddy-config:
