@@ -34,6 +34,22 @@ export function criarMapa(div: HTMLElement): L.Map {
   return m;
 }
 
+/** Mapa para marcar um ponto exato (a casa): ruas com nomes ou satelite, ate zoom 19. O fundo cinza do painel (zoom 16,
+ *  nomes apagados) nao deixa reconhecer a propria rua. Mesmo servidor Esri, ja liberado no CSP. */
+export function criarMapaDetalhe(div: HTMLElement): L.Map {
+  const m = L.map(div, { zoomControl: true, attributionControl: true, maxZoom: 19 });
+  const ruas = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 19, attribution: ATRIBUICAO }).addTo(m);
+  const satelite = L.layerGroup([
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: "Imagens &copy; Esri, Maxar, Earthstar Geographics" }),
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, opacity: 0.8 }),
+  ]);
+  L.control.layers({ Ruas: ruas, "Satélite": satelite }, undefined, { collapsed: false, position: "topright" }).addTo(m);
+  return m;
+}
+
 /** Elemento com texto seguro (nada vindo da API vira HTML). */
 export function el(tag: string, classe: string, texto?: string): HTMLElement {
   const e = document.createElement(tag);

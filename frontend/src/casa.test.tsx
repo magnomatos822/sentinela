@@ -34,15 +34,19 @@ describe("Minha casa", () => {
     expect(document.querySelector(".loc-casa-nome")?.textContent).toBe("Casa da Maria");
   });
 
-  it("'Estou em casa agora' pede leitura nova de GPS e avisa quando a margem é grande", async () => {
+  const comGps = (precisao: number) => {
     const opcoes: PositionOptions[] = [];
-    const geo = {
+    vi.stubGlobal("navigator", { ...navigator, geolocation: {
       getCurrentPosition: vi.fn((ok: PositionCallback, _f: unknown, o: PositionOptions) => {
         opcoes.push(o);
-        ok({ coords: { latitude: -8.05, longitude: -34.88, accuracy: o.enableHighAccuracy ? 850 : 3000 } } as GeolocationPosition);
+        ok({ coords: { latitude: -8.05, longitude: -34.88, accuracy: precisao } } as GeolocationPosition);
       }),
-    };
-    vi.stubGlobal("navigator", { ...navigator, geolocation: geo });
+    } });
+    return opcoes;
+  };
+
+  it("'Estou em casa agora' pede leitura nova de GPS e avisa quando a margem é grande", async () => {
+    const opcoes = comGps(850);
     vi.stubGlobal("fetch", vi.fn(async (u: string) => (u === "/api/conta/casa" ? resp({ casa: null })
       : resp({ lat: -8.05, lon: -34.88, fonte: "usuario", pais: { codigo: "BR", nome: "Brasil" } }))));
     render(<ProvedorLocalizacao><Lateral estado={estadoTeste()} aba="sec-00" eu={EU} /></ProvedorLocalizacao>);
@@ -52,6 +56,29 @@ describe("Minha casa", () => {
     expect(opcoes.at(-1)).toMatchObject({ enableHighAccuracy: true, maximumAge: 0 });
     expect(screen.getByText(/margem de ±850 m/)).toBeTruthy();
     expect(screen.getByText("Salvar aqui")).toBeTruthy();
+  });
+
+  it("notebook sem GPS (margem de km): diz isso, e a busca dentro do mapa leva o marcador ao endereço", async () => {
+    comGps(4200);
+    const puts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string, o: RequestInit = {}) => {
+      if (u === "/api/conta/casa" && o.method === "PUT") { const b = JSON.parse(String(o.body)); puts.push(b); return resp({ casa: b }); }
+      if (u === "/api/conta/casa") return resp({ casa: null });
+      if (u.startsWith("/api/buscar-lugar")) return resp({ lugares: [{ nome: "Rua das Flores, 100, Recife", lat: -8.0611, lon: -34.8712 }] });
+      return resp({ lat: -8.05, lon: -34.88, fonte: "usuario", pais: { codigo: "BR", nome: "Brasil" } });
+    }));
+    render(<ProvedorLocalizacao><Lateral estado={estadoTeste()} aba="sec-00" eu={EU} /></ProvedorLocalizacao>);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Cadastrar minha casa"));
+    await act(async () => { fireEvent.click(screen.getByText("Estou em casa agora")); });
+    expect(screen.getByText(/não tem GPS.*±4,2 km/)).toBeTruthy();
+    const busca = screen.getByLabelText("Levar o marcador até o endereço");
+    fireEvent.change(busca, { target: { value: "Rua das Flores 100" } });
+    await act(async () => { fireEvent.submit(busca.closest("form")!); });
+    await act(async () => { fireEvent.click(screen.getByText("Rua das Flores, 100, Recife")); });
+    expect(screen.queryByText(/não tem GPS/)).toBeNull();                       // a margem era da leitura antiga
+    await act(async () => { fireEvent.click(screen.getByText("Salvar aqui")); });
+    expect(puts).toEqual([{ nome: "Casa", lat: -8.0611, lon: -34.8712 }]);
   });
 
   it("sem GPS, o painel usa a casa da pessoa (e não o ponto do servidor)", async () => {
