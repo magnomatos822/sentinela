@@ -34,12 +34,13 @@ describe("Minha casa", () => {
     expect(document.querySelector(".loc-casa-nome")?.textContent).toBe("Casa da Maria");
   });
 
-  const comGps = (precisao: number) => {
+  // precisao da leitura rapida do painel (ao abrir) e da leitura de alta precisao ("Estou em casa agora")
+  const comGps = (precisao: number, alta = precisao) => {
     const opcoes: PositionOptions[] = [];
     vi.stubGlobal("navigator", { ...navigator, geolocation: {
       getCurrentPosition: vi.fn((ok: PositionCallback, _f: unknown, o: PositionOptions) => {
         opcoes.push(o);
-        ok({ coords: { latitude: -8.05, longitude: -34.88, accuracy: precisao } } as GeolocationPosition);
+        ok({ coords: { latitude: -8.05, longitude: -34.88, accuracy: o.enableHighAccuracy ? alta : precisao } } as GeolocationPosition);
       }),
     } });
     return opcoes;
@@ -58,8 +59,40 @@ describe("Minha casa", () => {
     expect(screen.getByText("Salvar aqui")).toBeTruthy();
   });
 
-  it("notebook sem GPS (margem de km): diz isso, e a busca dentro do mapa leva o marcador ao endereço", async () => {
+  it("notebook sem GPS: sem 'Estou em casa agora', e a casa cadastrada vale mais que a posição de internet", async () => {
     comGps(4200);
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      urls.push(u);
+      if (u === "/api/conta/casa") return resp({ casa: { nome: "Casa", lat: -8.0611, lon: -34.8712 } });
+      return resp({ lat: -8.06, lon: -34.87, fonte: "usuario", pais: { codigo: "BR", nome: "Brasil" } });
+    }));
+    render(<ProvedorLocalizacao><Lateral estado={estadoTeste()} aba="sec-00" eu={EU} /></ProvedorLocalizacao>);
+    await act(async () => {});
+    expect(urls.at(-1)).toBe("/api/local?lat=-8.0611&lon=-34.8712");           // casa, nao o ponto do navegador
+    expect(screen.getByText(/sua casa \(o navegador não dá posição precisa\)/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Mudar"));
+    expect(screen.queryByText("Estou em casa agora")).toBeNull();
+    expect(screen.getByLabelText("Endereço da casa")).toBeTruthy();             // resta a busca
+  });
+
+  it("com GPS preciso, a posição do navegador continua valendo mesmo com casa cadastrada", async () => {
+    comGps(25);
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      urls.push(u);
+      if (u === "/api/conta/casa") return resp({ casa: { nome: "Casa", lat: -8.0611, lon: -34.8712 } });
+      return resp({ lat: -8.05, lon: -34.88, fonte: "usuario", pais: { codigo: "BR", nome: "Brasil" } });
+    }));
+    render(<ProvedorLocalizacao><Lateral estado={estadoTeste()} aba="sec-00" eu={EU} /></ProvedorLocalizacao>);
+    await act(async () => {});
+    expect(urls.at(-1)).toBe("/api/local?lat=-8.0500&lon=-34.8800");
+    fireEvent.click(screen.getByText("Mudar"));
+    expect(screen.getByText("Estou em casa agora")).toBeTruthy();
+  });
+
+  it("leitura de alta precisão com margem de km: diz que não tem GPS, e a busca do mapa leva o marcador ao endereço", async () => {
+    comGps(60, 4200);
     const puts: unknown[] = [];
     vi.stubGlobal("fetch", vi.fn(async (u: string, o: RequestInit = {}) => {
       if (u === "/api/conta/casa" && o.method === "PUT") { const b = JSON.parse(String(o.body)); puts.push(b); return resp({ casa: b }); }

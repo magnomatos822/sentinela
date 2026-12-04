@@ -5,6 +5,11 @@ import type { Ponto } from "./tipos";
 //   1. lugar escolhido pelo usuario ("ver outro lugar", lembrado neste navegador);
 //   2. a posicao do navegador (pedida ao abrir: e o padrao);
 //   3. nada (null): o backend usa a posicao aproximada configurada no servidor, so como reserva.
+/** Margem acima da qual a posicao do navegador veio da internet (IP/Wi-Fi), tipico de notebook e computador: pode ser
+ *  outro bairro ou cidade. Com ela, a casa cadastrada vale mais que essa posicao e "Estou em casa agora" nao aparece. */
+export const PRECISAO_SEM_GPS_M = 1000;
+export const semGps = (precisaoM: number | null) => precisaoM != null && precisaoM > PRECISAO_SEM_GPS_M;
+
 const CHAVE_LUGAR = "sentinela.lugar";
 const CHAVE_RECENTES = "sentinela.lugares";
 const MAX_RECENTES = 5;

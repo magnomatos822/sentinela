@@ -1,7 +1,7 @@
 // Localizacao do usuario para o app inteiro (AGENTS.md: tudo que depende de lugar usa a posicao dele).
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Ponto } from "./tipos";
-import { useLocalizacao, type Localizacao } from "./useLocalizacao";
+import { semGps, useLocalizacao, type Localizacao } from "./useLocalizacao";
 
 export interface LocalUsuario {
   lat: number;
@@ -14,7 +14,7 @@ export interface Casa { nome: string; lat: number; lon: number }
 
 export interface ContextoLocal extends Omit<Localizacao, "fonte"> {
   local: LocalUsuario | null; // ponto efetivo + pais, resolvido pelo backend (sem servico externo)
-  fonte: Localizacao["fonte"] | "casa"; // "casa" = sem GPS nem lugar escolhido: a casa da pessoa (U2)
+  fonte: Localizacao["fonte"] | "casa"; // "casa" = sem lugar escolhido e sem posicao precisa do navegador: a casa (U2)
   casa: Casa | null; // casa cadastrada de quem esta logado
   definirCasa: (c: Casa | null) => void;
 }
@@ -32,8 +32,9 @@ export function ProvedorLocalizacao({ children, geo }: { children: ReactNode; ge
     fetch("/api/conta/casa", { headers: { Accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null)).then((j) => j && j.casa && definirCasa(j.casa)).catch(() => {});
   }, []);
-  // sem GPS e sem lugar escolhido, vale a casa da pessoa (antes era o ponto do servidor)
-  const usaCasa = base.fonte === "servidor" && !!casa;
+  // sem lugar escolhido, vale a casa da pessoa quando nao ha posicao do navegador ou quando ela e de internet (margem de
+  // km, notebook sem GPS): a casa conferida no mapa e mais fiel que um ponto que pode estar em outro bairro ou cidade
+  const usaCasa = !!casa && (base.fonte === "servidor" || (base.fonte === "navegador" && semGps(base.precisaoM)));
   const loc = { ...base, ponto: usaCasa ? { lat: casa!.lat, lon: casa!.lon } : base.ponto, fonte: usaCasa ? "casa" as const : base.fonte };
   const [local, setLocal] = useState<LocalUsuario | null>(null);
   const url = urlLocal(loc.ponto);

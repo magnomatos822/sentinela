@@ -6,12 +6,10 @@ import L from "leaflet";
 import { buscarLugares } from "../api";
 import { criarMapaDetalhe, ll } from "../mapaBase";
 import type { Ponto } from "../tipos";
-import type { Lugar } from "../useLocalizacao";
+import { PRECISAO_SEM_GPS_M, type Lugar } from "../useLocalizacao";
 
 /** Margem a partir da qual a leitura do navegador provavelmente nao e a casa (GPS de celular ao ar livre fica em ~5-30 m). */
 export const PRECISAO_DUVIDOSA_M = 100;
-/** Acima disso a posicao veio da internet (IP/Wi-Fi), tipico de notebook e computador: pode ser outro bairro ou cidade. */
-export const PRECISAO_SEM_GPS_M = 1000;
 
 const zoomPara = (precisaoM: number | null) => (precisaoM == null ? 17 : precisaoM > PRECISAO_SEM_GPS_M ? 13 : precisaoM > 300 ? 15 : 18);
 const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(m >= 10_000 ? 0 : 1).replace(".", ",")} km` : `${Math.round(m)} m`);

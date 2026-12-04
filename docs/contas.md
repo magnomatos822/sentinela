@@ -44,8 +44,9 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   diz que o aparelho não tem GPS (notebook: posição por IP/Wi-Fi). A busca dá o centro da rua ou do bairro (CEP:
   ViaCEP dá rua/bairro/cidade e o Nominatim é consultado por campos, `buscar_cep` em `app/lugares.py`); o mapa
   tem busca própria para levar o marcador até o endereço e fundo de ruas ou satélite até zoom 19
-  (`criarMapaDetalhe` em `mapaBase.ts`). Sem GPS nem lugar, o ponto efetivo é a
-  casa (`fonte: "casa"`); "ver minha casa" usa o lugar com `casa: true` e a faixa diz "Vendo sua casa".
+  (`criarMapaDetalhe` em `mapaBase.ts`). Sem lugar escolhido, o ponto efetivo é a casa (`fonte: "casa"`) quando não há
+  posição do navegador ou quando ela tem margem acima de 1 km (`semGps` em `useLocalizacao.ts`: notebook/computador
+  sem GPS, posição de internet); nesse caso "estou em casa agora" também some, e resta a busca. "ver minha casa" usa o lugar com `casa: true` e a faixa diz "Vendo sua casa".
 - Regra 7 (privacidade), com contas: a casa que a pessoa cadastra fica gravada cifrada porque a coleta precisa dela; a
   posição do GPS continua nunca sendo gravada.
 - Alertas por pessoa (U3, `app/alertas.py`): tópico ntfy próprio e aleatório por conta (tabela `alertas`, trocável),

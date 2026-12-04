@@ -3,7 +3,7 @@ import { buscarLugares } from "../api";
 import { sair, type Eu } from "../conta";
 import { useLocal } from "../localizacao";
 import { cls, type Estado, type Nivel } from "../tipos";
-import type { Lugar } from "../useLocalizacao";
+import { semGps, type Lugar } from "../useLocalizacao";
 import { idAba } from "./VisaoGeral";
 import { ConferirCasa } from "./ConferirCasa";
 import { EstadoChip } from "./Estado";
@@ -139,7 +139,8 @@ function MinhaCasa() {
     <div className="loc-casa">
       <div className="sub">Onde fica sua casa?</div>
       <input aria-label="Nome da casa" className="loc-casa-campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} placeholder="nome (ex.: Casa, Casa da mãe)" />
-      {loc.disponivel && <button type="button" onClick={estouEmCasa}>Estou em casa agora</button>}
+      {/* so com posicao precisa: no notebook/computador sem GPS a leitura e de internet e cai longe da casa */}
+      {loc.disponivel && !semGps(loc.precisaoM) && <button type="button" onClick={estouEmCasa}>Estou em casa agora</button>}
       <form className="loc-busca" onSubmit={buscar} role="search">
         <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="CEP, endereço ou bairro…" aria-label="Endereço da casa" minLength={2} required />
         <button type="submit">buscar</button>
@@ -165,7 +166,7 @@ const nomeDoLugar = (loc: Loc) => {
 function SuaLocalizacao() {
   const loc = useLocal();
   const local = localValido(loc);
-  const origem = loc.fonte === "casa" ? "sua casa (sem localização do navegador)" : loc.fonte === "lugar" ? (loc.lugar?.casa ? "sua casa" : "lugar escolhido")
+  const origem = loc.fonte === "casa" ? (loc.gps ? "sua casa (o navegador não dá posição precisa)" : "sua casa (sem localização do navegador)") : loc.fonte === "lugar" ? (loc.lugar?.casa ? "sua casa" : "lugar escolhido")
     : loc.fonte === "navegador" ? `navegador${loc.precisaoM ? ` · ±${Math.round(loc.precisaoM)} m` : ""}`
       : "posição aproximada (permita a localização)";
   const titulo = loc.fonte === "lugar" ? (loc.lugar?.casa ? "Vendo sua casa" : "Vendo outro lugar") : "Sua localização";
