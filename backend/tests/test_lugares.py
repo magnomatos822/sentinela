@@ -57,3 +57,66 @@ def test_limite_de_1_por_segundo(monkeypatch):
     lugares._ultima[0] = lugares.time.monotonic()
     lugares._respeitar_limite()
     assert dormiu and 0 < dormiu[0] <= 1.0
+
+
+VIACEP = {"cep": "50030-230", "logradouro": "Rua do Bom Jesus", "bairro": "Recife", "localidade": "Recife", "uf": "PE"}
+RUA = [{"lat": "-8.0631", "lon": "-34.8711", "name": "Rua do Bom Jesus", "addresstype": "road",
+        "address": {"road": "Rua do Bom Jesus", "city": "Recife", "state": "Pernambuco", "country": "Brasil"}}]
+BAIRRO = [{"lat": "-8.0620", "lon": "-34.8720", "name": "Recife", "addresstype": "suburb", "address": {"city": "Recife"}}]
+
+
+def test_cep_do_texto():
+    assert lugares.cep_do_texto("50030-230") == ("50030230", None)
+    assert lugares.cep_do_texto(" CEP 50030230 ") == ("50030230", None)
+    assert lugares.cep_do_texto("50030-230, 123") == ("50030230", "123")
+    assert lugares.cep_do_texto("50030.230 nº 45a") == ("50030230", "45a")
+    for nao in ("Recife", "5003023", "Rua 50030-230", "500302301"):
+        assert lugares.cep_do_texto(nao) is None, nao
+
+
+def _simular(monkeypatch, viacep=VIACEP, rua=RUA, rua_numero=(), bairro=BAIRRO):
+    urls = []
+
+    def get(u):
+        urls.append(u)
+        if "viacep.com.br" in u:
+            return viacep
+        if "street=" in u:
+            return list(rua_numero) if "street=123+" in u else rua
+        return bairro
+    monkeypatch.setattr(lugares, "get_json", get)
+    monkeypatch.setattr(lugares, "_respeitar_limite", lambda: None)
+    return urls
+
+
+def test_cep_da_rua_e_bairro_com_nomes_do_viacep(monkeypatch):
+    urls = _simular(monkeypatch)
+    r = lugares.buscar("50030-230, 123")
+    assert [x["tipo"] for x in r] == ["cep-rua", "cep-bairro"]
+    assert r[0]["nome"] == "Rua do Bom Jesus, 123, Recife, Recife-PE" and r[0]["lat"] == -8.0631
+    assert r[1]["nome"] == "Recife, Recife-PE (centro do bairro)"
+    assert urls[0] == "https://viacep.com.br/ws/50030230/json/"
+    assert any("street=123+Rua+do+Bom+Jesus" in u and "countrycodes=br" in u for u in urls)   # tenta com numero...
+    assert any("street=Rua+do+Bom+Jesus&" in u for u in urls)                                   # ...e sem, se o OSM nao tem
+    n = len(urls)
+    lugares.buscar("CEP 50030230 123")                                                         # tudo em cache
+    assert len(urls) == n
+
+
+def test_cep_inexistente_ou_viacep_fora_cai_na_busca_comum(monkeypatch):
+    urls = _simular(monkeypatch, viacep={"erro": "true"}, bairro=RESPOSTA)
+    assert lugares.buscar("99999-999")[0]["nome"] == "Recife, Pernambuco, Brasil"
+    assert "q=99999-999" in urls[-1]
+
+    def cai(u):
+        if "viacep" in u:
+            raise TimeoutError()
+        return RESPOSTA
+    monkeypatch.setattr(lugares, "get_json", cai)
+    assert lugares.buscar("88888-888")[0]["nome"] == "Recife, Pernambuco, Brasil"
+
+
+def test_cep_geral_de_cidade_pequena(monkeypatch):
+    _simular(monkeypatch, viacep={"logradouro": "", "bairro": "", "localidade": "Cidadezinha", "uf": "PI"}, bairro=BAIRRO)
+    r = lugares.buscar("64000-000")
+    assert [(x["nome"], x["tipo"]) for x in r] == [("Cidadezinha-PI (centro da cidade)", "cep-cidade")]

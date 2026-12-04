@@ -141,7 +141,7 @@ function MinhaCasa() {
       <input aria-label="Nome da casa" className="loc-casa-campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} placeholder="nome (ex.: Casa, Casa da mãe)" />
       {loc.disponivel && <button type="button" onClick={estouEmCasa}>Estou em casa agora</button>}
       <form className="loc-busca" onSubmit={buscar} role="search">
-        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="endereço ou bairro…" aria-label="Endereço da casa" minLength={2} required />
+        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="CEP, endereço ou bairro…" aria-label="Endereço da casa" minLength={2} required />
         <button type="submit">buscar</button>
       </form>
       {achados && achados.length > 0 && (

@@ -52,7 +52,7 @@ export function ConferirCasa({ inicio, precisaoM = null, onSalvar, onVoltar }: {
   const buscar = async (e: FormEvent) => {
     e.preventDefault();
     setMsg("buscando…");
-    try { const l = await buscarLugares(texto); setAchados(l); setMsg(l.length ? null : "nada encontrado: tente rua, número, bairro e cidade"); }
+    try { const l = await buscarLugares(texto); setAchados(l); setMsg(l.length ? null : "nada encontrado: tente o CEP, ou rua, bairro e cidade"); }
     catch { setMsg("busca indisponível agora"); }
   };
 
@@ -67,7 +67,7 @@ export function ConferirCasa({ inicio, precisaoM = null, onSalvar, onVoltar }: {
         <div className="sub casa-aviso">O navegador deu a posição com margem de ±{km(margem)}: confira no mapa antes de salvar.</div>
       ) : null}
       <form className="loc-busca" onSubmit={buscar} role="search">
-        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="rua e número, bairro, cidade…"
+        <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="CEP e número, ou rua, bairro, cidade…"
           aria-label="Levar o marcador até o endereço" minLength={2} required />
         <button type="submit">buscar</button>
       </form>

@@ -41,7 +41,8 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   histórico. Painel: "Minha casa" na lateral (busca ou "estou em casa agora"), sempre conferida num mapa com marcador
   arrastável antes de salvar (`componentes/ConferirCasa.tsx`): "estou em casa agora" pede leitura nova de GPS
   (`pedirPreciso` em `useLocalizacao.ts`, alta precisão, `maximumAge: 0`) e avisa margem acima de 100 m; acima de 1 km
-  diz que o aparelho não tem GPS (notebook: posição por IP/Wi-Fi). A busca dá o centro da rua ou do bairro; o mapa
+  diz que o aparelho não tem GPS (notebook: posição por IP/Wi-Fi). A busca dá o centro da rua ou do bairro (CEP:
+  ViaCEP dá rua/bairro/cidade e o Nominatim é consultado por campos, `buscar_cep` em `app/lugares.py`); o mapa
   tem busca própria para levar o marcador até o endereço e fundo de ruas ou satélite até zoom 19
   (`criarMapaDetalhe` em `mapaBase.ts`). Sem GPS nem lugar, o ponto efetivo é a
   casa (`fonte: "casa"`); "ver minha casa" usa o lugar com `casa: true` e a faixa diz "Vendo sua casa".

@@ -18,7 +18,8 @@ Regras:
    mostra ".env" ao usuário (é detalhe de instalação).
 2. **A posição vem do navegador** (Geolocation API, pedida ao abrir: é o padrão) **ou de um lugar escolhido pelo
    usuário** ("ver outro lugar" na barra lateral: busca por texto em `/api/buscar-lugar`, `app/lugares.py`, Nominatim
-   com cache de 30 dias e no máximo 1 consulta/s; o lugar e até 5 recentes ficam só no navegador). Com outro lugar
+   com cache de 30 dias e no máximo 1 consulta/s; texto que é só um CEP passa antes pelo ViaCEP, cobertura Brasil; o
+   lugar e até 5 recentes ficam só no navegador). Com outro lugar
    escolhido, uma faixa no topo diz que não é a localização do usuário, e "desde sua última visita" é guardado por
    lugar. O ponto efetivo é enviado ao backend em cada requisição que dele depende (`lat`, `lon`). Rotas do backend que usam localização aceitam esses
    parâmetros e só caem no `.env` quando eles faltam. Lembre que o navegador só libera geolocalização em
