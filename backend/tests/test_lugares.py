@@ -120,3 +120,32 @@ def test_cep_geral_de_cidade_pequena(monkeypatch):
     _simular(monkeypatch, viacep={"logradouro": "", "bairro": "", "localidade": "Cidadezinha", "uf": "PI"}, bairro=BAIRRO)
     r = lugares.buscar("64000-000")
     assert [(x["nome"], x["tipo"]) for x in r] == [("Cidadezinha-PI (centro da cidade)", "cep-cidade")]
+
+
+def _rua(lat, lon, bairro, cep):
+    return {"lat": str(lat), "lon": str(lon), "display_name": f"Rua 10, {bairro}, Cidade, UF, {cep}, Brasil",
+            "address": {"road": "Rua 10", "suburb": bairro, "city": "Cidade", "postcode": cep}}
+
+
+HOMONIMAS = [_rua(-3.836, -38.524, "Bairro Longe", "99999-430"), _rua(-3.7717, -38.6139, "Conjunto A", "99999-001"),
+             _rua(-3.7722, -38.6133, "Conjunto A", "99999-002")]
+CONJUNTO = [{"lat": "-3.7715", "lon": "-38.6093", "name": "Conjunto A", "addresstype": "suburb", "address": {"city": "Cidade"}}]
+VIACEP_CONJ = {"logradouro": "Rua 10", "bairro": "Conjunto A", "localidade": "Cidade", "uf": "UF"}
+
+
+def test_rua_homonima_na_mesma_cidade_vence_o_mesmo_cep(monkeypatch):
+    _simular(monkeypatch, viacep=VIACEP_CONJ, rua=HOMONIMAS, bairro=CONJUNTO)
+    r = lugares.buscar("99999-001")
+    assert (r[0]["tipo"], r[0]["lat"], r[0]["lon"]) == ("cep-rua", -3.7717, -38.6139)   # nao a primeira (outro bairro)
+    assert "postcode" not in r[0] and "bairros" not in r[0]                           # so o que o painel usa sai na API
+
+
+def test_escolher_por_bairro_depois_por_distancia():
+    sem_cep = [{**x, "cep": ""} for x in lugares.enderecos(HOMONIMAS)]
+    assert lugares.escolher(sem_cep, "99999-003", "Conjunto A")["lat"] == -3.7717      # mesmo bairro do ViaCEP
+    sem_bairro = [{**x, "bairros": [], "texto": ""} for x in sem_cep]
+    centro = {"lat": -3.7715, "lon": -38.6093}
+    assert lugares.escolher(sem_bairro, "", "Outro", centro)["lat"] == -3.7722         # o mais perto do centro do bairro
+    assert lugares.escolher(sem_bairro, "", "Outro") is None                           # varias e nada para desempatar
+    assert lugares.escolher(sem_bairro[:1], "", "Outro")["lat"] == -3.836              # uma so: fica
+    assert lugares.escolher([], "1", "x") is None

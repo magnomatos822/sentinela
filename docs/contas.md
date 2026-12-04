@@ -42,7 +42,8 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   arrastável antes de salvar (`componentes/ConferirCasa.tsx`): "estou em casa agora" pede leitura nova de GPS
   (`pedirPreciso` em `useLocalizacao.ts`, alta precisão, `maximumAge: 0`) e avisa margem acima de 100 m; acima de 1 km
   diz que o aparelho não tem GPS (notebook: posição por IP/Wi-Fi). A busca dá o centro da rua ou do bairro (CEP:
-  ViaCEP dá rua/bairro/cidade e o Nominatim é consultado por campos, `buscar_cep` em `app/lugares.py`); o mapa
+  ViaCEP dá rua/bairro/cidade e o Nominatim é consultado por campos, `buscar_cep` em `app/lugares.py`; ruas homônimas
+  na mesma cidade, comuns em conjuntos com ruas numeradas, são desempatadas por CEP, bairro e distância ao bairro); o mapa
   tem busca própria para levar o marcador até o endereço e fundo de ruas ou satélite até zoom 19
   (`criarMapaDetalhe` em `mapaBase.ts`). Sem lugar escolhido, o ponto efetivo é a casa (`fonte: "casa"`) quando não há
   posição do navegador ou quando ela tem margem acima de 1 km (`semGps` em `useLocalizacao.ts`: notebook/computador
