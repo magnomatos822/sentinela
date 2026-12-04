@@ -27,8 +27,31 @@ describe("Minha casa", () => {
     fireEvent.change(screen.getByLabelText("Endereço da casa"), { target: { value: "Boa Viagem" } });
     await act(async () => { fireEvent.submit(screen.getByLabelText("Endereço da casa").closest("form")!); });
     await act(async () => { fireEvent.click(screen.getByText("Boa Viagem, Recife, Brasil")); });
+    expect(pedidos.find(([m]) => m === "PUT")).toBeUndefined();                  // a busca da o centro do bairro: confere antes
+    expect(screen.getByLabelText("Mapa para marcar a casa")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByText("Salvar aqui")); });
     expect(pedidos.find(([m]) => m === "PUT")).toEqual(["PUT", "/api/conta/casa", { nome: "Casa da Maria", lat: -8.12, lon: -34.9 }]);
     expect(document.querySelector(".loc-casa-nome")?.textContent).toBe("Casa da Maria");
+  });
+
+  it("'Estou em casa agora' pede leitura nova de GPS e avisa quando a margem é grande", async () => {
+    const opcoes: PositionOptions[] = [];
+    const geo = {
+      getCurrentPosition: vi.fn((ok: PositionCallback, _f: unknown, o: PositionOptions) => {
+        opcoes.push(o);
+        ok({ coords: { latitude: -8.05, longitude: -34.88, accuracy: o.enableHighAccuracy ? 850 : 3000 } } as GeolocationPosition);
+      }),
+    };
+    vi.stubGlobal("navigator", { ...navigator, geolocation: geo });
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => (u === "/api/conta/casa" ? resp({ casa: null })
+      : resp({ lat: -8.05, lon: -34.88, fonte: "usuario", pais: { codigo: "BR", nome: "Brasil" } }))));
+    render(<ProvedorLocalizacao><Lateral estado={estadoTeste()} aba="sec-00" eu={EU} /></ProvedorLocalizacao>);
+    await act(async () => {});
+    fireEvent.click(screen.getByText("Cadastrar minha casa"));
+    await act(async () => { fireEvent.click(screen.getByText("Estou em casa agora")); });
+    expect(opcoes.at(-1)).toMatchObject({ enableHighAccuracy: true, maximumAge: 0 });
+    expect(screen.getByText(/margem de ±850 m/)).toBeTruthy();
+    expect(screen.getByText("Salvar aqui")).toBeTruthy();
   });
 
   it("sem GPS, o painel usa a casa da pessoa (e não o ponto do servidor)", async () => {

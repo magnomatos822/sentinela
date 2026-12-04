@@ -719,6 +719,11 @@ path.foco-destaque{stroke:var(--texto);stroke-width:3.5px;stroke-dasharray:none;
 .anel-situacao{stroke:var(--acento);stroke-opacity:.5}
 .legenda .l-situacao{border-top:1.5px dashed var(--acento)}
 .casa-marca{width:12px;height:12px;background:var(--sup);border:2.5px solid var(--texto);border-radius:2px}
+.casa-marca-grande{width:18px;height:18px;border-width:3px;cursor:grab}
+.casa-precisao{stroke:var(--texto);stroke-width:1;stroke-dasharray:4 3;fill:var(--texto);fill-opacity:.06}
+.casa-conferir{display:flex;flex-direction:column;gap:5px}
+.casa-mapa{height:220px;width:100%;border:1px solid var(--linha);border-radius:var(--raio-p)}
+.casa-aviso{color:var(--texto);font-weight:600}
 
 /* Gestao de alarmes (ciencia.ts, ISA-18.2): novo em destaque com "Ciente"; ciente compacto; grupo para 3+ do mesmo card */
 .vg-novo{font-size:var(--fs-1);font-weight:var(--peso-forte);text-transform:uppercase;letter-spacing:.04em;padding:0 6px;

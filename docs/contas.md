@@ -38,7 +38,10 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   (`niveis_do_ponto`, cache por ponto) em `historico_casa` (30 dias); `/api/historico` devolve o da casa de quem está
   logado. O ciclo de 15 min do `.env` continua (card-base, aeronaves, rede), mas nunca preenche a casa de uma conta.
   Cada pessoa indica a própria casa; mudar de casa apaga o histórico antigo; remover a pessoa apaga casa e
-  histórico. Painel: "Minha casa" na lateral (busca ou "estou em casa agora"); sem GPS nem lugar, o ponto efetivo é a
+  histórico. Painel: "Minha casa" na lateral (busca ou "estou em casa agora"), sempre conferida num mapa com marcador
+  arrastável antes de salvar (`componentes/ConferirCasa.tsx`): "estou em casa agora" pede leitura nova de GPS
+  (`pedirPreciso` em `useLocalizacao.ts`, alta precisão, `maximumAge: 0`) e avisa margem acima de 100 m; a busca dá o
+  centro da rua ou do bairro. Sem GPS nem lugar, o ponto efetivo é a
   casa (`fonte: "casa"`); "ver minha casa" usa o lugar com `casa: true` e a faixa diz "Vendo sua casa".
 - Regra 7 (privacidade), com contas: a casa que a pessoa cadastra fica gravada cifrada porque a coleta precisa dela; a
   posição do GPS continua nunca sendo gravada.

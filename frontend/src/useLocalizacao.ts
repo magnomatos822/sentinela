@@ -25,6 +25,8 @@ export interface Localizacao {
   buscando: boolean;
   erro: string | null;
   usarNavegador: () => void;
+  /** Leitura nova com GPS (alta precisao, sem reaproveitar posicao antiga), para marcar a casa. */
+  pedirPreciso: () => Promise<{ ponto: Ponto; precisaoM: number }>;
   escolherLugar: (l: Lugar) => void;
   voltarParaMinha: () => void;
 }
@@ -85,6 +87,25 @@ export function useLocalizacao(geo: Geolocation | undefined = globalThis.navigat
     );
   }, [geo, disponivel]);
 
+  // O pedido do painel aceita posicao de rede (rapida, pode errar por km no computador); marcar a casa precisa do GPS.
+  const pedirPreciso = useCallback(() => new Promise<{ ponto: Ponto; precisaoM: number }>((ok, falha) => {
+    if (!geo || !disponivel) {
+      falha(new Error("localização do navegador só funciona em https ou localhost"));
+      return;
+    }
+    geo.getCurrentPosition(
+      (p) => {
+        const ponto = { lat: p.coords.latitude, lon: p.coords.longitude };
+        setGps(ponto);
+        setPrecisao(p.coords.accuracy);
+        setErro(null);
+        ok({ ponto, precisaoM: p.coords.accuracy });
+      },
+      (e) => falha(new Error(MENSAGEM[e.code] ?? e.message)),
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 0 },
+    );
+  }), [geo, disponivel]);
+
   // por padrao, a posicao do usuario: pede ao abrir (o navegador lembra a permissao)
   useEffect(() => {
     if (disponivel) pedir();
@@ -110,5 +131,5 @@ export function useLocalizacao(geo: Geolocation | undefined = globalThis.navigat
 
   const ponto = lugar ? { lat: lugar.lat, lon: lugar.lon } : gps;
   const fonte = lugar ? "lugar" : gps ? "navegador" : "servidor";
-  return { ponto, gps, precisaoM, fonte, lugar, recentes, disponivel, buscando, erro, usarNavegador: pedir, escolherLugar, voltarParaMinha };
+  return { ponto, gps, precisaoM, fonte, lugar, recentes, disponivel, buscando, erro, usarNavegador: pedir, pedirPreciso, escolherLugar, voltarParaMinha };
 }

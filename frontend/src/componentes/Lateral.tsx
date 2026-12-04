@@ -5,6 +5,7 @@ import { useLocal } from "../localizacao";
 import { cls, type Estado, type Nivel } from "../tipos";
 import type { Lugar } from "../useLocalizacao";
 import { idAba } from "./VisaoGeral";
+import { ConferirCasa } from "./ConferirCasa";
 import { EstadoChip } from "./Estado";
 import { ICONE_DOMINIO, Icone, type NomeIcone } from "../icones";
 
@@ -74,6 +75,18 @@ function MinhaCasa() {
   const [editando, setEditando] = useState(false);
   const [nome, setNome] = useState(""), [texto, setTexto] = useState("");
   const [achados, setAchados] = useState<Lugar[] | null>(null), [msg, setMsg] = useState<string | null>(null);
+  // ponto a conferir no mapa antes de salvar (GPS ou resultado da busca): nenhum dos dois cai exatamente na casa
+  const [conferir, setConferir] = useState<{ ponto: { lat: number; lon: number }; precisaoM: number | null } | null>(null);
+  const estouEmCasa = async () => {
+    setMsg("obtendo a posição pelo GPS…");
+    try {
+      const r = await loc.pedirPreciso();
+      setConferir({ ponto: r.ponto, precisaoM: r.precisaoM }); setMsg(null);
+    } catch (e) {
+      if (loc.gps) { setConferir({ ponto: loc.gps, precisaoM: loc.precisaoM }); setMsg(null); }   // a leitura que o painel ja tinha
+      else setMsg((e as Error).message);
+    }
+  };
   const salvar = async (p: { lat: number; lon: number }) => {
     setMsg("salvando…");
     try {
@@ -82,7 +95,7 @@ function MinhaCasa() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
       loc.definirCasa(j.casa);
-      setEditando(false); setAchados(null); setTexto(""); setMsg(null);
+      setEditando(false); setAchados(null); setTexto(""); setMsg(null); setConferir(null);
     } catch (e) { setMsg((e as Error).message); }
   };
   const buscar = async (e: FormEvent) => {
@@ -114,17 +127,25 @@ function MinhaCasa() {
       </div>
     );
   }
+  if (conferir) {
+    return (
+      <div className="loc-casa">
+        <ConferirCasa inicio={conferir.ponto} precisaoM={conferir.precisaoM} onSalvar={salvar} onVoltar={() => { setConferir(null); setMsg(null); }} />
+        {msg && <div className="sub">{msg}</div>}
+      </div>
+    );
+  }
   return (
     <div className="loc-casa">
       <div className="sub">Onde fica sua casa?</div>
       <input aria-label="Nome da casa" className="loc-casa-campo" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} placeholder="nome (ex.: Casa, Casa da mãe)" />
-      {loc.gps && <button type="button" onClick={() => salvar(loc.gps!)}>Estou em casa agora</button>}
+      {loc.disponivel && <button type="button" onClick={estouEmCasa}>Estou em casa agora</button>}
       <form className="loc-busca" onSubmit={buscar} role="search">
         <input type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="endereço ou bairro…" aria-label="Endereço da casa" minLength={2} required />
         <button type="submit">buscar</button>
       </form>
       {achados && achados.length > 0 && (
-        <ul className="loc-lista">{achados.map((l) => <li key={`${l.lat},${l.lon}`}><button type="button" onClick={() => salvar(l)}>{l.nome}</button></li>)}</ul>
+        <ul className="loc-lista">{achados.map((l) => <li key={`${l.lat},${l.lon}`}><button type="button" onClick={() => { setConferir({ ponto: { lat: l.lat, lon: l.lon }, precisaoM: null }); setMsg(null); }}>{l.nome}</button></li>)}</ul>
       )}
       {msg && <div className="sub">{msg}</div>}
       <button type="button" onClick={() => { setEditando(false); setMsg(null); setAchados(null); }}>Cancelar</button>
