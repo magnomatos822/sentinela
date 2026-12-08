@@ -7,32 +7,22 @@ export const INTERVALO_MS = 60_000;
 export const INTERVALO_INICIAL_MS = 5_000; // enquanto o backend faz a primeira coleta
 export const INTERVALO_AERONAVES_MS = 10_000;
 
-/** Copia guardada no aparelho (service worker) servida porque o servidor nao respondeu: hora da copia, ou null. */
-export const EVENTO_OFFLINE = "sentinela-offline";
+/** Respostas que vieram da copia do aparelho (service worker: o servidor nao respondeu a tempo) -> hora da copia
+ *  ("?" sem hora). Por resposta, nao global: um card lento preso na copia nao pode ser apagado pela resposta normal de
+ *  outra rota (antes, /api/estado e /api/conectividade a cada 60 s escondiam o aviso). */
+const COPIAS = new WeakMap<object, string>();
+export const copiaDe = (dados: unknown): string | null =>
+  dados !== null && typeof dados === "object" ? COPIAS.get(dados) ?? null : null;
 
 async function getJson<T>(url: string, sinal?: AbortSignal): Promise<T> {
   const r = await fetch(url, { signal: sinal, headers: { Accept: "application/json" } });
   if (r.status === 401 && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVENTO_SESSAO));   // sessao acabou
   if (!r.ok) throw new Error(r.status === 503 ? "primeira coleta em andamento" : `HTTP ${r.status}`);
-  const offline = r.headers?.get?.("X-Sentinela-Offline") === "1";
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(EVENTO_OFFLINE, { detail: offline ? r.headers.get("X-Sentinela-Guardado") || "?" : null }));
+  const dados = await r.json();
+  if (r.headers?.get?.("X-Sentinela-Offline") === "1" && dados !== null && typeof dados === "object") {
+    COPIAS.set(dados, r.headers.get("X-Sentinela-Guardado") || "?");
   }
-  return r.json();
-}
-
-/** Ultima resposta veio da copia do aparelho? Devolve a hora da copia mais antiga em uso, ou null. */
-export function useOffline(): string | null {
-  const [desde, setDesde] = useState<string | null>(null);
-  useEffect(() => {
-    const ouvir = (e: Event) => {
-      const d = (e as CustomEvent<string | null>).detail;
-      setDesde((atual) => (d ? (atual && atual < d ? atual : d) : null));
-    };
-    window.addEventListener(EVENTO_OFFLINE, ouvir);
-    return () => window.removeEventListener(EVENTO_OFFLINE, ouvir);
-  }, []);
-  return desde;
+  return dados;
 }
 
 export const buscarEstado = (sinal?: AbortSignal) => getJson<Estado>("/api/estado", sinal);
@@ -50,6 +40,7 @@ export interface Periodico<T> {
   dados: T | null;
   erro: string | null; // erro da ultima tentativa; o ultimo dado bom continua em `dados`
   ultimaResposta: Date | null;
+  copia?: string | null; // `dados` veio da copia do aparelho (servidor sem resposta): hora da copia, "?" sem hora
 }
 
 const VAZIO: Periodico<never> = { dados: null, erro: null, ultimaResposta: null };
@@ -59,7 +50,9 @@ export const lugarDe = (p: Ponto | null) => (p ? `${p.lat.toFixed(4)},${p.lon.to
 
 /** Chama `buscar` agora e depois a cada `intervalo`; troca de `chave` reinicia. Falha nunca apaga o ultimo dado.
  *  `lugar`: o dado so continua na tela durante a troca de chave se o lugar for o mesmo (trocar a janela 24 h/7 d nao
- *  pisca); outro lugar comeca vazio, para nunca mostrar o dado de la como se fosse daqui (AGENTS.md regra 3). */
+ *  pisca); outro lugar comeca vazio, para nunca mostrar o dado de la como se fosse daqui (AGENTS.md regra 3).
+ *  Ao voltar para a aba, busca na hora se a proxima consulta ja passou da hora: aba em segundo plano tem o relogio
+ *  segurado pelo navegador (no celular, congelado) e o dado ficaria parado ate o proximo disparo. */
 export function usePeriodico<T>(chave: string | null, buscar: (s: AbortSignal) => Promise<T>, intervalo: number, lugar: string | null = chave): Periodico<T> {
   const [p, setP] = useState<{ per: Periodico<T>; lugar: string | null }>({ per: VAZIO, lugar });
   const buscarRef = useRef(buscar);
@@ -69,26 +62,38 @@ export function usePeriodico<T>(chave: string | null, buscar: (s: AbortSignal) =
     if (chave === null) return;
     let vivo = true;
     let temDados = false;
+    let emCurso = false;
+    let fim = 0;   // Date.now() do fim da ultima tentativa
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ctrl = new AbortController();
+    const espera = () => (temDados ? intervalo : Math.min(intervalo, INTERVALO_INICIAL_MS));
 
     const ciclo = async () => {
+      clearTimeout(timer);
+      emCurso = true;
       try {
         const dados = await buscarRef.current(ctrl.signal);
         temDados = true;
-        if (vivo) setP({ per: { dados, erro: null, ultimaResposta: new Date() }, lugar });
+        if (vivo) setP({ per: { dados, erro: null, ultimaResposta: new Date(), copia: copiaDe(dados) }, lugar });
       } catch (e) {
         const erro = e instanceof Error ? e.message : String(e);
         if (vivo) setP((l) => ({ per: { ...(l.lugar === lugar ? l.per : VAZIO), erro }, lugar }));
       }
-      if (vivo) timer = setTimeout(ciclo, temDados ? intervalo : Math.min(intervalo, INTERVALO_INICIAL_MS));
+      emCurso = false;
+      fim = Date.now();
+      if (vivo) timer = setTimeout(ciclo, espera());
+    };
+    const aoVoltar = () => {
+      if (vivo && !emCurso && document.visibilityState === "visible" && Date.now() - fim >= espera()) void ciclo();
     };
 
     void ciclo();
+    document.addEventListener("visibilitychange", aoVoltar);
     return () => {
       vivo = false;
       ctrl.abort();
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", aoVoltar);
     };
   }, [chave, intervalo, lugar]);
 
@@ -99,12 +104,13 @@ export interface Leitura {
   estado: Estado | null;
   erro: string | null;
   ultimaResposta: Date | null;
+  copia?: string | null; // /api/estado veio da copia do aparelho: o servidor esta fora (a rota so le a memoria dele)
 }
 
 /** Busca /api/estado agora e depois periodicamente. Uma falha nunca apaga o ultimo estado bom. */
 export function useEstado(buscar = buscarEstado, intervalo = INTERVALO_MS): Leitura {
-  const { dados, erro, ultimaResposta } = usePeriodico("estado", buscar, intervalo);
-  return { estado: dados, erro, ultimaResposta };
+  const { dados, erro, ultimaResposta, copia } = usePeriodico("estado", buscar, intervalo);
+  return { estado: dados, erro, ultimaResposta, copia };
 }
 
 /** Aeronaves ao vivo em volta de `centro` (null = CASA_LAT/LON do backend), a cada 10 s. */

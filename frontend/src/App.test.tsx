@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useEstado, usePeriodico } from "./api";
+import { useEstado, useMar, usePeriodico } from "./api";
 import { Painel } from "./App";
 import { estadoTeste } from "./teste/dados";
 
@@ -182,12 +182,43 @@ describe("useEstado", () => {
     expect(buscar).toHaveBeenCalledTimes(4);
   });
 
-  it("dados vindos da cópia do aparelho (service worker) mostram o aviso de sem conexão com a hora", async () => {
+  it("estado vindo da cópia do aparelho (service worker) mostra o aviso de sem conexão com a hora", () => {
+    render(<Painel leitura={{ ...ok, copia: "2026-11-12T14:30:00Z" }} />);
+    expect(screen.getByText(/^Sem conexão com o servidor do Sentinela: mostrando os dados guardados neste aparelho \(de 12\/11/)).toBeTruthy();
+  });
+
+  it("card lento vindo da cópia não acusa o servidor inteiro", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({}), { status: 200,
       headers: { "X-Sentinela-Offline": "1", "X-Sentinela-Guardado": "2026-11-12T14:30:00Z" } })));
     render(<Painel leitura={ok} />);
     await act(async () => {});
-    expect(screen.getByText(/^Sem conexão com o servidor do Sentinela: mostrando os dados guardados neste aparelho \(de 12\/11/)).toBeTruthy();
+    expect(screen.queryByText(/^Sem conexão com o servidor/)).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it("resposta da cópia do aparelho fica marcada no próprio dado, com a hora", async () => {
+    const r = new Response(JSON.stringify({ n: 1 }), { status: 200,
+      headers: { "X-Sentinela-Offline": "1", "X-Sentinela-Guardado": "2026-11-12T14:30:00Z" } });
+    vi.stubGlobal("fetch", vi.fn(async () => r));
+    const { result } = renderHook(() => useMar(null));
+    await act(async () => {});
+    expect(result.current.dados).toEqual({ n: 1 });
+    expect(result.current.copia).toBe("2026-11-12T14:30:00Z");
+    vi.unstubAllGlobals();
+  });
+
+  it("ao voltar para a aba busca na hora só se a próxima consulta já passou da hora", async () => {
+    vi.useFakeTimers();
+    const buscar = vi.fn(async () => ({ n: 1 }));
+    renderHook(() => usePeriodico("x", buscar, 60_000));
+    await act(async () => {});
+    expect(buscar).toHaveBeenCalledTimes(1);
+    const visivel = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(buscar).toHaveBeenCalledTimes(1);                       // acabou de buscar: nada
+    vi.setSystemTime(Date.now() + 120_000);                         // aba congelada: o relogio andou, o timer nao
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(buscar).toHaveBeenCalledTimes(2);
+    visivel.mockRestore();
   });
 });

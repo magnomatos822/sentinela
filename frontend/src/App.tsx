@@ -1,4 +1,4 @@
-import { useAlagamentos, useTempestade, useAvisos, useConectividade, useEstado, useOffline, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
+import { useAlagamentos, useTempestade, useAvisos, useConectividade, useEstado, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
 import { ajustarEstado, outroPonto, deAvisos, deConectividade, deEconomia, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
 import { BarraAbas } from "./componentes/BarraAbas";
 import { Esqueleto } from "./componentes/Esqueleto";
@@ -28,7 +28,9 @@ export function Painel({ leitura, eu = null, senhaSessao = null }: { leitura: Le
 function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu | null; senhaSessao: string | null }) {
   const { erro, ultimaResposta } = leitura;
   const loc = useLocal();
-  const offline = useOffline();
+  // /api/estado so le a memoria do servidor (responde rapido): se veio da copia do aparelho, o servidor esta fora. Card
+  // lento preso na copia ganha o proprio selo (frescor.ts), sem acusar o servidor inteiro.
+  const offline = leitura.copia ?? null;
   // cards calculados para a posicao do usuario (o backend coleta num ponto fixo)
   const avisos = useAvisos(loc.ponto);
   const { janela } = useJanela();

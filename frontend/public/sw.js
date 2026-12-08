@@ -1,7 +1,9 @@
 // Service worker do painel: o app abre sem servidor e as ultimas respostas da API ficam guardadas no aparelho.
 // - pagina e arquivos do app: guardados (os de /assets/ tem hash no nome e nunca mudam);
 // - GET /api/*: tenta a rede; sem resposta em 10 s ou com falha, devolve a ultima copia guardada com o cabecalho
-//   X-Sentinela-Offline (o painel mostra o aviso com a hora). Copias guardam X-Sentinela-Guardado (hora da copia).
+//   X-Sentinela-Offline (o painel marca o card com a hora). Copias guardam X-Sentinela-Guardado (hora da copia). A
+//   resposta que chega depois dos 10 s nao se perde: e guardada quando chega (antes era descartada e um card lento
+//   ficava para sempre na mesma copia velha).
 // - pecas do mapa (Esri) NAO sao guardadas: os termos de uso nao permitem cache offline sem licenca.
 const APP = "sentinela-app-v1";
 const API = "sentinela-api-v1";
@@ -48,19 +50,23 @@ function comPrazo(promessa, ms) {
   });
 }
 
-async function api(req) {
-  const cache = await caches.open(API);
+// Rede e copia: devolve a resposta e guarda as boas, mesmo se chegarem depois do prazo de quem pediu.
+async function daRede(req) {
+  const r = await fetch(req);
+  if (r.ok) {
+    const corpo = await r.clone().arrayBuffer();
+    const h = new Headers(r.headers);
+    h.set("X-Sentinela-Guardado", new Date().toISOString());
+    await (await caches.open(API)).put(req, new Response(corpo, { status: 200, headers: h }));
+  }
+  return r;
+}
+
+async function api(req, rede) {
   try {
-    const r = await comPrazo(fetch(req), 10000);
-    if (r.ok) {
-      const corpo = await r.clone().arrayBuffer();
-      const h = new Headers(r.headers);
-      h.set("X-Sentinela-Guardado", new Date().toISOString());
-      await cache.put(req, new Response(corpo, { status: 200, headers: h }));
-    }
-    return r;
+    return await comPrazo(rede, 10000);
   } catch (e) {
-    const guardada = await cache.match(req);
+    const guardada = await (await caches.open(API)).match(req);
     if (!guardada) throw e;
     const h = new Headers(guardada.headers);
     h.set("X-Sentinela-Offline", "1");
@@ -72,7 +78,12 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;   // mapa e terceiros: direto na rede
   if (url.pathname.startsWith("/api/conta/")) return;   // conta e sessao: sempre na rede, nunca copia
-  if (url.pathname.startsWith("/api/")) { e.respondWith(api(e.request)); return; }
+  if (url.pathname.startsWith("/api/")) {
+    const rede = daRede(e.request);
+    e.waitUntil(rede.catch(() => {}));   // ainda dentro do evento: o navegador mantem o worker ate a resposta chegar
+    e.respondWith(api(e.request, rede));
+    return;
+  }
   if (e.request.mode === "navigate") {
     const pagina = fetch(e.request);
     e.respondWith(pagina.then((r) => { caches.open(APP).then((c) => c.put("/index.html", r.clone())); return r; })
