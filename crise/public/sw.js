@@ -85,8 +85,12 @@ self.addEventListener("install", (e) => e.waitUntil(sincronizarUmaVez().then(() 
 // versao nova instalada: as paginas abertas ainda rodam o codigo antigo (no iPhone, o app da tela inicial so volta da
 // suspensao, sem recarregar). Recarrega cada uma, menos a aba Viagem (pode estar dirigindo): essa recarrega sozinha
 // quando parar, pelo atualizar.js.
+// Apaga so caches antigos DESTA pagina (crise-v1, crise-v2). O Cache Storage e da origem, nao do escopo: no servidor
+// proprio o painel (frontend/public/sw.js) divide a origem e tem os caches dele; e o mapa offline (sentinela-mapa) foi
+// baixado a pedido da pessoa (ate 50 MB) e nao volta sozinho — apaga-lo deixaria o Modo Rua dizendo "mapa guardado".
+const antigo = (k) => /^crise-v\d+$/.test(k);
 self.addEventListener("activate", (e) => e.waitUntil(
-  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== ARQUIVOS && k !== DADOS).map((k) => caches.delete(k))))
+  caches.keys().then((ks) => Promise.all(ks.filter(antigo).map((k) => caches.delete(k))))
     .then(() => self.clients.claim())
     .then(async () => {
       if (!atualizouVersao) return;

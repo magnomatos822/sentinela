@@ -40,4 +40,25 @@ describe("página de crise", () => {
     await iniciar(document, () => Promise.reject(new Error("offline")));
     expect(document.getElementById("msg").textContent).toMatch(/^Não foi possível carregar o retrato/);
   });
+
+  it("seção com dado inesperado não derruba as outras nem vira 'senha incorreta'", async () => {
+    const r = await decifrar(pacote, "senha-forte-123", webcrypto);
+    const estranho = { ...r, gerado: undefined, tempo: { nivel: 0, agora: null, dias: null }, noticias: { lugar: "x" } };
+    const raiz = document.createElement("div");
+    render(estranho, raiz);
+    expect(raiz.querySelector("ul.tel a").getAttribute("href")).toBe("tel:192");   // telefones continuam
+    expect(raiz.textContent).toContain("Não consegui mostrar tempo: dados em formato inesperado.");
+    expect(raiz.textContent).toContain("Não consegui mostrar notícias: dados em formato inesperado.");
+    expect(raiz.textContent).toContain("Energia (Ceará)");                         // depois do tempo, segue
+    expect(raiz.textContent).toContain("hora desconhecida");
+
+    document.body.innerHTML = '<form id="entrar"><input id="senha"><p id="msg"></p></form><div id="retrato" hidden></div>';
+    window.RETRATO = pacote;
+    await iniciar(document, () => Promise.reject(new Error("offline")));
+    delete window.RETRATO;
+    document.getElementById("senha").value = "senha-forte-123";
+    document.getElementById("entrar").dispatchEvent(new Event("submit"));
+    await expect.poll(() => document.getElementById("retrato").hidden, { timeout: 5000 }).toBe(false);
+    expect(document.getElementById("msg").textContent).toBe("");
+  });
 });

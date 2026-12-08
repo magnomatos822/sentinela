@@ -168,5 +168,10 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   Guardado em `sentinela-mapa` (Cache Storage) e meta em `rua-mapa`. O `sw.js` atende `tiles.openfreemap.org`: peça, fonte
   e sprite guardados vêm do aparelho (a chave da peça tira a versão semanal do caminho, `chavePeca`, igual nos dois lados e
   testado), estilo e TileJSON tentam a rede primeiro. O `MapaVivo` liga sem internet quando o mapa offline existe.
+  Cache Storage é da origem, não do escopo: no servidor próprio o painel (`frontend/public/sw.js`) e a crise
+  (`crise/public/sw.js`) dividem a origem, então o `activate` de cada um só apaga versões antigas dos próprios caches
+  (`sentinela-(app|api)-vN` e `crise-vN`); nenhum dos dois apaga `sentinela-mapa` (testado em `mapaOffline.test.js`).
+  Na página de crise, senha errada só aparece quando a decifragem falha; cada seção é montada à parte (`parte` em
+  `crise.js`), e uma seção com dado inesperado vira um aviso no lugar dela sem derrubar os telefones nem as outras.
   `/api/relatorio-crise` (v1) continua para o kit do pendrive.
 - Kit do pendrive: `./kit-crise.sh <pasta>` grava cópias consistentes dos dois bancos (backup do SQLite + integrity_check), a página de crise com o retrato embutido em `retrato.js` (abre por `file://`, sem internet), RESTAURAR.md, LEIA-ME.txt e SHA256SUMS.

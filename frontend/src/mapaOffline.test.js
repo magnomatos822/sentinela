@@ -46,6 +46,25 @@ describe("área e limites da OpenFreeMap", () => {
     expect(doSw(u)).toBe(chavePeca(u));
   });
 
+  it("versão nova de um service worker não apaga o mapa offline nem os caches do outro (mesma origem)", async () => {
+    // no servidor proprio, painel (/) e crise/Modo Rua (/crise/) dividem a origem e, portanto, o Cache Storage
+    const atuais = ["sentinela-app-v1", "sentinela-api-v1", "sentinela-arquivos", "sentinela-dados", CACHE_MAPA, "outro-site-qualquer"];
+    const ativar = async (arquivo, guardados) => {
+      const sw = readFileSync(resolve(process.cwd(), arquivo), "utf8");   // vitest roda em frontend/
+      const ouvintes = {};
+      const caches = { keys: async () => [...guardados], delete: async (k) => guardados.delete(k), open: async () => ({ match: async () => undefined }) };
+      const self = { addEventListener: (t, f) => { ouvintes[t] = f; }, registration: { scope: "https://x/" }, location: { origin: "https://x" },
+        clients: { claim: async () => {}, matchAll: async () => [] } };
+      new Function("self", "caches", "fetch", sw)(self, caches, () => Promise.reject(new Error("sem rede")));
+      let espera;
+      ouvintes.activate({ waitUntil: (p) => { espera = p; } });
+      await espera;
+      return [...guardados].sort();
+    };
+    expect(await ativar("../crise/public/sw.js", new Set([...atuais, "crise-v1", "crise-v2"]))).toEqual([...atuais].sort());
+    expect(await ativar("public/sw.js", new Set([...atuais, "sentinela-app-v0"]))).toEqual([...atuais].sort());
+  });
+
   it("recursos do estilo: TileJSON, sprites 1x/2x e a faixa latina de cada fonte usada", () => {
     expect(recursosDoEstilo(ESTILO_FALSO)).toEqual([
       "https://tiles.openfreemap.org/planet",

@@ -8,8 +8,11 @@ const API = "sentinela-api-v1";
 const BASE = ["/", "/index.html", "/manifest.webmanifest", "/icone.svg"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(APP).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())));
+// Apaga so versoes antigas DOS CACHES DO PAINEL: o Cache Storage e da origem, e no servidor proprio a pagina de crise e o
+// Modo Rua (/crise/, crise/public/sw.js) dividem a origem com caches deles, inclusive o mapa offline baixado a pedido.
+const antigo = (k) => /^sentinela-(app|api)-v\d+$/.test(k) && k !== APP && k !== API;
 self.addEventListener("activate", (e) => e.waitUntil(
-  caches.keys().then((ks) => Promise.all(ks.filter((k) => ![APP, API].includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+  caches.keys().then((ks) => Promise.all(ks.filter(antigo).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 
 function comPrazo(promessa, ms) {
   return new Promise((ok, falha) => {
