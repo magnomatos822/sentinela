@@ -92,6 +92,39 @@ def test_bloqueio_depois_de_10_erros(app):
     assert r.status_code == 429 and "15 minutos" in r.json()["detail"]   # nem a senha certa entra durante o bloqueio
 
 
+def test_ip_inventado_nao_escapa_do_limite_por_ip(app, monkeypatch):
+    from app import api
+    monkeypatch.setattr(config, "PROXIES_CONFIAVEIS", ["10.9.0.0/24"])       # o "Caddy" desta instalacao
+    api._proxies["em"] = -1e9
+    t = cliente(app)
+    entrar = lambda login, cab: t.post("/api/conta/entrar", json={"login": login, "senha": "errada-errada"}, headers=cab)
+    # rede local: o cliente fala direto com o nginx (X-Real-IP = ele) e inventa um X-Forwarded-For a cada tentativa,
+    # com um login diferente a cada vez (para nao cair no limite por login)
+    for i in range(contas.TENTATIVAS_MAX):
+        assert entrar(f"x{i}", {"X-Real-IP": "192.168.0.50", "X-Forwarded-For": f"203.0.113.{i}"}).status_code == 401
+    assert entrar("outro", {"X-Real-IP": "192.168.0.50", "X-Forwarded-For": "198.51.100.7"}).status_code == 429
+    # atras do proxy da instalacao, vale o IP que ELE pos (o ultimo do cabecalho): outro cliente nao fica bloqueado
+    assert entrar("y", {"X-Real-IP": "10.9.0.3", "X-Forwarded-For": "1.2.3.4, 198.51.100.8"}).status_code == 401
+    assert entrar("z", {"X-Real-IP": "10.9.0.3", "X-Forwarded-For": "192.168.0.50"}).status_code == 429
+
+
+def test_proxy_por_nome_de_servico_e_chaves_vencidas_saem(monkeypatch):
+    from types import SimpleNamespace
+    from app import api
+    monkeypatch.setattr(config, "PROXIES_CONFIAVEIS", ["caddy", "tailscale"])
+    monkeypatch.setattr(api.socket, "getaddrinfo", lambda nome, _: [(0, 0, 0, "", ("172.20.0.5", 0))] if nome == "caddy" else
+                        (_ for _ in ()).throw(OSError("perfil desligado")))
+    api._proxies["em"] = -1e9
+    req = lambda vizinho, xff: SimpleNamespace(headers={"x-real-ip": vizinho, "x-forwarded-for": xff}, client=None)
+    assert api._ip(req("172.20.0.5", "8.8.8.8")) == "8.8.8.8"                 # Caddy: o cliente que ele viu
+    assert api._ip(req("172.20.0.9", "8.8.8.8")) == "172.20.0.9"              # outro vizinho: ignora o cabecalho
+    assert api._ip(req("172.20.0.5", "lixo")) == "172.20.0.5"
+    contas._tentativas.clear()
+    contas._falhou("login:fantasma", 0)
+    assert contas._bloqueado("login:fantasma", contas.TENTATIVAS_JANELA_S + 1) is False
+    assert "login:fantasma" not in contas._tentativas                          # vencida: a chave sai
+
+
 def test_toda_rota_da_api_exige_login(app):
     """Varredura: qualquer rota /api/* nova nasce protegida (anonimo recebe 401), salvo as livres declaradas."""
     t = cliente(app)

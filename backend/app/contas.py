@@ -149,13 +149,19 @@ def cancelar_convite(c, convite_id):
 def _bloqueado(chave, agora):
     with _trava:
         lista = [t for t in _tentativas.get(chave, []) if agora - t < TENTATIVAS_JANELA_S]
-        _tentativas[chave] = lista
+        if lista:
+            _tentativas[chave] = lista
+        else:
+            _tentativas.pop(chave, None)   # login inventado a cada tentativa nao deixa chave vazia para sempre
         return len(lista) >= TENTATIVAS_MAX
 
 
 def _falhou(chave, agora):
     with _trava:
         _tentativas.setdefault(chave, []).append(agora)
+        if len(_tentativas) > 10_000:      # muitas chaves: tira as que ja sairam da janela
+            for k in [k for k, ts in _tentativas.items() if agora - ts[-1] >= TENTATIVAS_JANELA_S]:
+                del _tentativas[k]
 
 
 def entrar(c, login, senha, ip="", agora=None):

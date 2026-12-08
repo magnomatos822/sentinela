@@ -12,7 +12,11 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   `kit-crise.sh`). POST/DELETE com `Origin` de outro host recebem 403 (CSRF).
 - `app/contas.py`: convites de uso único (7 dias; no banco só o hash do token), senha em `scrypt`, sessão em cookie
   `HttpOnly`/`SameSite=Lax`/`Secure` em https ou `*.ts.net` (30 dias, no banco só o hash), bloqueio de 15 min após
-  10 erros por login/IP, mesmo erro para login inexistente e senha errada. Primeiro administrador:
+  10 erros por login/IP, mesmo erro para login inexistente e senha errada. O IP do limite (`api._ip`): o nginx manda
+  quem falou com ele (`X-Real-IP`) e o `X-Forwarded-For` como chegou, sem acrescentar; o backend só usa o cabeçalho
+  (o último valor) quando o vizinho é um proxy da instalação (`PROXIES_CONFIAVEIS`, padrão `caddy,tailscale`, nomes
+  resolvidos pelo DNS do Docker), que põem o IP real; senão vale o vizinho. Antes valia o primeiro valor, e na rede
+  local cada tentativa podia inventar um IP. Chaves vencidas saem de `_tentativas`. Primeiro administrador:
   `docker compose exec backend python -m app.contas primeiro-admin` (só sem usuários).
 - Frontend: `src/conta.tsx` (barreira em `App`, `/convite/<token>`, Pessoas em `#pessoas` só para admin, Sair na
   lateral); 401 em qualquer consulta dispara `EVENTO_SESSAO` e volta à tela de entrar; o service worker nunca guarda

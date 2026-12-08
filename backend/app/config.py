@@ -45,6 +45,9 @@ if not __import__("re").fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", VIGIA_PESSOAS_SITE
 EXIGIR_LOGIN = (os.environ.get("EXIGIR_LOGIN") or "1") != "0"
 SENTINELA_URL = os.environ.get("SENTINELA_URL") or ""          # endereco publico (ex.: https://sentinela.x.ts.net), p/ links de convite
 SENTINELA_INTERNO = os.environ.get("SENTINELA_INTERNO") or ""  # chave dos containers internos (publicador, kit) sem login
+# Proxies da instalacao que dizem quem e o cliente (X-Forwarded-For): nomes de servico do compose, IPs ou faixas.
+# Caddy (VPS) e Tailscale (Funnel) poem o IP real; de qualquer outro vizinho o cabecalho e ignorado (api._ip).
+PROXIES_CONFIAVEIS = [p.strip() for p in (os.environ.get("PROXIES_CONFIAVEIS") or "caddy,tailscale").split(",") if p.strip()]
 # Casa por pessoa (U2, app/casas.py): ponto cifrado com esta chave (32 bytes, base64url), fora das replicas.
 CASAS_CHAVE = os.environ.get("CASAS_CHAVE") or ""
 CASAS_INTERVALO_MIN = max(15, int(_env_float("CASAS_INTERVALO_MIN", 30)))   # 30 min: cota gratis do TomTom (2.500/dia)

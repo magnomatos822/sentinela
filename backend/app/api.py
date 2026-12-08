@@ -10,6 +10,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 import hmac
+import ipaddress
+import socket
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -119,8 +121,47 @@ def _mesma_origem(request):
     return origem.split("://", 1)[-1] == host
 
 
+_proxies = {"em": -1e9, "redes": []}
+
+
+def _redes_confiaveis(recente_s=60):
+    """Enderecos de PROXIES_CONFIAVEIS (nomes resolvidos pelo DNS do Docker); servico de perfil desligado nao resolve e
+    simplesmente nao entra. Guardado por `recente_s` (um container recriado pode mudar de IP)."""
+    agora = time.monotonic()
+    if agora - _proxies["em"] < recente_s:
+        return _proxies["redes"]
+    redes = []
+    for item in config.PROXIES_CONFIAVEIS:
+        try:
+            redes.append(ipaddress.ip_network(item, strict=False))
+            continue
+        except ValueError:
+            pass
+        try:
+            redes += [ipaddress.ip_network(info[4][0]) for info in socket.getaddrinfo(item, None)]
+        except OSError:
+            pass
+    _proxies.update(em=agora, redes=redes)
+    return redes
+
+
 def _ip(request):
-    return (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    """IP de quem tenta entrar, para o limite de tentativas. O nginx manda quem falou com ele (X-Real-IP) e o
+    X-Forwarded-For como recebeu, sem acrescentar nada. So um proxy da instalacao (PROXIES_CONFIAVEIS: Caddy na VPS,
+    Tailscale no Funnel, que poem o IP real do cliente) diz quem e o cliente; de qualquer outro vizinho o cabecalho e
+    ignorado — senao, na rede local, cada tentativa poderia inventar um IP novo e o limite por IP nao valeria."""
+    vizinho = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+    try:
+        ip = ipaddress.ip_address(vizinho.strip())
+    except ValueError:
+        return vizinho
+    confiavel = any(ip in r for r in _redes_confiaveis()) or any(ip in r for r in _redes_confiaveis(recente_s=5))
+    if confiavel:   # o segundo olhar renova a lista (no maximo a cada 5 s) quando um proxy recriado mudou de IP
+        try:
+            return str(ipaddress.ip_address((request.headers.get("x-forwarded-for") or "").split(",")[-1].strip()))
+        except ValueError:
+            pass
+    return str(ip)
 
 
 def create_app(monitor=None, iniciar_laco=True, sonda=None):
