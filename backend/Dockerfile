@@ -10,9 +10,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 
-# usuario sem privilegio; /data e o volume com o historico (sentinela.db)
+# usuario sem privilegio; /data e o volume com o historico (sentinela.db). /status-pagina (volume do publicador) tambem
+# e dele: o backend grava ali o aviso "publicar agora"; volume novo herda o dono da pasta da imagem
 RUN useradd --system --uid 10001 --no-create-home sentinela \
-    && mkdir -p /data && chown sentinela /data
+    && mkdir -p /data /status-pagina && chown sentinela /data /status-pagina
 USER sentinela
 VOLUME /data
 EXPOSE 8000
