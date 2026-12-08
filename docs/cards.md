@@ -36,7 +36,10 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   — e o país; o Cinturão Digital/ETICE só aparece com o ponto em `ETICE_COBERTURA` = `BR-CE`). `local.regiao(lat, lon)`
   dá o estado/província de qualquer ponto (limitação do dado: Fernando de Noronha vem como BR-RN). Cards por
   posição substituem o card do backend e o nível geral via `frontend/src/nivelLocal.ts` — use esse mecanismo
-  para os próximos; `oculto: true` tira o card de quem ele não se aplica (ex.: mar no interior).
+  para os próximos; `oculto: true` tira o card de quem ele não se aplica (ex.: mar no interior). Com o ponto do
+  usuário a mais de 1 km do ponto do servidor (`outroPonto`), card por posição ainda sem resposta fica "Sem dados"
+  ("Ainda sem dados deste lugar."), nunca com o nível do `.env`; e `usePeriodico(..., lugar)` (`lugarDe(p)` em
+  `api.ts`) esvazia o dado ao trocar de lugar, mantendo-o só quando muda a janela no mesmo lugar.
 - Cards por contexto (`VETORES` em `coletores.py`, nesta ordem): Alertas oficiais · Tempo · Mar e costa ·
   Riscos naturais (sismos USGS — com profundidade e classe raso/intermediário/profundo, só informação, e hora local do evento —, incêndios FIRMS — focos a ≤1,5 km agrupados em incêndio; amarelo só com incêndio a
   ≤10 km ou 5 no raio de 25 km; no Brasil soma as últimas 3 h do Painel do Fogo/SIPAM, BDQueimadas/~10 min sem

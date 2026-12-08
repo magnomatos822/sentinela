@@ -1,5 +1,5 @@
 import { useAlagamentos, useTempestade, useAvisos, useConectividade, useEstado, useOffline, useEconomia, useInfra, useMar, useNoticias, useRiscos, useSaude, useTempo, useTendencias, useMunicipal, type Leitura } from "./api";
-import { ajustarEstado, deAvisos, deConectividade, deEconomia, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
+import { ajustarEstado, outroPonto, deAvisos, deConectividade, deEconomia, deMar, deNoticias, deRiscos, deSaude, deTempo } from "./nivelLocal";
 import { BarraAbas } from "./componentes/BarraAbas";
 import { Esqueleto } from "./componentes/Esqueleto";
 import { BarraStatus } from "./componentes/BarraStatus";
@@ -44,9 +44,10 @@ function PainelConteudo({ leitura, eu, senhaSessao }: { leitura: Leitura; eu: Eu
   const economia = useEconomia(loc.ponto);
   const tempestade = useTempestade(loc.ponto);
   const alagamentos = useAlagamentos(loc.ponto);
+  // longe do ponto do servidor, card ainda sem resposta fica sem nivel: o do backend e de outro lugar
   const estado = leitura.estado && ajustarEstado(leitura.estado, {
     avisos: deAvisos(avisos.dados), clima: deTempo(tempo.dados, tempestade.dados && Array.isArray(tempestade.dados.celulas) ? tempestade.dados : null), saude: deSaude(saude.dados), riscos: deRiscos(riscos.dados), mar: deMar(mar.dados), conectividade: deConectividade(conect.dados, infra.dados), noticias: deNoticias(noticias.dados), economia: deEconomia(economia.dados),
-  });
+  }, outroPonto(leitura.estado, loc.ponto));
   const ids = estado ? ["sec-00", ...estado.setores.map((s) => idAba(s.codigo))] : undefined;
   const aba = useHashAba(ids);
   useVersaoCiencia();   // a barra conta de novo quando alguem da ciencia na Visao geral

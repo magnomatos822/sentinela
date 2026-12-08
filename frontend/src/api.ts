@@ -52,9 +52,16 @@ export interface Periodico<T> {
   ultimaResposta: Date | null;
 }
 
-/** Chama `buscar` agora e depois a cada `intervalo`; troca de `chave` reinicia. Falha nunca apaga o ultimo dado. */
-export function usePeriodico<T>(chave: string | null, buscar: (s: AbortSignal) => Promise<T>, intervalo: number): Periodico<T> {
-  const [p, setP] = useState<Periodico<T>>({ dados: null, erro: null, ultimaResposta: null });
+const VAZIO: Periodico<never> = { dados: null, erro: null, ultimaResposta: null };
+
+/** O lugar de uma consulta por ponto (4 casas, as mesmas da URL); null = reserva do servidor. */
+export const lugarDe = (p: Ponto | null) => (p ? `${p.lat.toFixed(4)},${p.lon.toFixed(4)}` : "servidor");
+
+/** Chama `buscar` agora e depois a cada `intervalo`; troca de `chave` reinicia. Falha nunca apaga o ultimo dado.
+ *  `lugar`: o dado so continua na tela durante a troca de chave se o lugar for o mesmo (trocar a janela 24 h/7 d nao
+ *  pisca); outro lugar comeca vazio, para nunca mostrar o dado de la como se fosse daqui (AGENTS.md regra 3). */
+export function usePeriodico<T>(chave: string | null, buscar: (s: AbortSignal) => Promise<T>, intervalo: number, lugar: string | null = chave): Periodico<T> {
+  const [p, setP] = useState<{ per: Periodico<T>; lugar: string | null }>({ per: VAZIO, lugar });
   const buscarRef = useRef(buscar);
   buscarRef.current = buscar;
 
@@ -69,9 +76,10 @@ export function usePeriodico<T>(chave: string | null, buscar: (s: AbortSignal) =
       try {
         const dados = await buscarRef.current(ctrl.signal);
         temDados = true;
-        if (vivo) setP({ dados, erro: null, ultimaResposta: new Date() });
+        if (vivo) setP({ per: { dados, erro: null, ultimaResposta: new Date() }, lugar });
       } catch (e) {
-        if (vivo) setP((l) => ({ ...l, erro: e instanceof Error ? e.message : String(e) }));
+        const erro = e instanceof Error ? e.message : String(e);
+        if (vivo) setP((l) => ({ per: { ...(l.lugar === lugar ? l.per : VAZIO), erro }, lugar }));
       }
       if (vivo) timer = setTimeout(ciclo, temDados ? intervalo : Math.min(intervalo, INTERVALO_INICIAL_MS));
     };
@@ -82,9 +90,9 @@ export function usePeriodico<T>(chave: string | null, buscar: (s: AbortSignal) =
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [chave, intervalo]);
+  }, [chave, intervalo, lugar]);
 
-  return p;
+  return p.lugar === lugar ? p.per : VAZIO;
 }
 
 export interface Leitura {
@@ -102,7 +110,7 @@ export function useEstado(buscar = buscarEstado, intervalo = INTERVALO_MS): Leit
 /** Aeronaves ao vivo em volta de `centro` (null = CASA_LAT/LON do backend), a cada 10 s. */
 export function useAeronaves(centro: Ponto | null, raioKm: number, intervalo = INTERVALO_AERONAVES_MS, ativo = true) {
   const url = urlAeronaves(centro, raioKm);
-  return usePeriodico(ativo ? url : null, (s) => getJson<Aeronaves>(url, s), intervalo);   // desligado: nao consulta
+  return usePeriodico(ativo ? url : null, (s) => getJson<Aeronaves>(url, s), intervalo, lugarDe(centro));   // desligado: nao consulta
 }
 
 export const INTERVALO_CONECTIVIDADE_MS = 60_000;
@@ -121,7 +129,7 @@ export function urlConectividade(horas: number, p: Ponto | null): string {
 /** Rede do servidor (historico) + visao regional da posicao do usuario (null = reserva do .env). */
 export function useConectividade(horas = 24, p: Ponto | null = null, intervalo = INTERVALO_CONECTIVIDADE_MS) {
   const url = urlConectividade(horas, p);
-  return usePeriodico(url, (s) => getJson<Conectividade>(url, s), intervalo);
+  return usePeriodico(url, (s) => getJson<Conectividade>(url, s), intervalo, lugarDe(p));
 }
 
 export const INTERVALO_AVISOS_MS = 300_000;
@@ -134,7 +142,7 @@ export function urlAvisos(p: Ponto | null): string {
 export function useAvisos(p: Ponto | null) {
   const url = urlAvisos(p);
   const [pendentes, setPendentes] = useState(false);
-  const r = usePeriodico(url, (s) => getJson<Avisos>(url, s), pendentes ? 20_000 : INTERVALO_AVISOS_MS);
+  const r = usePeriodico(url, (s) => getJson<Avisos>(url, s), pendentes ? 20_000 : INTERVALO_AVISOS_MS, lugarDe(p));
   useEffect(() => setPendentes((r.dados?.pendentes ?? 0) > 0), [r.dados]);
   return r;
 }
@@ -159,13 +167,13 @@ export const urlRiscos = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlP
 /** Saude (ar, polen, surtos da OMS) para a posicao do usuario (null = reserva do .env), a cada 10 min. */
 export function useSaude(p: Ponto | null, janela: "24h" | "7d" = "24h") {
   const url = urlSaude(p, janela);
-  return usePeriodico(url, (s) => getJson<SaudeCard>(url, s), INTERVALO_AMBIENTE_MS);
+  return usePeriodico(url, (s) => getJson<SaudeCard>(url, s), INTERVALO_AMBIENTE_MS, lugarDe(p));
 }
 
 /** Riscos naturais (sismos, incendios, rios, GDACS) para a posicao do usuario, a cada 10 min. */
 export function useRiscos(p: Ponto | null, janela: "24h" | "7d" = "24h") {
   const url = urlRiscos(p, janela);
-  return usePeriodico(url, (s) => getJson<RiscosCard>(url, s), INTERVALO_AMBIENTE_MS);
+  return usePeriodico(url, (s) => getJson<RiscosCard>(url, s), INTERVALO_AMBIENTE_MS, lugarDe(p));
 }
 
 export const urlTempo = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorPonto("/api/tempo", p, janela);
@@ -173,7 +181,7 @@ export const urlTempo = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPo
 /** Tempo e clima para a posicao do usuario (null = reserva do .env), a cada 10 min. */
 export function useTempo(p: Ponto | null, janela: "24h" | "7d" = "24h") {
   const url = urlTempo(p, janela);
-  return usePeriodico(url, (s) => getJson<TempoCard>(url, s), INTERVALO_AMBIENTE_MS);
+  return usePeriodico(url, (s) => getJson<TempoCard>(url, s), INTERVALO_AMBIENTE_MS, lugarDe(p));
 }
 
 export const INTERVALO_MAR_MS = 1_800_000;
@@ -183,7 +191,7 @@ export const urlMar = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorP
 /** Mar e costa para a posicao do usuario (null = reserva do .env), a cada 30 min. */
 export function useMar(p: Ponto | null, janela: "24h" | "7d" = "24h") {
   const url = urlMar(p, janela);
-  return usePeriodico(url, (s) => getJson<MarCosta>(url, s), INTERVALO_MAR_MS);
+  return usePeriodico(url, (s) => getJson<MarCosta>(url, s), INTERVALO_MAR_MS, lugarDe(p));
 }
 
 export const urlInfra = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPorPonto("/api/infraestrutura", p, janela);
@@ -191,7 +199,7 @@ export const urlInfra = (p: Ponto | null, janela: "24h" | "7d" = "24h") => urlPo
 /** Energia (ONS) e agua (ANA) para a posicao do usuario, a cada 10 min. */
 export function useInfra(p: Ponto | null, janela: "24h" | "7d" = "24h") {
   const url = urlInfra(p, janela);
-  return usePeriodico(url, (s) => getJson<InfraCard>(url, s), INTERVALO_AMBIENTE_MS);
+  return usePeriodico(url, (s) => getJson<InfraCard>(url, s), INTERVALO_AMBIENTE_MS, lugarDe(p));
 }
 
 export const INTERVALO_EMBARCACOES_MS = 60_000;
@@ -202,13 +210,13 @@ export const urlEmbarcacoes = (p: Ponto | null) =>
 /** Embarcacoes (AIS) perto da posicao do usuario, a cada 60 s; so e chamado quando o card do mar aparece. */
 export function useEmbarcacoes(p: Ponto | null, intervalo = INTERVALO_EMBARCACOES_MS, ativo = true) {
   const url = urlEmbarcacoes(p);
-  return usePeriodico(ativo ? url : null, (s) => getJson<Embarcacoes>(url, s), intervalo);
+  return usePeriodico(ativo ? url : null, (s) => getJson<Embarcacoes>(url, s), intervalo, lugarDe(p));
 }
 
 export const INTERVALO_ALAGAMENTOS_MS = 1_800_000;
 export function useAlagamentos(p: Ponto | null) {
   const url = p ? `/api/alagamentos?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}` : "/api/alagamentos";
-  return usePeriodico(url, (s) => getJson<Alagamentos>(url, s), INTERVALO_ALAGAMENTOS_MS);
+  return usePeriodico(url, (s) => getJson<Alagamentos>(url, s), INTERVALO_ALAGAMENTOS_MS, lugarDe(p));
 }
 
 export const INTERVALO_TEMPESTADE_MS = { ativo: 120_000, vigia: 600_000 };
@@ -216,7 +224,7 @@ export const INTERVALO_TEMPESTADE_MS = { ativo: 120_000, vigia: 600_000 };
 export function useTempestade(p: Ponto | null) {
   const url = p ? `/api/tempestade?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}` : "/api/tempestade";
   const [ativo, setAtivo] = useState(false);
-  const r = usePeriodico(url, (s) => getJson<Tempestade>(url, s), ativo ? INTERVALO_TEMPESTADE_MS.ativo : INTERVALO_TEMPESTADE_MS.vigia);
+  const r = usePeriodico(url, (s) => getJson<Tempestade>(url, s), ativo ? INTERVALO_TEMPESTADE_MS.ativo : INTERVALO_TEMPESTADE_MS.vigia, lugarDe(p));
   useEffect(() => setAtivo(!!r.dados?.ativo), [r.dados]);
   return r;
 }
@@ -233,7 +241,7 @@ export const urlNoticias = (p: Ponto | null) => urlPorPonto("/api/noticias", p);
 /** Noticias da cidade e do pais do usuario e sinais de crise no mundo, a cada 15 min. */
 export function useNoticias(p: Ponto | null) {
   const url = urlNoticias(p);
-  return usePeriodico(url, (s) => getJson<NoticiasCard>(url, s), INTERVALO_NOTICIAS_MS);
+  return usePeriodico(url, (s) => getJson<NoticiasCard>(url, s), INTERVALO_NOTICIAS_MS, lugarDe(p));
 }
 
 /** Historico de niveis (7 dias, blocos de 3 h) do ponto de coleta, a cada 15 min. */
@@ -248,7 +256,7 @@ export const urlServicosPerto = (p: Ponto | null) => urlPorPonto("/api/servicos-
 export function useServicosPerto(p: Ponto | null, intervalo = 3_600_000) {
   const url = urlServicosPerto(p);
   const [pendente, setPendente] = useState(false);
-  const r = usePeriodico(url, (s) => getJson<ServicosPerto>(url, s), pendente ? 20_000 : intervalo);
+  const r = usePeriodico(url, (s) => getJson<ServicosPerto>(url, s), pendente ? 20_000 : intervalo, lugarDe(p));
   useEffect(() => setPendente(!!r.dados?.pendente), [r.dados]);
   return r;
 }
@@ -261,13 +269,13 @@ export function useBackup(intervalo = 60_000) {
 /** 2 anos de historico no ponto (clima x normal, El Nino, dengue, energia, alimentos), a cada hora. */
 export function useTendencias(p: Ponto | null) {
   const url = urlPorPonto("/api/tendencias", p);
-  return usePeriodico(url, (s) => getJson<Tendencias>(url, s), 3_600_000);
+  return usePeriodico(url, (s) => getJson<Tendencias>(url, s), 3_600_000, lugarDe(p));
 }
 
 /** Economia do mundo a sua casa, para a posicao do usuario, a cada 10 min (pagamentos mudam rapido). */
 export function useEconomia(p: Ponto | null) {
   const url = urlPorPonto("/api/economia", p);
-  return usePeriodico(url, (s) => getJson<EconomiaCard>(url, s), INTERVALO_AMBIENTE_MS);
+  return usePeriodico(url, (s) => getJson<EconomiaCard>(url, s), INTERVALO_AMBIENTE_MS, lugarDe(p));
 }
 
 /** "Ver outro lugar": busca por texto no backend (Nominatim/OSM, global, com cache). */
@@ -280,5 +288,5 @@ export async function buscarLugares(texto: string, f: typeof fetch = fetch): Pro
 /** Estacao meteorologica municipal mais proxima (fonte da prefeitura, so na cobertura), a cada 10 min. */
 export function useMunicipal(p: Ponto | null) {
   const url = urlPorPonto("/api/municipal", p);
-  return usePeriodico(url, (s) => getJson<Municipal>(url, s), INTERVALO_AMBIENTE_MS);
+  return usePeriodico(url, (s) => getJson<Municipal>(url, s), INTERVALO_AMBIENTE_MS, lugarDe(p));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajustarEstado, deAvisos, deConectividade, deMar, deRiscos, deSaude, deTempo, resumoInfra, resumoMar, resumoRiscos, resumoSaude, resumoTempo } from "./nivelLocal";
+import { AGUARDANDO_LUGAR, ajustarEstado, outroPonto, deAvisos, deConectividade, deMar, deRiscos, deSaude, deTempo, resumoInfra, resumoMar, resumoRiscos, resumoSaude, resumoTempo } from "./nivelLocal";
 import { tempoCard } from "./teste/tempo";
 import { marCosta } from "./teste/mar";
 import { chuvaCemaden, infraCard, riscosCard, saudeCard } from "./teste/blocos";
@@ -25,6 +25,19 @@ describe("nivel pela posicao do usuario", () => {
     expect(ajustarEstado(e, { avisos: null, saude: null, riscos: null })).toBe(e);
     const fora = ajustarEstado(e, { avisos: deAvisos(avisos({ cobertura: false, fonte: null, nivel: 0 })) });
     expect(fora.setores.find((s) => s.chave === "avisos")).toMatchObject({ nivel: null, rotulo: "Sem dados" });
+  });
+  it("longe do ponto do servidor, card ainda sem resposta fica sem nivel (nunca o do .env)", () => {
+    const e = estadoTeste();
+    const longe = { lat: e.local.lat + 1, lon: e.local.lon };
+    expect(outroPonto(e, null)).toBe(false);
+    expect(outroPonto(e, { lat: e.local.lat + 0.005, lon: e.local.lon })).toBe(false);   // ~550 m: o mesmo lugar
+    expect(outroPonto(e, longe)).toBe(true);
+    const r = ajustarEstado(e, { avisos: null, riscos: deRiscos(riscosCard({ nivel: 0, motivos: [] })), noticias: null }, outroPonto(e, longe));
+    expect(r.setores.find((s) => s.chave === "avisos")).toMatchObject({ nivel: null, rotulo: "Sem dados", resumo: AGUARDANDO_LUGAR });
+    expect(r.setores.find((s) => s.chave === "noticias")?.nivel).toBeNull();   // o 2 do backend era de outro lugar
+    expect(r.setores.find((s) => s.chave === "riscos")?.nivel).toBe(0);
+    const voos = (x: typeof e) => x.setores.find((s) => s.chave === "voos");
+    expect(voos(r)).toEqual(voos(e));                                          // fora de subs: continua o do backend
   });
   it("resumos de saúde e riscos com e sem blocos", () => {
     expect(resumoSaude(saudeCard())).toBe("Ar moderado (AQI 53) · calor moderado · dengue baixo · 1 surto(s) recente(s) no seu país");

@@ -1,7 +1,8 @@
 // Cards calculados para a posicao do usuario substituem o que o backend coletou no ponto fixo (AGENTS.md,
 // regras 5 e 8): o nivel e o resumo do card mudam, e o nivel geral do painel e recalculado.
 import { resumoAvisos } from "./avisos";
-import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, RiscosCard, SaudeCard, Tempestade, TempoCard } from "./tipos";
+import { distKm } from "./geo";
+import type { Avisos, Conectividade, EconomiaCard, Estado, InfraCard, MarCosta, Nivel, NoticiasCard, Ponto, RiscosCard, SaudeCard, Tempestade, TempoCard } from "./tipos";
 import { ROTULO } from "./tipos";
 
 export interface Substituto {
@@ -136,13 +137,27 @@ export function resumoEconomia(e: EconomiaCard): string {
 
 export const deEconomia = (e: EconomiaCard | null): Substituto | null => (e?.cadeia ? { nivel: e.nivel, resumo: resumoEconomia(e) } : null);
 
-export function ajustarEstado(estado: Estado, subs: Record<string, Substituto | null>): Estado {
-  if (!Object.values(subs).some(Boolean)) return estado;
+/** Card por posicao sem resposta (ainda carregando ou fonte fora) num ponto que nao e o do servidor: sem nivel, nunca o
+ *  do .env. */
+export const AGUARDANDO_LUGAR = "Ainda sem dados deste lugar.";
+
+/** Ponto do usuario longe do ponto de coleta do servidor (mais de 1 km): o card do backend e de outro lugar. */
+export function outroPonto(estado: Estado, ponto: Ponto | null): boolean {
+  return !!ponto && distKm(ponto, estado.local) > 1;
+}
+
+/** Troca o card do backend (ponto fixo do servidor) pelo calculado na posicao do usuario. Com `porPonto` (o usuario esta
+ *  em outro lugar, `outroPonto`), card de `subs` ainda sem resposta fica sem nivel em vez de mostrar o do servidor
+ *  (AGENTS.md regra 3: nunca dado de outro lugar como se fosse local). */
+export function ajustarEstado(estado: Estado, subs: Record<string, Substituto | null>, porPonto = false): Estado {
+  if (!porPonto && !Object.values(subs).some(Boolean)) return estado;
   const setores = estado.setores
     .filter((s) => !subs[s.chave]?.oculto)
     .map((s) => {
       const novo = subs[s.chave];
-      return novo ? { ...s, nivel: novo.nivel, rotulo: ROTULO[String(novo.nivel)], resumo: novo.resumo } : s;
+      if (novo) return { ...s, nivel: novo.nivel, rotulo: ROTULO[String(novo.nivel)], resumo: novo.resumo };
+      if (porPonto && s.chave in subs) return { ...s, nivel: null, rotulo: ROTULO["null"], resumo: AGUARDANDO_LUGAR, detalhes: [], radar: null };
+      return s;
     });
   const niveis = setores.map((s) => s.nivel).filter((n): n is Exclude<Nivel, null> => n !== null);
   return { ...estado, setores, geral: niveis.length ? (Math.max(...niveis) as Nivel) : null };

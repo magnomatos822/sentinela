@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useEstado } from "./api";
+import { useEstado, usePeriodico } from "./api";
 import { Painel } from "./App";
 import { estadoTeste } from "./teste/dados";
 
@@ -155,6 +155,23 @@ describe("useEstado", () => {
     expect(result.current.erro).toBeNull();
     expect(result.current.estado?.geral).toBe(2);
     expect(buscar).toHaveBeenCalledTimes(3);
+  });
+
+  it("trocar de lugar começa vazio; trocar a janela no mesmo lugar mantém o dado", async () => {
+    const pedidos: string[] = [];
+    const nunca = new Promise<string>(() => {});
+    const { result, rerender } = renderHook(({ chave, lugar }) =>
+      usePeriodico(chave, () => (pedidos.push(chave), chave.endsWith("lenta") ? nunca : Promise.resolve(chave)), 60_000, lugar),
+    { initialProps: { chave: "/api/x?lat=1", lugar: "1" } });
+    await act(async () => {});
+    expect(result.current.dados).toBe("/api/x?lat=1");
+    rerender({ chave: "/api/x?lat=1&janela=7d&lenta", lugar: "1" });   // janela nova, ainda carregando
+    await act(async () => {});
+    expect(result.current.dados).toBe("/api/x?lat=1");
+    rerender({ chave: "/api/x?lat=2&lenta", lugar: "2" });             // outro lugar, ainda carregando
+    await act(async () => {});
+    expect(result.current.dados).toBeNull();                           // nunca o dado do lugar anterior
+    expect(pedidos).toHaveLength(3);
   });
 
   it("antes da primeira resposta tenta a cada 5 s", async () => {
