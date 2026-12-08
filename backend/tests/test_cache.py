@@ -83,6 +83,26 @@ def test_uma_busca_por_vez(tmp_path):
     assert n == [1]
 
 
+def test_chaves_por_ponto_nao_acumulam(c):
+    for i in range(20):                                                       # 20 pontos diferentes, max_memoria=3
+        c.obter(("p", i), 60, lambda: "ok")
+        with pytest.raises(TimeoutError):
+            c.obter(("q", i), 60, lambda: (_ for _ in ()).throw(TimeoutError()), ttl_falha=10)
+        c._relogio.t += 11                                                    # a falha anterior ja venceu
+    assert c._buscas == {}                                                    # trava de busca sai quando ninguem usa
+    assert len(c._falhas) <= c.max_memoria + 1                                # falhas vencidas saem
+
+
+def test_vencido_na_memoria_nao_le_o_disco(c, monkeypatch):
+    c.obter(("d",), 60, lambda: 1, disco=True)
+    c._relogio.t += 61
+    lidas = []
+    original = c._ler_disco
+    monkeypatch.setattr(c, "_ler_disco", lambda t: lidas.append(t) or original(t))
+    assert c.obter(("d",), 60, lambda: 2, disco=True) == 2
+    assert lidas == []                                                        # memoria vencida = disco vencido
+
+
 def test_agendar_pendente_e_resultado(tmp_path):
     c = mod.Cache(caminho=tmp_path / "m.db")
     liberar = threading.Event()

@@ -62,7 +62,11 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   (`ativarSePreciso` em `modoRua.tsx`, chamado por `Entrar`/`AceitarConvite` com a senha ainda na mão: confere
   `/api/conta/modo-rua` e, se não configurado, gera o par e envia — silencioso, não atrapalha o login), para o card
   `#modo-rua` nunca pedir a senha de novo; o campo manual só aparece em sessão restaurada por cookie antes da primeira
-  ativação (a senha não fica gravada em lugar nenhum: só em memória até o primeiro reload). O ciclo de casas monta o pacote de cada pessoa
+  ativação (a senha não fica gravada em lugar nenhum: só em memória até o primeiro reload). O pacote fica só na memória
+  do backend: é montado na partida, a cada ciclo de casas, ao ativar o Modo Rua e ao salvar ou remover a casa de quem já
+  ativou (`_remontar_pacote` em `api.py` → `pacotes.pedir_montagem`). Uma montagem por vez (`_montando`): pedidos em
+  rajada viram no máximo uma montagem a mais, e quem desliga o Modo Rua durante uma montagem não volta à publicação
+  (a lista final é conferida contra o banco). O ciclo de casas monta o pacote de cada pessoa
   com casa e chave (`crise.montar` no ponto da casa, separado em estado/pontos) no formato v3: `SNT3` | pública efêmera
   (65) | iv | AES-GCM(gzip(JSON)), chave = HKDF-SHA256(ECDH, sal = pública efêmera, info `sentinela-v3`); conteúdo igual
   repete os bytes (304). Publicação: `/api/publicacao/usuarios.tar` (publicador, chave interna) → Firebase

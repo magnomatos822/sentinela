@@ -34,6 +34,10 @@ ITER_MIN = 600_000
 _ultimos = {}          # (usuario, arquivo) -> (assinatura, bytes)
 _publicados = {}       # id_publico -> {arquivo: bytes} (o que o publicador manda ao Firebase)
 _trava = threading.Lock()
+_montando = threading.Lock()   # uma montagem por vez (ciclo de casas e pedidos do painel)
+_pedidos = threading.Lock()
+_pendente = False              # pedido de montagem ainda nao atendido
+_atendente = None              # thread que atende os pedidos (None = parada)
 
 
 def sinalizar_publicacao():
@@ -163,8 +167,39 @@ def _publicavel(usuario_id, nome, dados, chave_publica):
 
 
 # --- montagem (ciclo de casas) e entrega ao publicador -------------------------------------------
+def pedir_montagem():
+    """Remonta em segundo plano, sem esperar o ciclo de casas (casa salva ou removida, Modo Rua ativado). Pedidos
+    seguidos viram no maximo uma montagem a mais, e nunca rodam duas ao mesmo tempo: cada uma consulta as fontes para
+    todas as casas, e uma montagem antiga que terminasse depois apagaria a nova."""
+    global _pendente, _atendente
+    with _pedidos:
+        _pendente = True
+        if _atendente is None:
+            _atendente = threading.Thread(target=_atender, name="pacotes", daemon=True)
+            _atendente.start()
+
+
+def _atender():
+    global _pendente, _atendente
+    while True:
+        with _pedidos:   # a decisao de parar fica sob a trava: um pedido que chegue agora nao se perde
+            if not _pendente:
+                _atendente = None
+                return
+            _pendente = False
+        try:
+            montar_todos()
+        except Exception as e:
+            print(f"pacotes: falha na montagem pedida ({type(e).__name__})")
+
+
 def montar_todos(montar=None):
     """Pacote de cada pessoa com casa e chave: retrato da casa dela (o mesmo do v2) cifrado com a chave publica."""
+    with _montando:
+        return _montar_todos(montar)
+
+
+def _montar_todos(montar):
     montar = montar or (lambda la, lo: crise.montar(lat=la, lon=lo))
     c = con()
     try:
@@ -192,6 +227,10 @@ def montar_todos(montar=None):
                     if row["id_publico"] in _publicados:
                         novos[row["id_publico"]] = _publicados[row["id_publico"]]   # mantem o ultimo bom
         with _trava:
+            # quem desligou o Modo Rua (ou foi removido) durante a montagem nao volta: `remover` apaga do banco antes de
+            # pegar esta trava, entao a consulta aqui dentro ja enxerga a remocao, ou ela vem depois e tira o pacote
+            vivos = {r[0] for r in c.execute("SELECT id_publico FROM pacotes")}
+            novos = {i: a for i, a in novos.items() if i in vivos}
             _publicados.clear()
             _publicados.update(novos)
         sinalizar_publicacao()

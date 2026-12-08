@@ -13,6 +13,9 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
 - `velho_max` (segundos, `cache.SEMPRE` = sem prazo): com a fonte fora, devolve o último valor bom e a idade
   (`obter_meta`). `ttl_falha`: falha guardada, sem martelar a fonte. Uma busca por vez por chave. `agendar`: busca em
   segundo plano para fonte lenta (Overpass), a rota responde `pendente`.
+- Chaves por ponto não acumulam: a trava de busca de uma chave sai quando ninguém a usa, e as falhas vencidas saem
+  quando passam de `CACHE_MAX_MEMORIA`. O disco é lido fora da trava geral e só quando a chave não está na memória
+  (vencida na memória = vencida no disco, as duas camadas são gravadas juntas).
 - Em disco hoje: cards de `ambiente.consultar` — saúde, riscos, infraestrutura, notícias —, ANA (sem prazo,
   substituiu `ana_sar.json`), ANP, IPCA, nomes do IBGE, energia armazenada do ONS, regiões da IODA, nomes de AS e OSM, páginas do Observatório municipal (painel de calor, estações, holograma, ocorrências, recursos hídricos; `velho_max` de 12 h).
   Só memória: avisos (aviso velho engana), carga do ONS, TomTom, Cemaden, notícias por feed (o card inteiro

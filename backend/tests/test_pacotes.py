@@ -4,6 +4,7 @@ import base64
 import io
 import os
 import tarfile
+import threading
 
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
@@ -88,6 +89,46 @@ def test_montar_por_casa_deterministico_e_tar():
     assert pacotes.tar_publicacao() == pacotes.tar_publicacao()               # tar estavel
 
 
+def test_quem_desliga_durante_a_montagem_nao_volta():
+    k = pacotes.con()
+    casas.salvar(k, 7, "Casa", -8.05, -34.88)
+    info = pacotes.configurar(k, 7, **_args(chave_do_navegador()[1]))
+    k.close()
+
+    def montar(la, lo):   # a pessoa desliga o Modo Rua enquanto o pacote dela esta sendo montado
+        r = pacotes.con()
+        pacotes.remover(r, 7)
+        r.close()
+        return {"lugar": "x", "rua": {"casa": {"lat": la, "lon": lo}}}
+    assert pacotes.montar_todos(montar) == []
+    assert pacotes.arquivo(info["id_publico"], "estado.bin") is None
+
+
+def test_pedidos_em_rajada_nao_montam_em_paralelo(monkeypatch):
+    rodando, maximo, vezes = [0], [0], []
+    liberar, comecou = threading.Event(), threading.Event()
+
+    def montar_lento(*a, **k):
+        rodando[0] += 1
+        maximo[0] = max(maximo[0], rodando[0])
+        vezes.append(1)
+        comecou.set()
+        liberar.wait(2)
+        rodando[0] -= 1
+    monkeypatch.setattr(pacotes, "montar_todos", montar_lento)
+    pacotes.pedir_montagem()
+    assert comecou.wait(2)
+    for _ in range(9):                       # mais nove edicoes da casa enquanto a primeira monta
+        pacotes.pedir_montagem()
+    liberar.set()
+    for _ in range(200):
+        if pacotes._atendente is None:
+            break
+        threading.Event().wait(0.01)
+    assert pacotes._atendente is None and maximo[0] == 1
+    assert len(vezes) == 2                   # a que ja corria + uma com o estado mais novo
+
+
 def test_acesso_dono_publicador_e_mais_ninguem(monkeypatch):
     monkeypatch.setattr(config, "EXIGIR_LOGIN", True)
     monkeypatch.setattr(config, "SENTINELA_INTERNO", "chave-interna")
@@ -121,5 +162,14 @@ def test_acesso_dono_publicador_e_mais_ninguem(monkeypatch):
     assert tar.status_code == 200 and f"u/{idp}/estado.bin".encode() in tar.content
     assert maria.get("/api/publicacao/usuarios.tar").status_code == 403         # so admin/publicador
     assert maria.put("/api/conta/modo-rua", json={**corpo, "iter": 10}).status_code == 422
+    montou = threading.Event()
+    monkeypatch.setattr(pacotes, "montar_todos", lambda *a, **k: montou.set())
+    joao.put("/api/conta/casa", json={"lat": -3.72, "lon": -38.54})             # sem Modo Rua: nada a remontar
+    assert not montou.wait(0.2)
+    maria.put("/api/conta/casa", json={"lat": -8.06, "lon": -34.87})            # mudou de casa: pacote novo ja
+    assert montou.wait(2)
+    montou.clear()
+    maria.delete("/api/conta/casa")
+    assert montou.wait(2)
     maria.delete("/api/conta/modo-rua")
     assert pacotes.arquivo(idp, "estado.bin") is None                         # sai da proxima publicacao

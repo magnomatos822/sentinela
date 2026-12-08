@@ -60,8 +60,8 @@ class Cache:
         self._relogio = relogio
         self._trava = threading.Lock()
         self._mem = OrderedDict()   # texto -> (expira, gravado, valor, espaco)
-        self._falhas = {}           # texto -> (expira, excecao)
-        self._buscas = {}           # texto -> Lock (uma busca por vez)
+        self._falhas = {}           # texto -> (expira, excecao); as vencidas saem quando passam de max_memoria
+        self._buscas = {}           # texto -> [Lock, quantos usam] (uma busca por vez; sai quando ninguem usa)
         self._em_segundo_plano = set()
         self.stats = {}             # espaco -> {"acertos", "buscas", "falhas", "velhos"}
         self._preparado = None
@@ -125,22 +125,30 @@ class Cache:
         while len(self._mem) > self.max_memoria:
             self._mem.popitem(last=False)
 
+    # O disco e lido FORA da trava geral (uma leitura lenta do SQLite nao segura as outras chaves) e so quando a chave
+    # nao esta na memoria: o que esta na memoria, mesmo vencido, e pelo menos tao novo quanto o disco (as duas camadas
+    # sao gravadas juntas), entao ler o disco nesse caso so repetiria o mesmo prazo vencido.
     def _vigente(self, texto, disco, agora):
-        """(valor, gravado) ainda dentro do prazo, da memoria ou do disco; senao None."""
-        c = self._mem.get(texto)
-        if c and agora < c[0]:
-            self._mem.move_to_end(texto)
-            return c[2], c[1]
-        if disco:
-            d = self._ler_disco(texto)
-            if d and agora < d[2]:
-                espaco = json.loads(texto)[0]
+        """(valor, gravado) ainda dentro do prazo, da memoria ou do disco; senao None. Chamar sem a trava."""
+        with self._trava:
+            c = self._mem.get(texto)
+            if c and agora < c[0]:
+                self._mem.move_to_end(texto)
+                return c[2], c[1]
+        if c or not disco:
+            return None
+        d = self._ler_disco(texto)
+        if d and agora < d[2]:
+            espaco = json.loads(texto)[0]
+            with self._trava:
                 self._guardar_mem(texto, d[2], d[1], d[0], str(espaco))  # proximas leituras sem ir ao disco
-                return d[0], d[1]
+            return d[0], d[1]
         return None
 
     def _ultimo(self, texto, disco):
-        c = self._mem.get(texto)
+        """(valor, gravado) mais recente, vencido ou nao. Chamar sem a trava."""
+        with self._trava:
+            c = self._mem.get(texto)
         if c:
             return c[2], c[1]
         if disco:
@@ -149,49 +157,69 @@ class Cache:
                 return d[0], d[1]
         return None
 
+    def _guardar_falha(self, texto, expira, e, agora):
+        self._falhas[texto] = (expira, e)
+        if len(self._falhas) > self.max_memoria:   # chaves por ponto: sem isso as falhas vencidas se acumulam
+            for k in [k for k, f in self._falhas.items() if f[0] <= agora]:
+                del self._falhas[k]
+
     def obter_meta(self, chave, ttl, buscar, disco=False, velho_max=None, ttl_falha=None):
         """(valor, {"gravado": epoch, "idade_s", "velho": bool}). Ver o docstring do modulo."""
         texto = _texto(chave)
         espaco = str(chave[0] if isinstance(chave, tuple) else chave)
         agora = self._relogio()
-        with self._trava:
-            v = self._vigente(texto, disco, agora)
-            if v:
+        v = self._vigente(texto, disco, agora)
+        if v:
+            with self._trava:
                 self._conta(espaco, "acertos")
-                return v[0], {"gravado": v[1], "idade_s": agora - v[1], "velho": False}
-            trava = self._buscas.setdefault(texto, threading.Lock())
-        with trava:  # uma busca por vez: quem esperou encontra o valor pronto
-            agora = self._relogio()
+            return v[0], {"gravado": v[1], "idade_s": agora - v[1], "velho": False}
+        with self._trava:
+            uso = self._buscas.setdefault(texto, [threading.Lock(), 0])
+            uso[1] += 1
+        try:
+            with uso[0]:  # uma busca por vez: quem esperou encontra o valor pronto
+                return self._buscar(texto, espaco, ttl, buscar, disco, velho_max, ttl_falha)
+        finally:
             with self._trava:
-                v = self._vigente(texto, disco, agora)
-                if v:
-                    self._conta(espaco, "acertos")
-                    return v[0], {"gravado": v[1], "idade_s": agora - v[1], "velho": False}
-                f = self._falhas.get(texto)
-                falha_guardada = f[1] if f and agora < f[0] else None
-            try:
-                if falha_guardada:
-                    raise falha_guardada.with_traceback(None)
+                uso[1] -= 1
+                if not uso[1] and self._buscas.get(texto) is uso:
+                    del self._buscas[texto]   # chaves por ponto: a trava nao fica para sempre
+
+    def _buscar(self, texto, espaco, ttl, buscar, disco, velho_max, ttl_falha):
+        agora = self._relogio()
+        v = self._vigente(texto, disco, agora)
+        if v:
+            with self._trava:
+                self._conta(espaco, "acertos")
+            return v[0], {"gravado": v[1], "idade_s": agora - v[1], "velho": False}
+        with self._trava:
+            f = self._falhas.get(texto)
+            falha_guardada = f[1] if f and agora < f[0] else None
+            if not falha_guardada:
                 self._conta(espaco, "buscas")
-                valor = buscar()
-            except Exception as e:
-                with self._trava:
-                    if not falha_guardada:
-                        self._conta(espaco, "falhas")
-                        if ttl_falha:
-                            self._falhas[texto] = (agora + ttl_falha, e)
-                    ultimo = self._ultimo(texto, disco) if velho_max else None
-                if ultimo and agora - ultimo[1] <= velho_max:
-                    self._conta(espaco, "velhos")
-                    return ultimo[0], {"gravado": ultimo[1], "idade_s": agora - ultimo[1], "velho": True, "erro": type(e).__name__}
-                raise
-            guardar_ate = agora + max(ttl, velho_max or 0) if (velho_max or 0) != SEMPRE else SEMPRE
-            if disco:
-                self._gravar_disco(texto, espaco, valor, agora, agora + ttl, guardar_ate)
+        try:
+            if falha_guardada:
+                raise falha_guardada.with_traceback(None)
+            valor = buscar()
+        except Exception as e:
             with self._trava:
-                self._falhas.pop(texto, None)
-                self._guardar_mem(texto, agora + ttl, agora, valor, espaco)
-            return valor, {"gravado": agora, "idade_s": 0.0, "velho": False}
+                if not falha_guardada:
+                    self._conta(espaco, "falhas")
+                    if ttl_falha:
+                        self._guardar_falha(texto, agora + ttl_falha, e, agora)
+            ultimo = self._ultimo(texto, disco) if velho_max else None
+            if ultimo and agora - ultimo[1] <= velho_max:
+                with self._trava:
+                    self._conta(espaco, "velhos")
+                return ultimo[0], {"gravado": ultimo[1], "idade_s": agora - ultimo[1], "velho": True, "erro": type(e).__name__}
+            raise
+        guardar_ate = agora + max(ttl, velho_max or 0) if (velho_max or 0) != SEMPRE else SEMPRE
+        if disco:
+            self._gravar_disco(texto, espaco, valor, agora, agora + ttl, guardar_ate)
+        with self._trava:
+            self._falhas.pop(texto, None)
+            self._guardar_mem(texto, agora + ttl, agora, valor, espaco)
+        return valor, {"gravado": agora, "idade_s": 0.0, "velho": False}
 
     def obter(self, chave, ttl, buscar, **kw):
         return self.obter_meta(chave, ttl, buscar, **kw)[0]
@@ -201,28 +229,28 @@ class Cache:
         texto = _texto(chave)
         disco = kw.get("disco", False)
         agora = self._relogio()
+        v = self._vigente(texto, disco, agora)
+        if v:
+            return v[0], {"gravado": v[1], "idade_s": agora - v[1], "velho": False, "pendente": False}
+        ultimo = self._ultimo(texto, disco) if kw.get("velho_max") else None
         with self._trava:
-            v = self._vigente(texto, disco, agora)
-            if v:
-                return v[0], {"gravado": v[1], "idade_s": agora - v[1], "velho": False, "pendente": False}
             f = self._falhas.get(texto)
             if f and agora < f[0] and texto not in self._em_segundo_plano:
-                ultimo = self._ultimo(texto, disco) if kw.get("velho_max") else None
                 meta = {"pendente": False, "erro": type(f[1]).__name__, "velho": bool(ultimo)}
                 return (ultimo[0] if ultimo else None), {**meta, **({"gravado": ultimo[1], "idade_s": agora - ultimo[1]} if ultimo else {})}
-            ultimo = self._ultimo(texto, disco) if kw.get("velho_max") else None
-            if texto not in self._em_segundo_plano:
+            iniciar = texto not in self._em_segundo_plano
+            if iniciar:
                 self._em_segundo_plano.add(texto)
-
-                def rodar():
-                    try:
-                        self.obter_meta(chave, ttl, buscar, **kw)
-                    except Exception:
-                        pass  # a falha fica guardada por ttl_falha e aparece na proxima consulta
-                    finally:
-                        with self._trava:
-                            self._em_segundo_plano.discard(texto)
-                threading.Thread(target=rodar, name=f"cache-{chave[0] if isinstance(chave, tuple) else chave}", daemon=True).start()
+        if iniciar:
+            def rodar():
+                try:
+                    self.obter_meta(chave, ttl, buscar, **kw)
+                except Exception:
+                    pass  # a falha fica guardada por ttl_falha e aparece na proxima consulta
+                finally:
+                    with self._trava:
+                        self._em_segundo_plano.discard(texto)
+            threading.Thread(target=rodar, name=f"cache-{chave[0] if isinstance(chave, tuple) else chave}", daemon=True).start()
         meta = {"pendente": True, "velho": bool(ultimo)}
         if ultimo:
             meta.update(gravado=ultimo[1], idade_s=agora - ultimo[1])

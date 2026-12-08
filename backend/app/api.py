@@ -525,16 +525,28 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         finally:
             c.close()
 
+    def _remontar_pacote(usuario_id):
+        """Casa nova ou removida muda o pacote do Modo Rua: remonta ja, sem esperar o ciclo de casas (ate 30 min)."""
+        c = pacotes.con()
+        try:
+            tem = pacotes.obter(c, usuario_id)["configurado"]
+        finally:
+            c.close()
+        if tem:
+            pacotes.pedir_montagem()
+
     @app.put("/api/conta/casa")
     def casa_salvar(request: Request, nome: str = Body("Casa"), lat: float = Body(...), lon: float = Body(...)):
         u = request.state.usuario
         c = casas.con()
         try:
-            return {"casa": casas.salvar(c, u["id"], nome, lat, lon)}
+            casa = casas.salvar(c, u["id"], nome, lat, lon)
         except casas.ErroCasa as e:
             raise HTTPException(422, str(e))
         finally:
             c.close()
+        _remontar_pacote(u["id"])
+        return {"casa": casa}
 
     @app.delete("/api/conta/casa")
     def casa_remover(request: Request):
@@ -543,6 +555,7 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
             casas.remover(c, request.state.usuario["id"])
         finally:
             c.close()
+        _remontar_pacote(request.state.usuario["id"])
         return {"ok": True}
 
     @app.get("/api/conta/modo-rua")
@@ -566,7 +579,7 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
             raise HTTPException(422, str(e))
         finally:
             c.close()
-        threading.Thread(target=pacotes.montar_todos, name="pacotes", daemon=True).start()   # pronto sem esperar o ciclo
+        pacotes.pedir_montagem()   # pronto sem esperar o ciclo
         return r
 
     @app.delete("/api/conta/modo-rua")
