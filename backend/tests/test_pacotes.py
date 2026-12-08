@@ -89,6 +89,41 @@ def test_montar_por_casa_deterministico_e_tar():
     assert pacotes.tar_publicacao() == pacotes.tar_publicacao()               # tar estavel
 
 
+def test_assinado_v4_so_para_quem_prendeu_a_privada_a_chave_do_servidor():
+    k = pacotes.con()
+    _, pub_srv = pacotes.assinante(k)
+    assert pacotes.assinante(k)[1] == pub_srv                                 # gerada uma vez, guardada no banco
+    casas.salvar(k, 8, "Casa", -8.05, -34.88)
+    casas.salvar(k, 9, "Casa antiga", -3.7, -38.5)
+    priv, corpo = chave_do_navegador()
+    info = pacotes.configurar(k, 8, **_args(corpo), assinatura=b64(pub_srv))
+    assert info["assinada"] is True and info["assinatura"] == b64(pub_srv)
+    velho = pacotes.configurar(k, 9, **_args(chave_do_navegador()[1]))      # conta ainda nao migrada
+    assert velho["assinada"] is False
+    with pytest.raises(pacotes.ErroPacote, match="assinatura do servidor mudou"):
+        pacotes.configurar(k, 8, **_args(corpo), assinatura=b64(b"\x04" + b"x" * 64))
+    k.close()
+    montar = lambda la, lo: {"lugar": "Recife", "rua": {"casa": {"lat": la, "lon": lo}, "pontos": {"lista": [1]}}}
+    pacotes.montar_todos(montar)
+    e = pacotes.arquivo(info["id_publico"], "estado.bin")
+    assert e[:4] == b"SNT4" and len(e) > 81 + 64
+    assert pacotes.conferir_v4(e, info["id_publico"], "estado.bin", pub_srv)
+    assert pacotes.decifrar_v3(e, priv)["lugar"] == "Recife"
+    with pytest.raises(Exception):                                           # trocar estado por pontos nao passa
+        pacotes.conferir_v4(e, info["id_publico"], "pontos.bin", pub_srv)
+    with pytest.raises(Exception):                                           # nem o pacote de outra pessoa
+        pacotes.conferir_v4(e, velho["id_publico"], "estado.bin", pub_srv)
+    adulterado = e[:100] + bytes([e[100] ^ 1]) + e[101:]
+    with pytest.raises(Exception):
+        pacotes.conferir_v4(adulterado, info["id_publico"], "estado.bin", pub_srv)
+    import json as _json
+    assert _json.loads(pacotes.arquivo(info["id_publico"], "chave.json"))["assinatura"] == b64(pub_srv)
+    assert pacotes.arquivo(velho["id_publico"], "estado.bin")[:4] == b"SNT3"   # sem migrar: segue v3
+    assert "assinatura" not in _json.loads(pacotes.arquivo(velho["id_publico"], "chave.json"))
+    pacotes.montar_todos(montar)
+    assert pacotes.arquivo(info["id_publico"], "estado.bin") == e            # nada mudou: mesmos bytes (304)
+
+
 def test_quem_desliga_durante_a_montagem_nao_volta():
     k = pacotes.con()
     casas.salvar(k, 7, "Casa", -8.05, -34.88)
@@ -150,7 +185,9 @@ def test_acesso_dono_publicador_e_mais_ninguem(monkeypatch):
     r = maria.put("/api/conta/modo-rua", json=corpo)
     assert r.status_code == 200 and r.json()["configurado"]
     idp = r.json()["id_publico"]
-    assert joao.get("/api/conta/modo-rua").json() | {"endereco": None} == {"configurado": False, "id_publico": None, "endereco": None}
+    j = joao.get("/api/conta/modo-rua").json()
+    assert j | {"endereco": None} == {"configurado": False, "id_publico": None, "endereco": None, "assinatura": j["assinatura"]}
+    assert len(base64.b64decode(j["assinatura"])) == 65                       # chave publica do servidor, para a AAD
     real(lambda la, lo: {"lugar": "x", "rua": {"casa": {"lat": la, "lon": lo}}})
     assert maria.get(f"/api/pacote/{idp}/estado.bin").status_code == 200
     assert maria.get(f"/api/pacote/{idp}/chave.json").json()["publica"] == corpo["chave_publica"]

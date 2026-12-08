@@ -570,11 +570,12 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
 
     @app.put("/api/conta/modo-rua")
     def modo_rua_configurar(request: Request, chave_publica: str = Body(...), privada: str = Body(...), sal: str = Body(...),
-                            iter: int = Body(...)):
-        """Recebe a chave publica e a privada JA cifrada pelo navegador (o servidor nao conhece a senha)."""
+                            iter: int = Body(...), assinatura: Optional[str] = Body(None)):
+        """Recebe a chave publica e a privada JA cifrada pelo navegador (o servidor nao conhece a senha). `assinatura`:
+        a chave publica do servidor que o navegador prendeu a privada (AAD), para os pacotes saírem assinados (SNT4)."""
         c = pacotes.con()
         try:
-            r = pacotes.configurar(c, request.state.usuario["id"], chave_publica, privada, sal, iter)
+            r = pacotes.configurar(c, request.state.usuario["id"], chave_publica, privada, sal, iter, assinatura)
         except pacotes.ErroPacote as e:
             raise HTTPException(422, str(e))
         finally:

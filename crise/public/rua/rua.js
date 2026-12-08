@@ -2,12 +2,12 @@
 // buscados perto de voce (longe da casa). A tela fica em telas.js e a navegacao em app.js.
 // A posicao atual nao vai para o servidor; so o Overpass recebe a area arredondada (~1 km) quando voce esta longe ou no rural,
 // e o Nominatim a mesma area para saber o pais (telefones de emergencia).
-import { abrir, abrirChaveV3, baixar, cabecalho, derivar, eBinario } from "../cofre.js";
+import { ErroAssinatura, abrir, abrirChaveV3, abrirChaveV4, baixar, cabecalho, conferir, derivar, eBinario } from "../cofre.js";
 import { distanciaKm } from "./logica.js";
 
-export { abrir, abrirChaveV3, cabecalho, derivar };
+export { ErroAssinatura, abrir, abrirChaveV3, abrirChaveV4, cabecalho, derivar };
 
-export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", pertoEm: "rua-perto-em", pais: "rua-pais", navegacao: "rua-navegacao", acesso: "rua-acesso", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u", feito: "rua-feito" };
+export const ARMAZEM = { casa: "rua-casa", contatos: "rua-contatos", perto: "rua-perto", pertoEm: "rua-perto-em", pais: "rua-pais", navegacao: "rua-navegacao", acesso: "rua-acesso", vigia: "rua-vigia", tema: "rua-tema", u: "rua-u", feito: "rua-feito", assinatura: "rua-assinatura" };
 export const ID_PESSOAL = /^[A-Za-z0-9]{8,40}$/;   // pasta do pacote pessoal (U4) no Firebase: /u/<id>/
 export const LONGE_DO_PACOTE_KM = 13;   // o pacote cobre 15 km da casa; alem disso busca perto de voce (com rede)
 const CHAVE_SESSAO = "rua-chave-sessao:";
@@ -82,14 +82,34 @@ export async function esquecerChaves() {
   try { const db = await banco(); db.transaction("chaves", "readwrite").objectStore("chaves").clear(); } catch { /* nada */ }
 }
 
-/** Estado (v2, muda a cada 15 min) + pontos seguros (v2, semanal) aplicados sobre ele; pontos fora nao impede abrir. */
-export async function abrirTudo(pacotes, chave, c = globalThis.crypto) {
+/** Estado (v2, muda a cada 15 min) + pontos seguros (v2, semanal) aplicados sobre ele; pontos fora nao impede abrir.
+ * Com `assinatura` (pacote pessoal), confere antes de abrir que os dois vieram do servidor da pessoa: estado sem
+ * assinatura valida e ErroAssinatura; pontos sem ela ficam de fora. */
+export async function abrirTudo(pacotes, chave, c = globalThis.crypto, assinatura = null) {
+  if (assinatura) await conferir(pacotes.estado, assinatura, pacotes.u, "estado.bin", c);
   const r = await abrir(pacotes.estado, chave, c);
   if (pacotes.pontos && r.rua) {
-    try { r.rua.pontos = (await abrir(pacotes.pontos, chave, c)).pontos; } catch { /* sem pontos: segue */ }
+    try {
+      if (assinatura) await conferir(pacotes.pontos, assinatura, pacotes.u, "pontos.bin", c);
+      r.rua.pontos = (await abrir(pacotes.pontos, chave, c)).pontos;
+    } catch { /* sem pontos: segue */ }
   }
   return r;
 }
+
+// Chave do servidor que assina o pacote pessoal, por pasta. A senha a autentica (AAD em chave.json, cofre.js); depois
+// de conferida uma vez, o aparelho passa a exigi-la: chave.json sem "assinatura" ou pacote SNT3 nao abrem mais (sem
+// isso bastaria servir a versao antiga, sem assinatura, para driblar a conferencia).
+export const assinaturaFixada = (u) => (u && (ler(ARMAZEM.assinatura) || {})[u]) || null;
+export function fixarAssinatura(u, publica) {
+  if (u && publica) gravar(ARMAZEM.assinatura, { ...(ler(ARMAZEM.assinatura) || {}), [u]: publica });
+}
+/** A que o aparelho exige: a fixada; sem ela, a de chave.json (primeiro uso, chave lembrada sem senha) ou nenhuma
+ * (conta ainda nao migrada no painel). */
+export const assinaturaExigida = (u, chaveJson) =>
+  assinaturaFixada(u) || (u && chaveJson && typeof chaveJson.assinatura === "string" ? chaveJson.assinatura : null);
+export const MSG_ASSINATURA = "O pacote não tem a assinatura do seu Sentinela, então não abri: pode não ter vindo dele. "
+  + "Se você reinstalou o servidor, entre no painel com sua conta (isso renova a assinatura) e digite a senha aqui de novo.";
 
 /** Pacote pessoal (U4, v3: /u/<id>/ com chave.json) ou o da casa do servidor (v2 estado.bin + pontos.bin; sem eles,
  * o retrato v1). Tudo com revalidacao: 304 quando nada mudou. */

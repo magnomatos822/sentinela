@@ -73,5 +73,18 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   `/u/<id_publico>/{estado.bin, pontos.bin, chave.json}`; local `/crise/u/...` → `/api/pacote/{id}/{arquivo}`, só para o
   dono (outra pessoa recebe 404) ou o publicador. No celular, `cofre.js` (`abrirChaveV3`, v3 em `abrir`) e
   `rua/app.js` (`idPessoal`: `?u=<id>` fica no aparelho e sai do endereço; chave lembrada por `u:<id>`). Interoperabilidade
-  Python↔navegador testada com fixture gerada pelo backend (`frontend/src/teste/v3/`, `v3.test.js`). O pacote da casa
+  Python↔navegador testada com fixture gerada pelo backend (`frontend/src/teste/v3/`, `v3.test.js`).
+  **Assinatura (v4, 12/2026)**: a cifra v3 dá sigilo, não origem (com a pública da pessoa, que está em `chave.json`,
+  qualquer um com escrita no Firebase montaria um `estado.bin` que abre). O servidor tem uma chave ECDSA P-256
+  (`pacotes.assinante`, tabela `assinante` no banco, para ir nas réplicas) e publica `SNT4` = v3 + assinatura r‖s de 64
+  bytes sobre `sentinela-v4-assinatura\0` | id | `\0` | arquivo | `\0` | bytes. A chave de verificação chega ao celular
+  presa à senha: o painel cifra a privada com AAD = `sentinela-v4-chave-do-servidor:` | pública do servidor
+  (`gerarChave`), `chave.json` leva essa pública em `assinatura`, e trocá-la faz a senha certa não abrir
+  (`abrirChaveV4`). O celular confere com `conferir` em `abrirTudo` e fixa a chave por pasta (`rua-assinatura`); fixada,
+  pacote `SNT3` ou `chave.json` sem `assinatura` não abrem (`MSG_ASSINATURA`, nunca "senha errada"). Conta anterior:
+  segue `SNT3` até o próximo login no painel, que cifra o mesmo par de novo com a AAD (`renovarAssinatura` em
+  `ativarSePreciso`; chave lembrada no celular continua valendo). Limites: um aparelho que nunca fixou a chave e recebe
+  o `chave.json` antigo (sem AAD) guardado por quem atacou ainda abre um pacote forjado; o `vigia.bin` por pessoa
+  (`vigia_pessoas.py`, roda fora do servidor, sem a chave) segue v3 sem assinatura. Testes: `test_pacotes.py`,
+  `v4.test.js` (fixture do backend em `frontend/src/teste/v4/`) e `v4App.test.js` (fluxo do Modo Rua). O pacote da casa
   do servidor (`CRISE_SENHA`, v2) e o kit do pendrive continuam. Pendente (U4b): vigia na nuvem por pessoa.

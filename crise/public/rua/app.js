@@ -6,7 +6,7 @@ import { FICHAS } from "./cenarios.js";
 import { limparFeito } from "./adiante.js";
 import { apagarMapa, avisoRede, baixarMapa, lerMeta, planoDaArea } from "./mapa-offline.js";
 import { anoDecimal, declinacao } from "./wmm.js";
-import { ARMAZEM, ID_PESSOAL, LONGE_DO_PACOTE_KM, abrirChaveV3, abrirTudo, buscarAcesso, buscarPais, buscarPerto, cabecalho, juntarPontos, carregarVigia, chaveGuardada,
+import { ARMAZEM, ErroAssinatura, ID_PESSOAL, LONGE_DO_PACOTE_KM, MSG_ASSINATURA, abrirChaveV4, abrirTudo, assinaturaExigida, assinaturaFixada, fixarAssinatura, buscarAcesso, buscarPais, buscarPerto, cabecalho, juntarPontos, carregarVigia, chaveGuardada,
   chaveEmSessao, chaveLembrada, entrarConta, esquecerChaves, falhaPacote, gravar, guardarChave, ler, marcarChaveLembrada,
   marcarChaveSessao, modoRuaDaConta, pacotesRetrato } from "./rua.js";
 import { pontosDe, renderAgora, renderAjustes, renderGuias, renderPerto, renderSos, situacao } from "./telas.js";
@@ -168,7 +168,7 @@ export async function iniciar(doc = document) {
     try {
       const novo = await pacotesRetrato(globalThis.fetch, u);
       if (!mesmosBytes(novo.estado, pacote.estado) || !mesmosBytes(novo.pontos, pacote.pontos)) {
-        estado.r = await abrirTudo(novo, chave);   // senha trocada: falha e fica com o que tem
+        estado.r = await abrirTudo(novo, chave, undefined, assinaturaExigida(u, novo.chave));   // senha trocada ou sem assinatura: fica com o que tem
         pacote = novo;
         desenhar();
       }
@@ -185,7 +185,12 @@ export async function iniciar(doc = document) {
     const id = idChave();
     const guardada = (chaveEmSessao(id) || chaveLembrada(id)) ? await chaveGuardada(id) : null;
     if (guardada) {
-      try { estado.r = await abrirTudo(pacote, guardada); chave = guardada; estado.lembrada = true; } catch { /* senha trocada: pede de novo */ }
+      const exigida = assinaturaExigida(u, pacote.chave);
+      try {
+        estado.r = await abrirTudo(pacote, guardada, undefined, exigida);
+        chave = guardada; estado.lembrada = true;
+        fixarAssinatura(u, exigida);
+      } catch (e) { if (e instanceof ErroAssinatura) msg.textContent = MSG_ASSINATURA; /* senao senha trocada: pede de novo */ }
     }
   }
   if (estado.r) mostrar();
@@ -210,10 +215,13 @@ export async function iniciar(doc = document) {
       try { await carregarPacote(); } catch (e) { msg.textContent = falhaPacote(e, u).msg; return; }
     }
     if (!pacote || !u) { msg.textContent = falhaPacote(null, u).msg; return; }
+    let aberta;
     try {
-      chave = await abrirChaveV3(pacote.chave, senha);
-      estado.r = await abrirTudo(pacote, chave);
-    } catch { msg.textContent = "Senha errada ou dados corrompidos."; return; }
+      aberta = await abrirChaveV4(pacote.chave, senha);
+      estado.r = await abrirTudo(pacote, aberta.privada, undefined, aberta.assinatura || assinaturaFixada(u));
+    } catch (e) { msg.textContent = e instanceof ErroAssinatura ? MSG_ASSINATURA : "Senha errada ou dados corrompidos."; return; }
+    chave = aberta.privada;
+    fixarAssinatura(u, aberta.assinatura);   // conferida com a senha: troca a fixada (servidor reinstalado, painel renovou)
     await guardarChave(idChave(), chave);
     if (doc.getElementById("lembrar").checked) { marcarChaveLembrada(idChave()); estado.lembrada = true; }
     else marcarChaveSessao(idChave());

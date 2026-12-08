@@ -8,6 +8,15 @@
 - Publicado no Firebase em /u/<id_publico>/{estado.bin, pontos.bin, chave.json}; id_publico e aleatorio.
   chave.json leva a privada cifrada (para abrir em qualquer celular com a senha): a mesma protecao do pacote v2.
 - Conteudo igual -> mesmos bytes (reaproveita a cifra): ETag igual, 304 no celular (fase T).
+
+Assinatura (v4): a cifra v3 da sigilo, nao origem — quem le chave.json (publico) tem a chave publica da pessoa e poderia
+montar um estado.bin falso que abre normalmente, bastando poder gravar no Firebase. Por isso o servidor assina:
+    b"SNT4" | efemera (65) | iv (12) | AES-256-GCM(gzip(JSON)) | assinatura ECDSA P-256 r||s (64)
+sobre INFO4 | id_publico | 0 | nome do arquivo | 0 | tudo antes da assinatura (nao da para trocar estado por pontos nem
+o pacote de uma pessoa pelo de outra). A chave de verificacao chega ao celular PRESA A SENHA: o navegador cifra a privada
+da pessoa com AAD = AAD_ASSINATURA | publica do servidor, e chave.json leva essa publica em "assinatura". Trocar a
+publica em chave.json faz a senha certa nao abrir; sem a senha, ninguem gera um invólucro novo. Conta ainda nao
+migrada (privada cifrada sem AAD) continua recebendo SNT3; o painel migra no proximo login (modoRua.tsx).
 """
 import base64
 import gzip
@@ -23,14 +32,19 @@ from datetime import datetime, timezone
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from . import casas, config, contas, crise
 
 MAGICO = b"SNT3"
+MAGICO4 = b"SNT4"
 INFO = b"sentinela-v3"
+INFO4 = b"sentinela-v4-assinatura\x00"
+AAD_ASSINATURA = b"sentinela-v4-chave-do-servidor:"   # + publica do servidor (65 bytes): AAD da privada cifrada
 ITER_MIN = 600_000
+_assinante = {}        # arquivo do banco -> (privada, publica 65 bytes) do servidor, lida do banco uma vez
 _ultimos = {}          # (usuario, arquivo) -> (assinatura, bytes)
 _publicados = {}       # id_publico -> {arquivo: bytes} (o que o publicador manda ao Firebase)
 _trava = threading.Lock()
@@ -62,7 +76,50 @@ def con(c=None):
     c.execute("""CREATE TABLE IF NOT EXISTS pacotes(
         usuario_id INTEGER PRIMARY KEY, id_publico TEXT UNIQUE NOT NULL, chave_publica BLOB NOT NULL,
         privada BLOB NOT NULL, sal BLOB NOT NULL, iter INTEGER NOT NULL, criado TEXT NOT NULL)""")
+    if "assinatura" not in {r[1] for r in c.execute("PRAGMA table_info(pacotes)")}:
+        # publica do servidor a que a privada cifrada esta presa (AAD); NULL = cifrada antes da assinatura (SNT3)
+        c.execute("ALTER TABLE pacotes ADD COLUMN assinatura BLOB")
+    # chave de assinatura do servidor: no banco (vai nas replicas), para uma restauracao nao invalidar os celulares
+    c.execute("CREATE TABLE IF NOT EXISTS assinante(id INTEGER PRIMARY KEY CHECK (id = 1), privada BLOB NOT NULL, criado TEXT NOT NULL)")
     return c
+
+
+def assinante(c):
+    """(privada ECDSA P-256, publica 65 bytes) do servidor; gerada na primeira vez e guardada no banco."""
+    arquivo = c.execute("PRAGMA database_list").fetchone()[2]
+    with _trava:
+        if arquivo in _assinante:
+            return _assinante[arquivo]
+    r = c.execute("SELECT privada FROM assinante WHERE id=1").fetchone()
+    if r:
+        priv = serialization.load_der_private_key(bytes(r[0]), password=None)
+    else:
+        priv = ec.generate_private_key(ec.SECP256R1())
+        der = priv.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        c.execute("INSERT OR IGNORE INTO assinante VALUES(1, ?, ?)", (der, datetime.now(timezone.utc).isoformat()))
+        c.commit()
+        priv = serialization.load_der_private_key(bytes(c.execute("SELECT privada FROM assinante WHERE id=1").fetchone()[0]), password=None)
+    pub = priv.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    with _trava:
+        _assinante[arquivo] = (priv, pub)
+    return priv, pub
+
+
+def assinar_v4(conteudo_v3, id_publico, nome, privada):
+    """SNT3 -> SNT4: troca o magico e acrescenta a assinatura r||s (64 bytes, o formato que o WebCrypto confere)."""
+    corpo = MAGICO4 + bytes(conteudo_v3)[4:]
+    der = privada.sign(INFO4 + id_publico.encode() + b"\x00" + nome.encode() + b"\x00" + corpo, ec.ECDSA(hashes.SHA256()))
+    r, s = decode_dss_signature(der)
+    return corpo + r.to_bytes(32, "big") + s.to_bytes(32, "big")
+
+
+def conferir_v4(conteudo, id_publico, nome, publica):
+    """So para testes (no uso real quem confere e o celular, cofre.js)."""
+    corpo, sig = conteudo[:-64], conteudo[-64:]
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), publica)
+    der = encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big"))
+    pub.verify(der, INFO4 + id_publico.encode() + b"\x00" + nome.encode() + b"\x00" + corpo, ec.ECDSA(hashes.SHA256()))
+    return True
 
 
 def _b64(b):
@@ -77,8 +134,9 @@ def _de64(s, nome):
 
 
 # --- cadastro da chave ---------------------------------------------------------------------------
-def configurar(c, usuario_id, chave_publica, privada, sal, iteracoes):
-    """Guarda a chave publica (65 bytes, P-256 nao comprimida) e a privada ja cifrada pelo navegador."""
+def configurar(c, usuario_id, chave_publica, privada, sal, iteracoes, assinatura=None):
+    """Guarda a chave publica (65 bytes, P-256 nao comprimida) e a privada ja cifrada pelo navegador. `assinatura`: a
+    publica do servidor (base64) que o navegador usou como AAD da privada; tem de ser a atual (ver docstring do modulo)."""
     pub = _de64(chave_publica, "chave pública")
     try:
         ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), pub)
@@ -89,12 +147,18 @@ def configurar(c, usuario_id, chave_publica, privada, sal, iteracoes):
         raise ErroPacote("chave privada cifrada ou sal com tamanho inválido")
     if not isinstance(iteracoes, int) or not ITER_MIN <= iteracoes <= 10_000_000:
         raise ErroPacote(f"iterações: pelo menos {ITER_MIN}")
+    assin = None
+    if assinatura is not None:
+        assin = _de64(assinatura, "assinatura")
+        if assin != assinante(c)[1]:
+            raise ErroPacote("a chave de assinatura do servidor mudou: recarregue a página e tente de novo")
     atual = c.execute("SELECT id_publico FROM pacotes WHERE usuario_id=?", (usuario_id,)).fetchone()
     id_publico = atual[0] if atual else secrets.token_urlsafe(12).replace("-", "x").replace("_", "y")
-    c.execute("""INSERT INTO pacotes VALUES(?,?,?,?,?,?,?) ON CONFLICT(usuario_id) DO UPDATE SET
+    c.execute("""INSERT INTO pacotes(usuario_id, id_publico, chave_publica, privada, sal, iter, criado, assinatura)
+                 VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(usuario_id) DO UPDATE SET
                  chave_publica=excluded.chave_publica, privada=excluded.privada, sal=excluded.sal, iter=excluded.iter,
-                 criado=excluded.criado""",
-              (usuario_id, id_publico, pub, priv, s, iteracoes, datetime.now(timezone.utc).isoformat()))
+                 criado=excluded.criado, assinatura=excluded.assinatura""",
+              (usuario_id, id_publico, pub, priv, s, iteracoes, datetime.now(timezone.utc).isoformat(), assin))
     c.commit()
     with _trava:   # chave nova: a cifra antiga nao serve mais
         for k in [k for k in _ultimos if k[0] == usuario_id]:
@@ -103,12 +167,16 @@ def configurar(c, usuario_id, chave_publica, privada, sal, iteracoes):
 
 
 def obter(c, usuario_id):
-    r = c.execute("SELECT id_publico, criado FROM pacotes WHERE usuario_id=?", (usuario_id,)).fetchone()
+    """Estado do Modo Rua da pessoa. `assinatura` = publica do servidor (o painel usa como AAD ao cifrar a privada);
+    `assinada` = a privada guardada ja esta presa a ela (senao o painel migra no proximo login)."""
+    pub = _b64(assinante(c)[1])
+    r = c.execute("SELECT id_publico, criado, assinatura FROM pacotes WHERE usuario_id=?", (usuario_id,)).fetchone()
     if not r:
-        return {"configurado": False, "id_publico": None}
+        return {"configurado": False, "id_publico": None, "assinatura": pub}
     with _trava:
         pronto = r[0] in _publicados
-    return {"configurado": True, "id_publico": r[0], "criado": r[1], "pacote_pronto": pronto}
+    return {"configurado": True, "id_publico": r[0], "criado": r[1], "pacote_pronto": pronto, "assinatura": pub,
+            "assinada": r[2] is not None and _b64(r[2]) == pub}
 
 
 def remover(c, usuario_id):
@@ -123,8 +191,11 @@ def remover(c, usuario_id):
 
 
 def chave_json(row):
-    return json.dumps({"v": 3, "kdf": "PBKDF2-SHA256", "iter": row["iter"], "sal": _b64(row["sal"]), "privada": _b64(row["privada"]),
-                       "publica": _b64(row["chave_publica"])}, sort_keys=True).encode()
+    d = {"v": 3, "kdf": "PBKDF2-SHA256", "iter": row["iter"], "sal": _b64(row["sal"]), "privada": _b64(row["privada"]),
+         "publica": _b64(row["chave_publica"])}
+    if row["assinatura"] is not None:
+        d["assinatura"] = _b64(row["assinatura"])   # AAD da privada: so abre com a senha se nao foi trocada
+    return json.dumps(d, sort_keys=True).encode()
 
 
 def _vigia_url(id_publico):
@@ -146,7 +217,9 @@ def cifrar_v3(dados, chave_publica):
 
 def decifrar_v3(conteudo, privada):
     """So para testes (no uso real quem decifra e o celular)."""
-    if conteudo[:4] != MAGICO:
+    if conteudo[:4] == MAGICO4:
+        conteudo = conteudo[:-64]   # assinatura fora; a conferencia e conferir_v4
+    elif conteudo[:4] != MAGICO:
         raise ValueError("formato desconhecido")
     epub, iv = conteudo[4:69], conteudo[69:81]
     pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), epub)
@@ -154,15 +227,18 @@ def decifrar_v3(conteudo, privada):
     return json.loads(gzip.decompress(AESGCM(chave).decrypt(iv, conteudo[81:], None)))
 
 
-def _publicavel(usuario_id, nome, dados, chave_publica):
-    assinatura = (hashlib.sha256(crise._canonico(dados)).hexdigest(), bytes(chave_publica))
+def _publicavel(usuario_id, nome, dados, chave_publica, assinar=None):
+    """Bytes do arquivo; iguais aos anteriores se nada mudou (304). `assinar` = (id_publico, privada do servidor): SNT4."""
+    marca = (hashlib.sha256(crise._canonico(dados)).hexdigest(), bytes(chave_publica), assinar is not None)
     with _trava:
         ant = _ultimos.get((usuario_id, nome))
-        if ant and ant[0] == assinatura:
+        if ant and ant[0] == marca:
             return ant[1]
     conteudo = cifrar_v3(dados, bytes(chave_publica))
+    if assinar:
+        conteudo = assinar_v4(conteudo, assinar[0], nome, assinar[1])
     with _trava:
-        _ultimos[(usuario_id, nome)] = (assinatura, conteudo)
+        _ultimos[(usuario_id, nome)] = (marca, conteudo)
     return conteudo
 
 
@@ -207,6 +283,7 @@ def _montar_todos(montar):
         linhas = {r["usuario_id"]: r for r in c.execute(
             "SELECT p.*, u.login, u.nome FROM pacotes p LEFT JOIN usuarios u ON u.id=p.usuario_id")}
         novos = {}
+        priv_srv, pub_srv = assinante(c)
         for casa in casas.todas(c):
             row = linhas.get(casa["usuario_id"])
             if not row:
@@ -218,7 +295,10 @@ def _montar_todos(montar):
                 url = _vigia_url(row["id_publico"])
                 if url and isinstance(partes["estado.bin"].get("rua"), dict):
                     partes["estado.bin"]["rua"]["vigia_url"] = url
-                arquivos = {nome: _publicavel(casa["usuario_id"], nome, dados, row["chave_publica"]) for nome, dados in partes.items()}
+                # assina so quem tem a privada presa a chave ATUAL do servidor (o celular confere com ela)
+                assinar = (row["id_publico"], priv_srv) if row["assinatura"] is not None and bytes(row["assinatura"]) == pub_srv else None
+                arquivos = {nome: _publicavel(casa["usuario_id"], nome, dados, row["chave_publica"], assinar)
+                            for nome, dados in partes.items()}
                 arquivos["chave.json"] = chave_json(row)
                 novos[row["id_publico"]] = arquivos
             except Exception as e:
