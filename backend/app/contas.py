@@ -4,6 +4,10 @@
 - Senha guardada so como hash scrypt (biblioteca padrao), com sal por usuario; nunca em texto.
 - Sessao: token aleatorio no cookie (HttpOnly, SameSite=Lax, Secure em https); no banco so o hash do token.
 - Bloqueio: TENTATIVAS_MAX erros de login em TENTATIVAS_JANELA_S por login/IP -> espera.
+- Aparelho conhecido (OWASP, "device cookies"): quem ja entrou neste navegador recebe um cookie de longa duracao
+  (no banco so o hash). Com ele, as tentativas daquele login contam so no balde do aparelho: erros de outros no mesmo
+  login ou IP nao trancam a pessoa do lado de fora (senao bastaria errar 10 vezes a cada 15 min para impedir o dono de
+  entrar). O aparelho continua limitado a TENTATIVAS_MAX erros.
 - Primeiro administrador: `python -m app.contas primeiro-admin` imprime um convite de administrador (so funciona
   enquanto nao ha nenhum usuario).
 Tudo no sentinela.db (mesmas replicas de HD e Drive).
@@ -29,6 +33,9 @@ TENTATIVAS_MAX = 10
 TENTATIVAS_JANELA_S = 15 * 60
 LOGIN_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 COOKIE = "sentinela_sessao"
+COOKIE_APARELHO = "sentinela_aparelho"
+APARELHO_DIAS = 365
+APARELHOS_MAX = 20   # por pessoa: o mais antigo sai
 _SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
 _tentativas = {}
 _trava = threading.Lock()
@@ -61,6 +68,9 @@ def con():
         CREATE TABLE IF NOT EXISTS sessoes(
             token_hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
             criado TEXT NOT NULL, expira TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS aparelhos(
+            token_hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+            criado TEXT NOT NULL, visto TEXT NOT NULL, expira TEXT NOT NULL);
     """)
     return c
 
@@ -164,20 +174,48 @@ def _falhou(chave, agora):
                 del _tentativas[k]
 
 
-def entrar(c, login, senha, ip="", agora=None):
-    """Devolve o token da sessao. Mesmo erro para login inexistente e senha errada (nao revela quem existe)."""
+def _dono_do_aparelho(c, token):
+    if not token:
+        return None
+    r = c.execute("SELECT usuario_id, expira FROM aparelhos WHERE token_hash=?", (_hash_token(token),)).fetchone()
+    return r["usuario_id"] if r and datetime.fromisoformat(r["expira"]) >= _agora() else None
+
+
+def entrar(c, login, senha, ip="", agora=None, aparelho=None):
+    """Devolve o token da sessao. Mesmo erro para login inexistente e senha errada (nao revela quem existe).
+    `aparelho`: cookie de aparelho conhecido; valido PARA ESTE LOGIN, as tentativas contam so no balde dele."""
     agora = agora or time.time()
     login = (login or "").strip().lower()
-    chaves = (f"login:{login}", f"ip:{ip}")
+    row = c.execute("SELECT * FROM usuarios WHERE login=?", (login,)).fetchone()
+    conhecido = row is not None and _dono_do_aparelho(c, aparelho) == row["id"]
+    chaves = (f"aparelho:{_hash_token(aparelho)}",) if conhecido else (f"login:{login}", f"ip:{ip}")
     if any(_bloqueado(k, agora) for k in chaves):
         raise PermissionError("muitas tentativas: espere 15 minutos")
-    row = c.execute("SELECT * FROM usuarios WHERE login=?", (login,)).fetchone()
     ok = confere_senha(senha or "", row["senha_hash"]) if row else confere_senha(senha or "", hash_senha("x" * SENHA_MIN))
     if not row or not ok:
         for k in chaves:
             _falhou(k, agora)
         raise ErroConta("login ou senha incorretos")
     return criar_sessao(c, row["id"])
+
+
+def lembrar_aparelho(c, usuario_id, atual=None):
+    """Token do cookie de aparelho conhecido depois de entrar: o mesmo, renovado, se ja era desta pessoa; senao um novo."""
+    agora = _agora()
+    expira = _iso(agora + timedelta(days=APARELHO_DIAS))
+    if atual and _dono_do_aparelho(c, atual) == usuario_id:
+        c.execute("UPDATE aparelhos SET visto=?, expira=? WHERE token_hash=?", (_iso(agora), expira, _hash_token(atual)))
+        c.commit()
+        return atual
+    token = secrets.token_urlsafe(32)
+    c.execute("INSERT INTO aparelhos(token_hash, usuario_id, criado, visto, expira) VALUES(?,?,?,?,?)",
+              (_hash_token(token), usuario_id, _iso(agora), _iso(agora), expira))
+    c.execute("""DELETE FROM aparelhos WHERE usuario_id=? AND token_hash NOT IN (
+                 SELECT token_hash FROM aparelhos WHERE usuario_id=? ORDER BY visto DESC LIMIT ?)""",
+              (usuario_id, usuario_id, APARELHOS_MAX))
+    c.execute("DELETE FROM aparelhos WHERE expira < ?", (_iso(agora),))
+    c.commit()
+    return token
 
 
 def criar_sessao(c, usuario_id):
@@ -213,7 +251,7 @@ def usuarios(c):
 def remover_usuario(c, usuario_id, quem):
     if usuario_id == quem:
         raise ErroConta("você não pode remover a própria conta")
-    c.execute("DELETE FROM usuarios WHERE id=?", (usuario_id,))   # sessoes saem em cascata
+    c.execute("DELETE FROM usuarios WHERE id=?", (usuario_id,))   # sessoes e aparelhos saem em cascata
     for tabela in ("casas", "historico_casa", "alertas", "pacotes"):   # casa, historico, alertas e pacote (U2-U4)
         try:
             c.execute(f"DELETE FROM {tabela} WHERE usuario_id=?", (usuario_id,))

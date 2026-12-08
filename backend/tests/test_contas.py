@@ -92,6 +92,45 @@ def test_bloqueio_depois_de_10_erros(app):
     assert r.status_code == 429 and "15 minutos" in r.json()["detail"]   # nem a senha certa entra durante o bloqueio
 
 
+def test_aparelho_conhecido_nao_fica_trancado_pelos_erros_de_outros(app):
+    dona, _ = criar(app, login="maria")                                       # o convite ja marca este navegador
+    joao, _ = criar(app, login="joao")
+    cookie = dona.cookies.get(contas.COOKIE_APARELHO)
+    assert cookie and len(cookie) > 30
+    bruto = cliente(app).post("/api/conta/entrar", json={"login": "maria", "senha": SENHA}).headers["set-cookie"]
+    assert "sentinela_aparelho=" in bruto and "Path=/api/conta" in bruto and "HttpOnly" in bruto and "SameSite=strict" in bruto
+    contas._tentativas.clear()
+
+    atacante = cliente(app)
+    for _ in range(contas.TENTATIVAS_MAX):
+        atacante.post("/api/conta/entrar", json={"login": "maria", "senha": "errada-errada"})
+    assert atacante.post("/api/conta/entrar", json={"login": "maria", "senha": SENHA}).status_code == 429
+    r = dona.post("/api/conta/entrar", json={"login": "maria", "senha": SENHA})   # mesmo IP, mesmo login: entra
+    assert r.status_code == 200 and r.json()["login"] == "maria"
+    assert dona.cookies.get(contas.COOKIE_APARELHO) == cookie                  # renovado, o mesmo token
+
+    # cookie de outra pessoa nao vale para este login: segue trancado
+    assert joao.post("/api/conta/entrar", json={"login": "maria", "senha": SENHA}).status_code == 429
+
+
+def test_aparelho_conhecido_tem_limite_proprio_e_sai_com_a_conta(app):
+    dona, _ = criar(app, login="maria")
+    admin, _ = criar(app, admin=True, login="chefe")
+    for _ in range(contas.TENTATIVAS_MAX):                                    # o proprio aparelho errando
+        dona.post("/api/conta/entrar", json={"login": "maria", "senha": "errada-errada"})
+    assert dona.post("/api/conta/entrar", json={"login": "maria", "senha": SENHA}).status_code == 429
+    assert cliente(app).post("/api/conta/entrar", json={"login": "maria", "senha": SENHA}).status_code == 200   # balde dele so
+
+    c = contas.con()
+    uid = c.execute("SELECT id FROM usuarios WHERE login='maria'").fetchone()[0]
+    assert c.execute("SELECT COUNT(*) FROM aparelhos WHERE usuario_id=?", (uid,)).fetchone()[0] == 2
+    c.close()
+    assert admin.delete(f"/api/conta/usuarios/{uid}").status_code == 200
+    c = contas.con()
+    assert c.execute("SELECT COUNT(*) FROM aparelhos WHERE usuario_id=?", (uid,)).fetchone()[0] == 0
+    c.close()
+
+
 def test_ip_inventado_nao_escapa_do_limite_por_ip(app, monkeypatch):
     from app import api
     monkeypatch.setattr(config, "PROXIES_CONFIAVEIS", ["10.9.0.0/24"])       # o "Caddy" desta instalacao

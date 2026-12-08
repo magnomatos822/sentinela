@@ -16,7 +16,12 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   quem falou com ele (`X-Real-IP`) e o `X-Forwarded-For` como chegou, sem acrescentar; o backend só usa o cabeçalho
   (o último valor) quando o vizinho é um proxy da instalação (`PROXIES_CONFIAVEIS`, padrão `caddy,tailscale`, nomes
   resolvidos pelo DNS do Docker), que põem o IP real; senão vale o vizinho. Antes valia o primeiro valor, e na rede
-  local cada tentativa podia inventar um IP. Chaves vencidas saem de `_tentativas`. Primeiro administrador:
+  local cada tentativa podia inventar um IP. Chaves vencidas saem de `_tentativas`. **Aparelho conhecido** (OWASP,
+  "device cookies"): entrar ou aceitar convite grava o cookie `sentinela_aparelho` (1 ano, `HttpOnly`,
+  `SameSite=Strict`, só em `/api/conta`; no banco, tabela `aparelhos`, só o hash, até 20 por pessoa, sai com a conta).
+  Com ele válido para aquele login, as tentativas contam só no balde do aparelho (`aparelho:<hash>`), e não nos de
+  login e IP: errar a senha de alguém 10 vezes a cada 15 min não tranca mais o dono do lado de fora. O aparelho tem
+  o próprio limite de 10 erros. Sair não apaga o cookie. Primeiro administrador:
   `docker compose exec backend python -m app.contas primeiro-admin` (só sem usuários).
 - Frontend: `src/conta.tsx` (barreira em `App`, `/convite/<token>`, Pessoas em `#pessoas` só para admin, Sair na
   lateral); 401 em qualquer consulta dispara `EVENTO_SESSAO` e volta à tela de entrar; o service worker nunca guarda

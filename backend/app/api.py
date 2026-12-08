@@ -211,14 +211,21 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         resposta.set_cookie(contas.COOKIE, token, max_age=contas.SESSAO_DIAS * 86400, httponly=True, samesite="lax",
                             secure=_https(request), path="/")
 
+    def _cookie_aparelho(resposta, request, c, usuario_id):
+        """Aparelho conhecido (contas.py): so vai para /api/conta (onde se entra), nunca para o resto da API."""
+        token = contas.lembrar_aparelho(c, usuario_id, request.cookies.get(contas.COOKIE_APARELHO))
+        resposta.set_cookie(contas.COOKIE_APARELHO, token, max_age=contas.APARELHO_DIAS * 86400, httponly=True,
+                            samesite="strict", secure=_https(request), path="/api/conta")
+
     @app.post("/api/conta/entrar")
     def conta_entrar(request: Request, response: Response, login: str = Body(...), senha: str = Body(...)):
         if not _mesma_origem(request):
             raise HTTPException(403, "origem não permitida")
         c = contas.con()
         try:
-            token = contas.entrar(c, login, senha, ip=_ip(request))
+            token = contas.entrar(c, login, senha, ip=_ip(request), aparelho=request.cookies.get(contas.COOKIE_APARELHO))
             u = contas.usuario_da_sessao(c, token)
+            _cookie_aparelho(response, request, c, u["id"])
         except PermissionError as e:
             raise HTTPException(429, str(e))
         except contas.ErroConta as e:
@@ -270,6 +277,7 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
             uid = contas.aceitar_convite(c, token, login, nome, senha)
             sessao = contas.criar_sessao(c, uid)
             u = contas.usuario_da_sessao(c, sessao)
+            _cookie_aparelho(response, request, c, uid)
             if u["admin"]:
                 k = casas.con()
                 try:
