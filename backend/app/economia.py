@@ -14,6 +14,7 @@ import csv
 import io
 import re
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import ambiente, cache, conectividade, infraestrutura, local
@@ -224,28 +225,40 @@ def relatos_pagamento():
             "itens": itens[:8]}
 
 
-def pagamentos(lat, lon, janela="24h"):
-    brasil = (local.pais(lat, lon) or {}).get("codigo") == "BR" or bool(local.municipio(lat, lon))
-    status = [_status(*s) for s in STATUS]
-    relatos = None
-    if brasil:
-        try:
-            relatos = relatos_pagamento()
-        except Exception as e:
-            relatos = {"erro": f"indisponível ({type(e).__name__})"}
-    internet = energia = None
+def _relatos():
+    try:
+        return relatos_pagamento()
+    except Exception as e:
+        return {"erro": f"indisponível ({type(e).__name__})"}
+
+
+def _internet(lat, lon):
     try:
         reg = conectividade.regional_para(lat, lon)
-        internet = next((r["estado"] for r in reg["regional"] if r.get("estado")), None)
+        return next((r["estado"] for r in reg["regional"] if r.get("estado")), None)
     except Exception:
-        pass
-    if brasil:
-        try:
-            e = infraestrutura.para_ponto(lat, lon).get("energia") or {}
-            energia = "queda" if e.get("queda") else "normal" if e.get("cobertura") else None
-        except Exception:
-            pass
-    return {"brasil": brasil, "status": status, "relatos": relatos, "internet": internet, "energia": energia}
+        return None
+
+
+def _energia(lat, lon):
+    """So o bloco de energia (ONS), nao o card inteiro de infraestrutura (agua, combustivel, vias...)."""
+    try:
+        e = infraestrutura.energia(lat, lon) or {}
+        return "queda" if e.get("queda") else "normal" if e.get("cobertura") else None
+    except Exception:
+        return None
+
+
+def pagamentos(lat, lon, janela="24h"):
+    """Tudo em paralelo: em 12/2026, em sequencia, este bloco levava ~27 s na VPS e segurava o card inteiro."""
+    brasil = (local.pais(lat, lon) or {}).get("codigo") == "BR" or bool(local.municipio(lat, lon))
+    with ThreadPoolExecutor(len(STATUS) + 3) as ex:
+        f_status = [ex.submit(_status, *s) for s in STATUS]
+        f_relatos = ex.submit(_relatos) if brasil else None
+        f_internet = ex.submit(_internet, lat, lon)
+        f_energia = ex.submit(_energia, lat, lon) if brasil else None
+    return {"brasil": brasil, "status": [f.result() for f in f_status], "relatos": f_relatos.result() if f_relatos else None,
+            "internet": f_internet.result(), "energia": f_energia.result() if f_energia else None}
 
 
 def motivos_pagamentos(p):

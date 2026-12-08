@@ -11,10 +11,16 @@ Garantias:
 - "ultimo bom" (`velho_max`, em segundos; float("inf") = sem prazo): se a busca falhar, devolve o ultimo valor
   guardado e informa a idade (obter_meta / agendar). E a memoria de crise: com a internet fora, o painel mostra o
   que se sabia e de quando era;
-- `agendar`: busca em segundo plano, para fontes lentas (responde "pendente" e o cliente pergunta de novo).
+- `agendar`: busca em segundo plano, para fontes lentas (responde "pendente" e o cliente pergunta de novo);
+- `renovar=True` (so dentro de `renovando()`, que as rotas do painel ligam): valor vencido ha menos de
+  CACHE_RENOVAR_X x ttl volta na hora (meta "renovando") e o novo e buscado em segundo plano. Sem isso, cada consulta
+  do painel chegava logo depois do vencimento (intervalo do painel = ttl) e esperava o calculo inteiro; o service
+  worker desiste em 10 s e o card ficava preso na copia do aparelho. Fora das rotas do painel (ciclo do servidor,
+  casas, vigia, pacotes) a busca continua na hora: alerta nao pode sair com um ciclo de atraso.
 
 As chaves sao tuplas; o primeiro elemento e o "espaco" (fonte), usado nas estatisticas de /api/cache.
 """
+import contextvars
 import json
 import logging
 import math
@@ -22,6 +28,7 @@ import sqlite3
 import threading
 import time
 from collections import OrderedDict
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -29,6 +36,17 @@ from . import config
 
 log = logging.getLogger("sentinela")
 SEMPRE = math.inf
+_renovar = contextvars.ContextVar("cache_renovar", default=False)
+
+
+@contextmanager
+def renovando():
+    """Liga `renovar=True` neste contexto (rotas consultadas pelo painel). Threads novas comecam sem ele."""
+    marca = _renovar.set(True)
+    try:
+        yield
+    finally:
+        _renovar.reset(marca)
 
 
 def _padrao(v):
@@ -116,7 +134,7 @@ class Cache:
 
     # --- nucleo ------------------------------------------------------------------------------
     def _conta(self, espaco, campo):
-        s = self.stats.setdefault(espaco, {"acertos": 0, "buscas": 0, "falhas": 0, "velhos": 0})
+        s = self.stats.setdefault(espaco, {"acertos": 0, "buscas": 0, "falhas": 0, "velhos": 0, "renovados": 0})
         s[campo] += 1
 
     def _guardar_mem(self, texto, expira, gravado, valor, espaco):
@@ -163,8 +181,8 @@ class Cache:
             for k in [k for k, f in self._falhas.items() if f[0] <= agora]:
                 del self._falhas[k]
 
-    def obter_meta(self, chave, ttl, buscar, disco=False, velho_max=None, ttl_falha=None):
-        """(valor, {"gravado": epoch, "idade_s", "velho": bool}). Ver o docstring do modulo."""
+    def obter_meta(self, chave, ttl, buscar, disco=False, velho_max=None, ttl_falha=None, renovar=False):
+        """(valor, {"gravado": epoch, "idade_s", "velho": bool[, "renovando": True]}). Ver o docstring do modulo."""
         texto = _texto(chave)
         espaco = str(chave[0] if isinstance(chave, tuple) else chave)
         agora = self._relogio()
@@ -173,6 +191,18 @@ class Cache:
             with self._trava:
                 self._conta(espaco, "acertos")
             return v[0], {"gravado": v[1], "idade_s": agora - v[1], "velho": False}
+        if renovar and _renovar.get():
+            u = self._ultimo(texto, disco)
+            if u and agora - u[1] <= config.CACHE_RENOVAR_X * ttl:
+                with self._trava:
+                    self._conta(espaco, "renovados")
+                    iniciar = texto not in self._em_segundo_plano
+                    if iniciar:
+                        self._em_segundo_plano.add(texto)
+                if iniciar:
+                    self._disparar(chave, texto, lambda: self.obter_meta(chave, ttl, buscar, disco=disco, velho_max=velho_max,
+                                                                         ttl_falha=ttl_falha))
+                return u[0], {"gravado": u[1], "idade_s": agora - u[1], "velho": False, "renovando": True}
         with self._trava:
             uso = self._buscas.setdefault(texto, [threading.Lock(), 0])
             uso[1] += 1
@@ -242,19 +272,28 @@ class Cache:
             if iniciar:
                 self._em_segundo_plano.add(texto)
         if iniciar:
-            def rodar():
-                try:
-                    self.obter_meta(chave, ttl, buscar, **kw)
-                except Exception:
-                    pass  # a falha fica guardada por ttl_falha e aparece na proxima consulta
-                finally:
-                    with self._trava:
-                        self._em_segundo_plano.discard(texto)
-            threading.Thread(target=rodar, name=f"cache-{chave[0] if isinstance(chave, tuple) else chave}", daemon=True).start()
+            self._disparar(chave, texto, lambda: self.obter_meta(chave, ttl, buscar, **kw))
         meta = {"pendente": True, "velho": bool(ultimo)}
         if ultimo:
             meta.update(gravado=ultimo[1], idade_s=agora - ultimo[1])
         return (ultimo[0] if ultimo else None), meta
+
+    def _disparar(self, chave, texto, busca):
+        """Roda `busca` numa thread; quem chama ja pos `texto` em _em_segundo_plano (sai daqui no fim)."""
+        def rodar():
+            try:
+                busca()
+            except Exception:
+                pass  # a falha fica guardada por ttl_falha e aparece na proxima consulta
+            finally:
+                with self._trava:
+                    self._em_segundo_plano.discard(texto)
+        threading.Thread(target=rodar, name=f"cache-{chave[0] if isinstance(chave, tuple) else chave}", daemon=True).start()
+
+    def em_segundo_plano(self):
+        """Quantas buscas em segundo plano estao rodando (testes e /api/cache)."""
+        with self._trava:
+            return len(self._em_segundo_plano)
 
     def guardar(self, chave, ttl, valor, disco=False, velho_max=None):
         """Grava um valor ja calculado (ex.: calculo com relogio fixo que deve servir as proximas consultas)."""

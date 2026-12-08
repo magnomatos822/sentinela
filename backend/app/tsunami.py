@@ -9,8 +9,10 @@
 So contexto: o nivel de tsunami continua vindo do GDACS no card Riscos (filtrado por geometria), para o mesmo evento
 nao contar duas vezes. A posicao do usuario nao sai do servidor: as listas sao globais e a distancia e calculada aqui.
 """
+import contextvars
 import re
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from . import cache
@@ -70,12 +72,16 @@ def ler_feed(xml, centro):
 
 
 def mensagens():
-    """(lista, erros por centro)."""
+    """(lista, erros por centro). Os centros em paralelo; mensagem oficial nunca vem de renovacao em segundo plano."""
+    def ler(centro, url):
+        return cache.obter(("tsunami", centro), TSUNAMI_FEED_S, lambda: ler_feed(http_get(url), centro),
+                           disco=True, velho_max=cache.SEMPRE)
+    with ThreadPoolExecutor(len(FEEDS)) as ex:
+        futuros = {centro: ex.submit(ler, centro, url) for centro, url in FEEDS.items()}
     lista, erros = [], {}
-    for centro, url in FEEDS.items():
+    for centro, f in futuros.items():
         try:
-            lista += cache.obter(("tsunami", centro), TSUNAMI_FEED_S, lambda u=url, c=centro: ler_feed(http_get(u), c),
-                                 disco=True, velho_max=cache.SEMPRE)
+            lista += f.result()
         except Exception as e:  # noqa: BLE001 - fonte externa
             erros[centro] = type(e).__name__
     return lista, erros
@@ -107,7 +113,9 @@ def ler_dart(texto):
 
 
 def leitura_dart(ident):
-    return cache.obter(("ndbc", "dart", ident), DART_S, lambda: ler_dart(http_get(NDBC_DART.format(id=ident))))
+    """Leitura da DART. Do servidor do Sentinela na VPS o NDBC chega a levar ~15 s por estacao (12/2026): na rota do
+    painel a leitura vencida volta na hora e renova em segundo plano (app/cache.py); cada medida traz o proprio horario."""
+    return cache.obter(("ndbc", "dart", ident), DART_S, lambda: ler_dart(http_get(NDBC_DART.format(id=ident))), renovar=True)
 
 
 def para_ponto(lat, lon, agora):
@@ -130,10 +138,12 @@ def para_ponto(lat, lon, agora):
         perto = sorted(mesmo, key=lambda s: dist_km(lat, lon, s["lat"], s["lon"]))[:DART_PERTO_N]
     except Exception as e:  # noqa: BLE001
         perto, erros["DART"] = [], type(e).__name__
-    for s in perto:
+    with ThreadPoolExecutor(max(1, len(perto))) as ex:   # em paralelo, levando o contexto (cache.renovando) da rota
+        lidos = [ex.submit(contextvars.copy_context().run, leitura_dart, s["id"]) for s in perto]
+    for s, futuro in zip(perto, lidos):
         item = {"id": s["id"], "nome": s["nome"], "km": round(dist_km(lat, lon, s["lat"], s["lon"]))}
         try:
-            lido = leitura_dart(s["id"])
+            lido = futuro.result()
         except Exception as e:  # noqa: BLE001
             darts.append({**item, "erro": type(e).__name__})
             continue

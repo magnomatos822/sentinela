@@ -66,7 +66,7 @@ def servir(monkeypatch, status=None, relatos=0, internet="normal", energia=0):
     monkeypatch.setattr(e, "http_get", http_get)
     monkeypatch.setattr(e, "_hoje", lambda: HOJE)
     monkeypatch.setattr(e.conectividade, "regional_para", lambda la, lo: {"regional": [{"estado": internet}]})
-    monkeypatch.setattr(e.infraestrutura, "para_ponto", lambda la, lo: {"energia": {"cobertura": True, "queda": energia}})
+    monkeypatch.setattr(e.infraestrutura, "energia", lambda la, lo: {"cobertura": True, "queda": energia})
     monkeypatch.setattr(e.local, "nome_municipio", lambda c: {"nome": "Fortaleza", "uf": "CE", "uf_nome": "Ceará"})
 
 
@@ -142,3 +142,18 @@ def test_card_cadeia_recomendacoes_e_rota(monkeypatch):
 def test_dolar_no_dia(monkeypatch):
     r = {"macro": {"dolar": {"variacao_dia": -5.5}}}
     assert e.avaliar(r)[0] == VERMELHO and e.avaliar({"macro": {"dolar": {"variacao_dia": 0.3}}})[0] == VERDE
+
+
+def test_pagamentos_busca_as_fontes_em_paralelo(monkeypatch):
+    """Em sequencia o bloco levava ~27 s na VPS (12/2026) e segurava o card inteiro."""
+    import threading
+    servir(monkeypatch)
+    juntas = threading.Barrier(len(e.STATUS) + 3, timeout=2)   # status pages, imprensa, internet e energia ao mesmo tempo
+    get_json, http_get = e.get_json, e.http_get
+    monkeypatch.setattr(e, "get_json", lambda u, timeout=None: juntas.wait() is not None and get_json(u))
+    monkeypatch.setattr(e, "http_get", lambda u, timeout=None: juntas.wait() is not None and http_get(u))
+    monkeypatch.setattr(e.conectividade, "regional_para", lambda la, lo: juntas.wait() is not None and {"regional": [{"estado": "normal"}]})
+    monkeypatch.setattr(e.infraestrutura, "energia", lambda la, lo: juntas.wait() is not None and {"cobertura": True, "queda": 0})
+    p = e.pagamentos(*FORTALEZA)
+    assert all(s["erro"] is None for s in p["status"]) and p["internet"] == "normal" and p["energia"] == "normal"
+    assert "erro" not in p["relatos"]

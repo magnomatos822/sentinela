@@ -163,7 +163,7 @@ def para_ponto(lat, lon, janela="24h", agora=None):
     # app/cache.py: memoria + disco (some reinicio); com a fonte fora, o ultimo bom vem com `velho_de` (memoria de crise).
     # No disco as datas viram texto: reidratar devolve datetime para quem faz conta com elas.
     v, meta = cache.obter_meta(chave, TEMPO_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)),
-                               disco=True, velho_max=cache.SEMPRE)
+                               disco=True, velho_max=cache.SEMPRE, renovar=True)
     v = reidratar_datas(v)
     if meta["velho"]:
         v = {**v, "velho_de": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat()}

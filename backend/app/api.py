@@ -409,28 +409,32 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
                     janela: Literal["24h", "7d"] = "24h"):
         """Tempo agora, series horarias, proximos dias e UV no ponto do usuario; sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
-        return tempo.para_ponto(la, lo, janela)
+        with cache.renovando():   # card vencido volta na hora e renova em 2o plano (app/cache.py)
+            return tempo.para_ponto(la, lo, janela)
 
     @app.get("/api/saude-local", response_model=SaudeCard)
     def saude_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
                     janela: Literal["24h", "7d"] = "24h"):
         """Qualidade do ar, polen e surtos da OMS (os do pais do usuario em destaque); sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
-        return saude.para_ponto(la, lo, janela)
+        with cache.renovando():   # card vencido volta na hora e renova em 2o plano (app/cache.py)
+            return saude.para_ponto(la, lo, janela)
 
     @app.get("/api/riscos", response_model=RiscosCard)
     def riscos_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
                      janela: Literal["24h", "7d"] = "24h"):
         """Sismos, focos de incendio, rios/cheias e desastres GDACS perto do usuario; sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
-        return riscos.para_ponto(la, lo, janela)
+        with cache.renovando():   # card vencido volta na hora e renova em 2o plano (app/cache.py)
+            return riscos.para_ponto(la, lo, janela)
 
     @app.get("/api/mar", response_model=MarCosta)
     def mar_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180),
                   janela: Literal["24h", "7d"] = "24h"):
         """Mare, ondas, swell, vento costeiro, corrente e agua no ponto do usuario (so no litoral)."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
-        return mar.para_ponto(la, lo, janela=janela)
+        with cache.renovando():   # card vencido volta na hora e renova em 2o plano (app/cache.py)
+            return mar.para_ponto(la, lo, janela=janela)
 
     @app.get("/api/conectividade", response_model=Conectividade)
     def conectividade_detalhe(horas: int = Query(24, ge=1, le=24 * 7), lat: Optional[float] = Query(None, ge=-90, le=90),
@@ -460,7 +464,8 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
                              janela: Literal["24h", "7d"] = "24h"):
         """Energia (ONS) e agua (reservatorios da ANA) no ponto do usuario, so Brasil; sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
-        return infraestrutura.para_ponto(la, lo, janela)
+        with cache.renovando():   # card vencido volta na hora e renova em 2o plano (app/cache.py)
+            return infraestrutura.para_ponto(la, lo, janela)
 
     @app.get("/api/alagamentos")
     def alagamentos_(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
@@ -493,7 +498,8 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         """Economia do mundo a sua casa: FAO, cambio, safra (IBGE), Banco Central, cesta por item (IPCA) e meios de
         pagamento (maquininhas, imprensa, internet e energia); sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
-        return economia.para_ponto(la, lo)
+        with cache.renovando():   # card vencido volta na hora e renova em 2o plano (app/cache.py)
+            return economia.para_ponto(la, lo)
 
     @app.get("/api/buscar-lugar")
     def buscar_lugar(q: str = Query(..., min_length=2, max_length=lugares.TEXTO_MAX)):
@@ -521,7 +527,8 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
         """2 anos de historico no ponto: chuva e temperatura x normal 1991-2020, El Nino/La Nina (ONI), dengue, energia
         armazenada, alimentos e as series gravadas no ponto do .env. Informativo."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
-        return tendencias.para_ponto(la, lo)
+        with cache.renovando():   # card vencido volta na hora e renova em 2o plano (app/cache.py)
+            return tendencias.para_ponto(la, lo)
 
     @app.get("/api/publicacao/{nome}")
     def publicacao_crise(nome: str):
@@ -725,7 +732,8 @@ def create_app(monitor=None, iniciar_laco=True, sonda=None):
     def noticias_ponto(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):
         """Noticias da sua cidade e do seu pais e sinais de crise no mundo; sem lat/lon usa o .env."""
         la, lo = (lat, lon) if lat is not None and lon is not None else (CASA_LAT, CASA_LON)
-        return noticias.para_ponto(la, lo)
+        with cache.renovando():   # card vencido volta na hora e renova em 2o plano (app/cache.py)
+            return noticias.para_ponto(la, lo)
 
     @app.get("/api/embarcacoes", response_model=Embarcacoes)
     def embarcacoes_ao_vivo(lat: Optional[float] = Query(None, ge=-90, le=90), lon: Optional[float] = Query(None, ge=-180, le=180)):

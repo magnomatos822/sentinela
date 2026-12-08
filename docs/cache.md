@@ -13,6 +13,14 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
 - `velho_max` (segundos, `cache.SEMPRE` = sem prazo): com a fonte fora, devolve o último valor bom e a idade
   (`obter_meta`). `ttl_falha`: falha guardada, sem martelar a fonte. Uma busca por vez por chave. `agendar`: busca em
   segundo plano para fonte lenta (Overpass), a rota responde `pendente`.
+- `renovar=True` (12/2026): só vale dentro de `cache.renovando()`, que as rotas consultadas pelo painel ligam (tempo,
+  saúde, riscos, mar, infraestrutura, economia, notícias, tendências). Valor vencido há menos de `CACHE_RENOVAR_X` × ttl
+  volta na hora (meta `renovando`, o card mantém o próprio `atualizado`) e o novo é buscado em segundo plano. Motivo:
+  o painel consulta com intervalo igual ao ttl, então toda consulta chegava logo depois do vencimento e esperava o
+  cálculo inteiro; o service worker desiste em 10 s e o card ficava preso na cópia do aparelho (mar e economia levavam
+  25–90 s na VPS). Usam: cards de `ambiente.consultar`, tempo, mar e as leituras DART. Ciclo do servidor, casas, vigia e
+  pacotes continuam buscando na hora (threads novas não herdam o `renovando`; para levar a uma thread de propósito,
+  `contextvars.copy_context().run`, como em `mar.medicao`). Mensagem oficial (tsunami, avisos) nunca usa.
 - Chaves por ponto não acumulam: a trava de busca de uma chave sai quando ninguém a usa, e as falhas vencidas saem
   quando passam de `CACHE_MAX_MEMORIA`. O disco é lido fora da trava geral e só quando a chave não está na memória
   (vencida na memória = vencida no disco, as duas camadas são gravadas juntas).

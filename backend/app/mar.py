@@ -8,6 +8,7 @@ tem mare); so mare tambem nao (o modelo devolve mare em celulas ate ~25 km para 
 A mare do modelo e aproximada (resolucao horaria, horarios refinados por interpolacao); para navegacao
 vale a tabua oficial (no Brasil, a da Marinha/DHN).
 """
+import contextvars
 import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -176,7 +177,7 @@ def para_ponto(lat, lon, agora=None, janela="24h"):
     # app/cache.py: memoria + disco (some reinicio); com a fonte fora, o ultimo bom vem com `velho_de` (memoria de crise).
     # No disco as datas viram texto: reidratar devolve datetime para quem faz conta com elas.
     v, meta = cache.obter_meta(chave, MAR_CACHE_S, lambda: _calcular(lat, lon, janela, datetime.now(timezone.utc)),
-                               disco=True, velho_max=cache.SEMPRE)
+                               disco=True, velho_max=cache.SEMPRE, renovar=True)
     v = reidratar_datas(v)
     if meta["velho"]:
         v = {**v, "velho_de": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat()}
@@ -188,7 +189,12 @@ def medicao(v, lat, lon, agora):
     tsunami (mensagens oficiais e DART). So no litoral e so contexto: o nivel do card continua o de `avaliar`."""
     if not v.get("litoral"):
         return v
-    return {**v, "maregrafo": maregrafos.para_ponto(lat, lon, v.get("serie") or [], agora, v.get("proximas_mares")), "tsunami": tsunami.para_ponto(lat, lon, agora)}
+    # roda a cada consulta (fora do cache do card): as duas fontes em paralelo, levando o contexto da rota (cache.renovando)
+    with ThreadPoolExecutor(2) as ex:
+        f_mare = ex.submit(contextvars.copy_context().run, maregrafos.para_ponto, lat, lon, v.get("serie") or [], agora,
+                           v.get("proximas_mares"))
+        f_tsu = ex.submit(contextvars.copy_context().run, tsunami.para_ponto, lat, lon, agora)
+    return {**v, "maregrafo": f_mare.result(), "tsunami": f_tsu.result()}
 
 
 def _calcular(lat, lon, janela, agora):

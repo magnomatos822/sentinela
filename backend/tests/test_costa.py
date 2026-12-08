@@ -176,3 +176,21 @@ def test_rota_da_api_devolve_os_blocos(monkeypatch):
     j = c.get("/api/mar?lat=-3.72&lon=-38.54").json()
     assert j["maregrafo"]["estacao"]["codigo"] == "fort" and j["tsunami"]["bacia"] == "Atlântico" and len(j["tsunami"]["dart"]) == 3
 
+
+
+def test_leituras_dart_e_feeds_em_paralelo(monkeypatch):
+    """Na VPS o NDBC leva ~15 s por estacao: em sequencia o card do mar passava de 30 s."""
+    import threading
+    monkeypatch.setattr(tsunami, "http_get", ndbc_fake)
+    juntas = threading.Barrier(tsunami.DART_PERTO_N, timeout=2)   # em sequencia a barreira quebra e vira "erro"
+
+    def leitura(i):
+        juntas.wait()
+        return [("2026-11-23T12:00:00+00:00", 1, 4496.6)]
+    monkeypatch.setattr(tsunami, "leitura_dart", leitura)
+    b = tsunami.para_ponto(*FORTALEZA, AGORA)
+    assert len(b["dart"]) == tsunami.DART_PERTO_N and not any("erro" in d for d in b["dart"])
+    feeds = threading.Barrier(len(tsunami.FEEDS), timeout=2)
+    cache.limpar(disco=True)
+    monkeypatch.setattr(tsunami, "http_get", lambda u: feeds.wait() is not None and ndbc_fake(u))
+    assert tsunami.mensagens()[1] == {}

@@ -53,7 +53,8 @@ CASAS_CHAVE = os.environ.get("CASAS_CHAVE") or ""
 CASAS_INTERVALO_MIN = max(15, int(_env_float("CASAS_INTERVALO_MIN", 30)))   # 30 min: cota gratis do TomTom (2.500/dia)
 FIREBASE_PROJETO = os.environ.get("FIREBASE_PROJETO") or ""   # pagina de crise/Modo Rua: https://<projeto>.web.app
 CRISE_ITERACOES = 600_000            # PBKDF2-SHA256: custo de cada tentativa de adivinhar a senha
-CACHE_MAX_MEMORIA = 2000            # entradas do cache em memoria (sai a usada ha mais tempo); o disco fica em memoria.db
+CACHE_RENOVAR_X = 3                 # nas rotas do painel, card vencido ha menos de 3 x ttl volta na hora e renova em 2o plano
+CACHE_MAX_MEMORIA = 2000           # entradas do cache em memoria (sai a usada ha mais tempo); o disco fica em memoria.db
 UA = "SentinelaFortaleza/1.0 (uso pessoal)"
 
 # Escala de 4 niveis (11/2026), a mesma das fontes oficiais (INMET, MeteoAlarm, GDACS, CAP) e da Defesa Civil.

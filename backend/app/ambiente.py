@@ -404,7 +404,7 @@ def consultar(card, lat, lon, janela, blocos, avaliar, opcionais=(), por_bloco=N
         return saida
     try:
         saida, meta = cache.obter_meta(("card", card, lat, lon, janela), AMB_CACHE_S, calcular, disco=True,
-                                       velho_max=cache.SEMPRE)
+                                       velho_max=cache.SEMPRE, renovar=True)   # rota do painel: vencido volta e renova
     except _TudoFalhou as e:
         return e.saida
     if meta["velho"]:
