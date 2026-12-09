@@ -259,7 +259,8 @@ QUEDAS_MEDIA_ANOS = 5                 # janelas de 12 meses anteriores para a me
 ANA_RAIO_KM = 100                     # reservatorios monitorados pela ANA a ate isso do usuario
 ANA_VOLUME_BAIXO_PCT = 20             # volume agregado (ponderado pela capacidade) abaixo disso -> amarelo
 ANA_MEDICAO_VELHA_DIAS = 15           # medicao mais velha que isso nao entra no agregado
-ANA_CACHE_S = 3600                    # camadas do SAR reaproveitadas por este tempo (a ultima copia boa fica em disco)
+ANA_CACHE_S = 3600                    # serie de cada reservatorio (sarws) reaproveitada por este tempo (a ultima boa fica em disco)
+ANA_TENDENCIA_DIAS = 30               # janela da tendencia do volume (informativa, nao muda o nivel)
 ANP_PAGINA = ("https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/"
               "levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas")
 ANP_SEMANAS = 5                       # resumos semanais lidos (a variacao compara a ultima com 4 semanas antes)

@@ -12,8 +12,17 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   da Fiocruz; o InfoDengue, em outro provedor, responde); SRAG/SIVEP pela API DATASUS devolve 502 em qualquer
   filtro de mês recente; `cnes-leitos` vem incompleto nas competências recentes (1 linha por hospital) e o
   registro de ocupação covid parou em 2021–22 — não usar sem reavaliar. Não existe ocupação de leitos pública
-  nacional em tempo real. Pendente: SRAG quando InfoGripe ou SIVEP estiverem acessíveis. Regra: dizer o atraso de
-  cada fonte e "fonte não cobre sua região" fora do Brasil.
+  nacional em tempo real. Regra: dizer o atraso de cada fonte e "fonte não cobre sua região" fora do Brasil.
+  Reteste (08/12/2026): InfoGripe continua fora (timeout em `info.gripe.fiocruz.br` e `gitlab.procc.fiocruz.br`;
+  `gitlab.fiocruz.br` pede login). **SIVEP-Gripe agora responde**: o "banco vivo" de 2026 está em
+  `dadosabertos.saude.gov.br/dataset/srag-2019-a-2026`, semanal, com a data no nome do arquivo
+  (`ckan.saude.gov.br/SRAG/2026/INFLUD26-30-11-2026.{parquet,csv}`; é preciso descobrir o nome a cada semana pela
+  página ou pela API do CKAN). Parquet de 20 MB (exige `pyarrow`) ou CSV de 290 MB; 257.866 notificações, 194 colunas,
+  com município de residência (`CO_MUN_RES`, IBGE 6 dígitos), semana de início dos sintomas (`SEM_PRI`), UTI,
+  evolução e classificação (`CLASSI_FIN`: 1 influenza, 2 outro vírus, 3 outro agente, 4 não especificado, 5 covid).
+  Atraso: notificações até 29/11 publicadas em 30/11 (no dia do teste, 8 dias sem nova publicação); as 2 últimas
+  semanas chegam incompletas (semana 48 com 1/3 do normal), e sem o nowcast do InfoGripe não há correção nem nível
+  oficial — mostrar só contagens por semana, marcando as incompletas, sem limiar próprio. Pendente: decisão do usuário.
 - **Doenças transmissíveis por estado (mpox e outras).** Feito (27/11/2026): mpox por país pela OMS e por estado e
   município pelo e-SUS Sinan no card Saúde, informativo (ver `docs/cards.md`). Pendente: outras doenças de notificação
   compulsória. Levantamento da fonte por estado (27/11/2026): o Ministério publica os microdados do **e-SUS Sinan/Mpox**
@@ -28,7 +37,12 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   (297 casos em 4 semanas) que o Sinan ainda não tinha. Viável: casos confirmados + prováveis por UF de residência,
   por semana de início dos sintomas, com a data da publicação bem visível. O painel do Ministério
   (`gov.br/saude/.../painel-mpox`) é Power BI, sem dado aberto. A busca por "e-SUS Sinan" no mesmo portal lista
-  também dengue, chikungunya, zika, febre amarela e SRAG antiga (2009–2018); formato e atraso desses não conferidos.
+  também dengue, chikungunya, zika, febre amarela e SRAG antiga (2009–2018). Conferido em 08/12/2026: arboviroses em
+  `ckan.saude.gov.br/SINAN/{Dengue,Chikungunya,Zikavirus}/csv/{DENG,CHIK,ZIKA}BR26.csv.zip` (mesmo layout Sinan:
+  `DT_NOTIFIC`, `SEM_PRI`, `ID_MN_RESI`, `CLASSI_FIN`, `EVOLUCAO`), republicadas no sábado (05/12) com notificações
+  até 29/11 (dengue, chikungunya) e 16/11 (zika); dengue tem 19 MB zipado e 146 MB de CSV por ano. Não entra: o
+  InfoDengue, já em uso, sai da mesma notificação, por município, toda semana e com nowcast e nível; o Sinan só
+  acrescentaria casos graves (`CLASSI_FIN` 11 e 12) e óbitos (`EVOLUCAO` 2) por UF, ao custo de ler 146 MB por semana.
 - **Infraestrutura da cidade em crise (dentro de Conectividade e infraestrutura).** Transporte público, remédios,
   abastecimento (supermercados, água, energia, combustível), serviços essenciais; por posição, fonte e atraso
   explícitos. Feito (11/2026): energia (ONS), quedas de energia registradas por estado e região (ONS, interrupção de
@@ -36,9 +50,9 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   Riscos), combustível (ANP), preço dos alimentos (IBGE) e supermercados/farmácias/postos/hospitais perto (OSM — onde ficam, não se estão abertos). Levantamento de 11/11/2026 do que ainda não tem fonte utilizável: **estoques de alimentos** (CONAB publica
   só PDF mensal, o último de 07/2025; `consultaweb`/`dados.conab` sem resposta — preço de alimento como sinal indireto
   fica para o card Economia); **IBAMA/Siema** (WFS do GeoServer 404, dataset parado em 07/2024); **alertas da Defesa
-  Civil** e **FUNCEME** (sem API pública que responda); **transporte** (GTFS estático trimestral; ônibus ao vivo só com token em SP/SPTrans ou no Rio; Etufor não responde; vias interditadas, alagamentos e acidentes: feito pela TomTom em 12/11/2026; catálogo ONTL/INFRASA com 293 bases e API pública com CORS: praças de pedágio da ANTT já embutidas no Modo Rua de carro — `rua/dados/pedagios.json`, 205 praças ativas em 13 UFs, sem tarifa; radares (id 846) candidatos às referências da etapa 4; ferrovias/portos/frota são referência geográfica/estatística); **estoque/funcionamento de supermercados** (sem fonte pública). Também disponível e ainda não usado: série histórica diária
-  por reservatório no web service da ANA (`sarws.ana.gov.br/SarWebService.asmx/DadosHistoricosNordeste`, sem
-  coordenadas — casar pelo código com a camada do SAR) para tendência de 30 dias; focos de calor do INPE a cada
+  Civil** e **FUNCEME** (sem API pública que responda); **transporte** (GTFS estático trimestral; ônibus ao vivo só com token em SP/SPTrans ou no Rio; Etufor não responde; vias interditadas, alagamentos e acidentes: feito pela TomTom em 12/11/2026; catálogo ONTL/INFRASA com 293 bases e API pública com CORS: praças de pedágio da ANTT já embutidas no Modo Rua de carro — `rua/dados/pedagios.json`, 205 praças ativas em 13 UFs, sem tarifa; radares (id 846) candidatos às referências da etapa 4; ferrovias/portos/frota são referência geográfica/estatística); **estoque/funcionamento de supermercados** (sem fonte pública). Série diária por reservatório do web service da ANA (`sarws`): em uso desde 12/2026 como fonte do volume e da
+  tendência de 30 dias, depois que a camada do SAR esvaziou (ver `docs/cards.md`); usinas do SIN e Cantareira seguem sem
+  fonte aberta funcionando. Focos de calor do INPE a cada
   10 min (`dataserver-coids.inpe.br/queimadas/.../focos/csv/10min/`) como reserva do FIRMS.
 - **Conflitos, ataques e violência perto do usuário — sem fonte utilizável (levantamento de 17/11/2026, nada
   implementado).** Pedido a partir do RedAlert (`github.com/PwnTheStack/RedAlert`, biblioteca C# BSD-3 que lê a API
@@ -70,8 +84,8 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   - **PIRATA** (boias do Atlântico Tropical): no NDBC só 31001–31005, e só a 31003 com dado (vento e ar, sem água);
     na NOAA PMEL (ERDDAP `pmelTaoDySst`, via CoastWatch) a temperatura do mar diária chega com ~3 semanas de atraso
     e só 5 das 18 boias transmitindo. Não serve para monitorar; o El Niño já está em Tendências (ONI).
-  - **Índices do Atlântico** (TNA/TSA, NOAA PSL, mensais; o "dipolo" que pesa na chuva do Nordeste): respondem
-    (`psl.noaa.gov/data/correlation/tna.data`). Candidato a acréscimo no bloco ENSO de Tendências (parte separada).
+  - **Índices do Atlântico** (TNA/TSA, NOAA PSL, mensais; o "dipolo" que pesa na chuva do Nordeste): em uso desde
+    12/2026 no bloco `atlantico` de Tendências, ao lado do ENSO (`psl.noaa.gov/data/correlation/tna.data` e `tsa.data`).
   - **Boias de onda do NDBC** perto do usuário: muitas nos EUA e no Canadá, nenhuma no Brasil. Não entrou por decisão
     do usuário; o código do DART (mesmo arquivo `realtime2`) serve de base se um dia houver uso nessas costas.
   - **Sobre-elevação do nível médio** (ressaca persistente medida): pediria a média de ~30 dias do próprio marégrafo

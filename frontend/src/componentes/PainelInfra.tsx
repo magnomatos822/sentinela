@@ -150,29 +150,44 @@ export function BlocoQuedas({ q }: { q: QuedasEnergia }) {
 }
 
 const RESERVATORIOS_VISIVEIS = 8;
+/** Variacao em pontos percentuais, com sinal: "-3,2 p.p.". */
+export const pp = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1).replace(".", ",")} p.p.`;
 
 export function BlocoAgua({ a }: { a: Agua }) {
   if (!a.cobertura) return <div className="amb-na">{FORA}</div>;
   const lista = a.reservatorios ?? [];
-  if (!lista.length) return <div className="amb-na">{`Nenhum reservatório monitorado pela ANA a até ${a.raio_km} km.`}</div>;
+  const dias = a.tendencia_dias ?? 30;
+  // a ANA so tem fonte aberta funcionando para o Nordeste e semiarido (11/2026): fora dela, dizer isso (AGENTS.md regra 3)
+  if (!lista.length) return <div className="amb-na">{`Nenhum reservatório do monitoramento da ANA (${a.sistema ?? "Nordeste e semiárido"}) a até ${a.raio_km} km. `
+    + "Usinas do SIN e Sistema Cantareira estão sem fonte aberta da ANA funcionando desde novembro de 2026."}</div>;
+  const serie = a.serie ?? [];
   return (
     <>
       <div className="aqi-cab">
         <span className={`aqi-num ${classePct(a.agregado_pct ?? null) ?? ""}`}>{a.agregado_pct != null ? `${a.agregado_pct.toFixed(0)}%` : "—"}</span>
-        <span className="fraco">{`do volume, ${a.total} reservatório(s) a até ${a.raio_km} km`}</span>
+        <span className="fraco">{`do volume, ${a.total} reservatório(s) a até ${a.raio_km} km`
+          + (a.variacao_30d != null ? ` · ${pp(a.variacao_30d)} em ${dias} dias` : "")}</span>
       </div>
       <div className="fraco">{"Média ponderada pela capacidade, só com medição dos últimos 15 dias"
         + (a.desatualizados ? ` (${a.desatualizados} com medição antiga ficam fora).` : ".")}</div>
-      {a.copia_de && <div className="amb-fora">{`A ANA está sem dados agora: mostrando a última cópia, de ${new Date(a.copia_de).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`}</div>}
+      {a.copia_de && <div className="amb-fora">{`A ANA não respondeu agora: mostrando a última série guardada, de ${new Date(a.copia_de).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`}</div>}
+      {!!a.falhas && <div className="amb-fora">{`${a.falhas} reservatório(s) sem resposta da ANA agora e sem cópia guardada.`}</div>}
+      {serie.length > 1 && (
+        <SerieTempo titulo={`Volume dos reservatórios perto (%): últimos ${dias} dias`} agora={Date.now()} unidade="%" teto={100}
+          formato={(v) => v.toFixed(0)} altura={130}
+          series={[{ nome: "Volume", classe: "s-principal", pontos: serie.map((p) => ({ t: Date.parse(`${p.dia}T12:00:00`), v: p.pct })) }]} />
+      )}
       <TableContainer component={Paper} className="saude-tabela">
         <Table aria-label="Reservatórios perto de você">
           <TableHead><TableRow><TableCell>Reservatório</TableCell><TableCell align="right">Volume</TableCell>
+            <TableCell align="right">{`${dias} dias (p.p.)`}</TableCell>
             <TableCell align="right" className="col-larga">Distância</TableCell><TableCell align="right" className="col-larga">Capacidade</TableCell><TableCell align="right">Medição</TableCell></TableRow></TableHead>
           <TableBody>
             {lista.slice(0, RESERVATORIOS_VISIVEIS).map((r) => (
               <TableRow key={`${r.sistema}-${r.nome}`} className="tab-lin tab-estoque" title={`${r.sistema}${r.classe ? `, ${r.classe}` : ""}`}>
                 <TableCell component="th" scope="row" className="tab-nome">{nomeProprio(r.nome)}</TableCell>
                 <TableCell align="right" className={classePct(r.pct)}>{r.pct != null ? `${r.pct.toFixed(0)}%` : "—"}</TableCell>
+                <TableCell align="right" className="fraco">{r.variacao_30d != null ? pp(r.variacao_30d).replace(" p.p.", "") : "—"}</TableCell>
                 <TableCell align="right" className="col-larga fraco">{`${r.km} km`}</TableCell>
                 <TableCell align="right" className="col-larga fraco">{r.capacidade_hm3 != null ? `${num(r.capacidade_hm3)} hm³` : "—"}</TableCell>
                 <TableCell align="right" className={r.atual ? "fraco" : "amb-fora"}>{r.data ? `${r.atual ? "" : "antiga: "}${dataCurta(r.data)}` : "sem data"}</TableCell>

@@ -741,18 +741,24 @@ export interface Reservatorio {
   data: string | null;
   idade_dias: number | null;
   atual: boolean;
+  variacao_30d?: number | null; // pontos percentuais em ~30 dias (informativo)
 }
 
-/** Reservatorios monitorados pela ANA perto do usuario. */
+/** Reservatorios monitorados pela ANA perto do usuario (hoje so a rede do Nordeste e semiarido tem fonte). */
 export interface Agua {
   cobertura: boolean;
   raio_km?: number;
+  sistema?: string | null;
   total?: number;
   reservatorios?: Reservatorio[];
   agregado_pct?: number | null;
   principal?: string | null;
   desatualizados?: number;
+  falhas?: number; // reservatorios sem resposta da ANA e sem copia guardada
   copia_de?: string | null;
+  tendencia_dias?: number;
+  serie?: { dia: string; pct: number }[]; // agregado dia a dia, mesmo conjunto de reservatorios na janela toda
+  variacao_30d?: number | null;
 }
 
 export interface PrecoCombustivel {
@@ -946,12 +952,16 @@ export interface MesClima { mes: string; chuva: number; chuva_normal: number | n
   temp_normal: number | null; anomalia: number | null; parcial: boolean; dias: number }
 export interface Enso { atual: { periodo: string; anom: number }; fase: string | null; intensidade: string | null;
   serie: { periodo: string; anom: number }[]; impacto: string | null }
+/** Atlantico tropical (NOAA PSL): anomalias mensais TNA e TSA (°C) e o gradiente TNA - TSA. */
+export interface MesAtlantico { mes: string; tna: number; tsa: number; gradiente: number }
+export interface Atlantico { atual: MesAtlantico; serie: MesAtlantico[]; impacto: string }
 
 /** 2 anos de historico no ponto (informativo). */
 export interface Tendencias extends CardBlocos {
   clima: { meses: MesClima[]; chuva_3m_mm: number | null; normal_3m_mm: number | null; chuva_3m_pct: number | null;
     estacao_seca_3m: boolean; fonte: string } | null;
   enso: Enso | null;
+  atlantico?: Atlantico | null;
   dengue: { cobertura: boolean; serie?: { t: string; casos: number | null }[] } | null;
   energia: { cobertura: boolean; subsistema?: string; serie?: { t: string; pct: number }[] } | null;
   alimentos: { cobertura: boolean; area?: string | null; propria?: boolean; serie?: { mes: string; variacao: number }[]; acumulado_12m?: number | null } | null;

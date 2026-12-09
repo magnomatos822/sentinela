@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -23,6 +24,7 @@ def chuva_normal(d):          # estacao chuvosa fev-mai (10 mm/dia), seca no res
     return 10.0 if d.month in (2, 3, 4, 5) else 0.2
 
 
+PSL = Path(__file__).parent / "fixtures" / "psl"
 ONI_TXT = "SEAS  YR   TOTAL   ANOM\n" + "\n".join(f"  ASO  {a}  27.0  {v}" for a, v in [(2024, "-0.3"), (2025, "0.9"), (2026, "2.46")])
 
 
@@ -38,7 +40,7 @@ def servir(monkeypatch, recente=lambda d: 5.0):
                    [{"D1N": "Fortaleza (CE)", "D3C": f"2025{m:02d}", "V": "1.0"} for m in range(11, 13)]
         raise AssertionError(u)
     monkeypatch.setattr(t, "get_json", get_json)
-    monkeypatch.setattr(t, "http_get", lambda u: ONI_TXT.encode())
+    monkeypatch.setattr(t, "http_get", lambda u: (PSL / u.rsplit("/", 1)[1]).read_bytes() if "psl.noaa" in u else ONI_TXT.encode())
     monkeypatch.setattr(t, "_hoje", lambda: HOJE)
     ear = "id_subsistema;nom_subsistema;ear_data;ear_max_subsistema;ear_verif_subsistema_mwmes;ear_verif_subsistema_percentual\n"
     monkeypatch.setattr(t.infraestrutura, "_ear_csv", lambda ano: list(__import__("csv").DictReader(
@@ -97,7 +99,24 @@ def test_registro_diario_sem_duplicar_raio_e_retencao(monkeypatch):
     assert t.guardadas(*LISBOA) == {"cobertura": False}                                        # so perto do ponto de coleta
 
 
+def test_le_os_indices_reais_do_atlantico():
+    tna = t.ler_psl((PSL / "tna.data").read_text())
+    assert tna["1948-01"] == -0.08 and tna["2026-09"] == 0.64 and "2026-10" not in tna      # -99.99 = sem dado
+    assert len(tna) == 78 * 12 + 9                                                          # o rodape nao vira mes
+
+
+def test_atlantico_gradiente_e_efeito_por_regiao(monkeypatch):
+    servir(monkeypatch)
+    a = t.atlantico(*FORTALEZA)
+    assert a["atual"] == {"mes": "2026-09", "tna": 0.64, "tsa": 0.57, "gradiente": 0.07}
+    assert len(a["serie"]) == 24 and a["serie"][0]["mes"] == "2024-10"
+    assert a["impacto"].startswith("Nordeste: na quadra chuvosa")
+    assert t.atlantico(-1.46, -48.49)["impacto"].startswith("Norte:")                        # Belem
+    assert t.atlantico(-30.03, -51.23)["impacto"] == t.atlantico(*LISBOA)["impacto"] == t.EFEITO_ATLANTICO_LONGE
+
+
 def test_rota(monkeypatch):
     servir(monkeypatch)
     j = TestClient(create_app(Monitor(executar=lambda: None), iniciar_laco=False)).get("/api/tendencias?lat=-3.72&lon=-38.54").json()
     assert j["nivel"] == 0 and j["enso"]["fase"] == "El Niño" and len(j["clima"]["meses"]) == 24 and j["erros"] == {}
+    assert j["atlantico"]["atual"]["gradiente"] == 0.07

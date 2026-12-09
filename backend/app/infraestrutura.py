@@ -7,21 +7,25 @@ quedas:  registro do ONS de toda interrupcao de carga desde 2007 (rede de operac
          100 MW por 10 min), por estado e distribuidora, publicado por dia: o que ja caiu no estado, na regiao
          (subsistema) e as falhas que atingiram varios estados. Chega depois da recomposicao; queda no estado do
          usuario = Atencao nas 24 h depois de publicada (decisao do usuario); o resto e contexto.
-agua:    reservatorios monitorados pela ANA (SAR: Nordeste/semiarido, usinas do SIN e Cantareira) a ate ANA_RAIO_KM,
-         com % do volume e data da medicao. As camadas inteiras sao baixadas e filtradas aqui pela distancia (a
-         posicao do usuario nao sai do servidor); o servico as vezes volta vazio, entao a ultima copia boa de cada
-         camada fica em disco ao lado do banco.
+agua:    reservatorios do Nordeste e semiarido monitorados pela ANA (SAR) a ate ANA_RAIO_KM, com % do volume, data da
+         medicao e tendencia de 30 dias. Onde ficam e a capacidade estao em app/dados/reservatorios_ana.json (a camada
+         IG/SAR do SNIRH, que trazia isso, esvaziou em 11/2026); o volume diario vem do sarws da ANA, por codigo de
+         reservatorio (a posicao do usuario nao sai do servidor). A ultima serie boa de cada reservatorio fica em disco.
+         Usinas do SIN e Cantareira ficaram sem fonte aberta funcionando (camada vazia; a lista do SIN no sarws da erro).
 """
 import csv
 import io
+import json
 import math
 import re
 import urllib.parse
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from . import ambiente, cache, config, local, radar
-from .config import (AMARELO, ANA_CACHE_S, VIAS_CACHE_S, VIAS_NOVAS_H, VIAS_NOVAS_MIN, VIAS_RAIO_KM, ANP_ALTA_PCT, ANP_PAGINA, ANP_SEMANAS, IPCA_MESES, OSM_CACHE_S, OSM_RAIO_M, ANA_MEDICAO_VELHA_DIAS, ANA_RAIO_KM, ANA_VOLUME_BAIXO_PCT, INFRA_CACHE_S,
+from .config import (AMARELO, ANA_CACHE_S, VIAS_CACHE_S, VIAS_NOVAS_H, VIAS_NOVAS_MIN, VIAS_RAIO_KM, ANP_ALTA_PCT, ANP_PAGINA, ANP_SEMANAS, IPCA_MESES, OSM_CACHE_S, OSM_RAIO_M, ANA_MEDICAO_VELHA_DIAS, ANA_RAIO_KM, ANA_TENDENCIA_DIAS, ANA_VOLUME_BAIXO_PCT, INFRA_CACHE_S,
                      JANELAS, ONS_CARGA_QUEDA, ONS_CARGA_QUEDA_H, ONS_CARGA_RAZAO, ONS_EAR_BAIXA_PCT, ONS_EAR_CACHE_S,
                      ONS_PARADO_H, ONS_QUEDAS_ATRASO_H, ONS_QUEDAS_CACHE_S, QUEDAS_ATENCAO_H, QUEDAS_ESTADO_DIAS, QUEDAS_LISTA, QUEDAS_MEDIA_ANOS,
                      QUEDAS_PAIS_DIAS, QUEDAS_REGIAO_DIAS, VERDE, VERMELHO)
@@ -31,9 +35,14 @@ ONS_CARGA = "https://apicarga.ons.org.br/prd/{tipo}?dat_inicio={ini}&dat_fim={fi
 ONS_EAR = "https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/ear_subsistema_di/EAR_DIARIO_SUBSISTEMA_{ano}.csv"
 ONS_QUEDAS = "https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/interrupcao_carga/INTERRUPCAO_CARGA.csv"
 BRASILIA = timezone(timedelta(hours=-3))   # horario do SIPER; o Brasil nao tem horario de verao desde 2019
-ANA_SAR = ("https://www.snirh.gov.br/arcgis/rest/services/IG/SAR/FeatureServer/{camada}/query"
-           "?where=1%3D1&outFields=*&returnGeometry=false&f=json")
-ANA_CAMADAS = {1: "Nordeste e semiárido", 0: "Usinas do SIN", 3: "Sistema Cantareira"}
+# So responde em http (o https do sarws falha no TLS desde pelo menos 12/2026): dado publico, a consulta leva so o codigo
+# do reservatorio. DadosHistoricosReservatorios traz volume (hm3), cota, capacidade e data, um registro por dia.
+ANA_SARWS = ("http://sarws.ana.gov.br/SarWebService.asmx/DadosHistoricosReservatorios"
+             "?CodigoReservatorio={codigo}&DataInicial={ini}&DataFinal={fim}")
+ANA_NS = "{http://sarws.ana.gov.br}"
+ANA_SISTEMA = "Nordeste e semiárido"
+ARQUIVO_RESERVATORIOS = Path(__file__).parent / "dados" / "reservatorios_ana.json"
+_reservatorios_ref = None
 
 # Areas de carga do ONS com serie propria (verificado em 11/2026); as demais UFs usam o subsistema.
 UF_COM_CARGA = {"AC", "AM", "AP", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PI", "PR", "RJ", "RO", "RR",
@@ -280,87 +289,114 @@ def motivos_quedas(q):
 
 
 # --- agua (ANA / SAR) ----------------------------------------------------------------------------
-def _data_br(texto):
-    texto = (texto or "").strip()
-    for fmt, n in (("%d/%m/%Y", 10), ("%Y-%m-%d", 10)):
-        try:
-            return datetime.strptime(texto[:n], fmt).date().isoformat()
-        except ValueError:
-            continue
-    return None
+def reservatorios_ref():
+    """Reservatorios com codigo do sarws, coordenadas e capacidade (app/dados/reservatorios_ana.json)."""
+    global _reservatorios_ref
+    if _reservatorios_ref is None:
+        _reservatorios_ref = json.loads(ARQUIVO_RESERVATORIOS.read_text(encoding="utf-8"))["reservatorios"]
+    return _reservatorios_ref
 
 
-def _num(v):
-    return float(v) if isinstance(v, (int, float)) else None
+def _num(texto):
+    try:
+        return float(texto)
+    except (TypeError, ValueError):
+        return None
 
 
-def _camada(camada):
-    d = get_json(ANA_SAR.format(camada=camada))
-    if d.get("error"):
-        raise RuntimeError(f"ANA: {d['error'].get('message') or 'erro'}")
-    lista = []
-    for f in d.get("features") or []:
-        a = f.get("attributes") or {}
-        la, lo = _num(a.get("SAR_NU_LATITUDE")), _num(a.get("SAR_NU_LONGITUDE"))
-        if la is None or lo is None:
-            continue
-        lista.append({"nome": (a.get("SAR_NM") or "").strip(), "sistema": ANA_CAMADAS[camada], "lat": la, "lon": lo,
-                      "municipio": (a.get("SAR_NM_MUNICIPIO") or "").strip() or None,
-                      "uf": (a.get("SAR_SG_UF") or "").strip() or None,
-                      "capacidade_hm3": _num(a.get("SAR_QT_CAPACIDADE")), "volume_hm3": _num(a.get("SAR_VO_ULTIMA")),
-                      "pct": _num(a.get("SAR_PC_VOLUME")), "classe": (a.get("SAR_NM_CLASSE") or "").strip() or None,
-                      "data": _data_br(a.get("SAR_DT_ULTIMA_MEDICAO"))})
-    return lista
+def ler_serie_ana(xml):
+    """XML do sarws -> [{"data": "AAAA-MM-DD", "volume": hm3, "capacidade": hm3|None}] do mais antigo ao mais novo."""
+    saida = []
+    for e in ET.fromstring(xml):
+        data = (e.findtext(f"{ANA_NS}data_medicao") or "")[:10]
+        volume = _num(e.findtext(f"{ANA_NS}volume"))
+        if len(data) == 10 and volume is not None:
+            saida.append({"data": data, "volume": volume, "capacidade": _num(e.findtext(f"{ANA_NS}capacidade"))})
+    return sorted(saida, key=lambda x: x["data"])
 
 
-def _camada_viva(camada):
-    lista = _camada(camada)
-    if not lista:
-        raise RuntimeError("ANA devolveu a camada vazia")  # ja aconteceu: o cache serve a ultima copia boa
-    return lista
+def _serie(codigo):
+    """Ultimos ANA_TENDENCIA_DIAS + 5 dias de um reservatorio (a ANA publica com 1-2 dias de atraso)."""
+    hoje = _agora().astimezone(BRASILIA).date()
+    url = ANA_SARWS.format(codigo=codigo, ini=(hoje - timedelta(days=ANA_TENDENCIA_DIAS + 5)).strftime("%d/%m/%Y"),
+                           fim=hoje.strftime("%d/%m/%Y"))
+    return ler_serie_ana(http_get(url))
 
 
-def _reservatorios():
-    """{camada: {"em": iso, "lista": [...], "copia": bool}}. Camada fora do ar ou vazia: ultima copia boa (disco, sem
-    prazo; a data de cada medicao segue visivel). Nenhuma camada com dado: erro."""
-    saida = {}
-    for c in ANA_CAMADAS:
-        try:
-            lista, meta = cache.obter_meta(("ana", c), ANA_CACHE_S, lambda c=c: _camada_viva(c), disco=True,
-                                           velho_max=cache.SEMPRE, ttl_falha=600)
-        except Exception:
-            continue
-        saida[str(c)] = {"em": datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat(), "lista": lista,
-                         "copia": meta["velho"]}
-    if not saida:
-        raise RuntimeError("ANA sem dados no momento e nenhuma cópia guardada")
-    return saida
+def _serie_guardada(codigo):
+    """(serie, meta): a ultima serie boa fica em disco sem prazo; a data de cada medicao segue visivel."""
+    return cache.obter_meta(("ana_serie", codigo), ANA_CACHE_S, lambda: _serie(codigo), disco=True, velho_max=cache.SEMPRE,
+                            ttl_falha=600)
+
+
+def _pct(volume, capacidade):
+    return round(100 * volume / capacidade, 1) if volume is not None and capacidade else None
+
+
+def _no_dia(serie, dia):
+    """Ultimo registro ate `dia` (inclusive), ou None."""
+    return next((x for x in reversed(serie) if x["data"] <= dia), None)
 
 
 def agua(lat, lon, janela="24h"):
     if not local.uf(lat, lon):
         return {"cobertura": False}
-    camadas = _reservatorios()
-    hoje = _agora().date()
-    perto = []
-    for c in camadas.values():
-        for r in c["lista"]:
-            km = dist_km(lat, lon, r["lat"], r["lon"])
-            if km > ANA_RAIO_KM:
-                continue
-            idade = (hoje - datetime.fromisoformat(r["data"]).date()).days if r["data"] else None
-            atual = r["pct"] is not None and idade is not None and idade <= ANA_MEDICAO_VELHA_DIAS
-            perto.append({**{k: v for k, v in r.items() if k not in ("lat", "lon")}, "km": round(km),
-                          "idade_dias": idade, "atual": atual})
-    validos = [r for r in perto if r["atual"] and r["capacidade_hm3"]]
-    cap = sum(r["capacidade_hm3"] for r in validos)
-    agregado = round(sum(r["pct"] * r["capacidade_hm3"] for r in validos) / cap, 1) if cap else None
-    perto.sort(key=lambda r: -(r["capacidade_hm3"] or 0))
-    principal = next((r for r in perto if r["atual"]), None)
-    copias = [c["em"] for c in camadas.values() if c.get("copia")]
-    return {"cobertura": True, "raio_km": ANA_RAIO_KM, "total": len(perto), "reservatorios": perto[:12],
-            "agregado_pct": agregado, "principal": principal and principal["nome"],
-            "desatualizados": sum(1 for r in perto if not r["atual"]), "copia_de": min(copias) if copias else None}
+    perto = sorted(((dist_km(lat, lon, r["lat"], r["lon"]), r) for r in reservatorios_ref()), key=lambda x: x[0])
+    perto = [(km, r) for km, r in perto if km <= ANA_RAIO_KM]
+    base = {"cobertura": True, "raio_km": ANA_RAIO_KM, "sistema": ANA_SISTEMA, "tendencia_dias": ANA_TENDENCIA_DIAS}
+    if not perto:
+        return {**base, "total": 0, "reservatorios": [], "agregado_pct": None, "principal": None, "desatualizados": 0,
+                "copia_de": None}
+    with ThreadPoolExecutor(min(8, len(perto))) as ex:
+        futuros = [(km, r, ex.submit(_serie_guardada, r["codigo"])) for km, r in perto]
+    hoje = _agora().astimezone(BRASILIA).date()
+    lista, series, copias, falhas = [], {}, [], 0
+    for km, r, f in futuros:
+        try:
+            serie, meta = f.result()
+        except Exception:
+            serie, meta, falhas = [], {}, falhas + 1
+        if meta.get("velho"):
+            copias.append(datetime.fromtimestamp(meta["gravado"], timezone.utc).isoformat())
+        ult = serie[-1] if serie else None
+        cap = (ult and ult["capacidade"]) or r["capacidade_hm3"]
+        idade = (hoje - datetime.fromisoformat(ult["data"]).date()).days if ult else None
+        pct = _pct(ult["volume"], cap) if ult else None
+        # data no futuro e erro de cadastro (ja apareceu 18/05/2027): nunca conta como medicao atual
+        atual = pct is not None and idade is not None and 0 <= idade <= ANA_MEDICAO_VELHA_DIAS
+        antes = _no_dia(serie, (datetime.fromisoformat(ult["data"]).date() - timedelta(days=ANA_TENDENCIA_DIAS)).isoformat()) if ult else None
+        var = round(pct - _pct(antes["volume"], cap), 1) if atual and antes and antes is not ult else None
+        if atual:
+            series[r["codigo"]] = (cap, serie)
+        lista.append({"nome": r["nome"], "sistema": ANA_SISTEMA, "municipio": r["municipio"], "uf": r["uf"], "km": round(km),
+                      "capacidade_hm3": cap, "volume_hm3": ult and ult["volume"], "pct": pct, "classe": None,
+                      "data": ult and ult["data"], "idade_dias": idade, "atual": atual, "variacao_30d": var})
+    if falhas == len(perto) and not series:
+        raise RuntimeError("ANA sem dados no momento e nenhuma cópia guardada")
+    validos = [x for x in lista if x["atual"] and x["capacidade_hm3"]]
+    cap_total = sum(x["capacidade_hm3"] for x in validos)
+    agregado = round(sum(x["pct"] * x["capacidade_hm3"] for x in validos) / cap_total, 1) if cap_total else None
+    lista.sort(key=lambda x: -(x["capacidade_hm3"] or 0))
+    principal = next((x for x in lista if x["atual"]), None)
+    return {**base, "total": len(lista), "reservatorios": lista[:12], "agregado_pct": agregado,
+            "principal": principal and principal["nome"], "desatualizados": sum(1 for x in lista if not x["atual"]),
+            "copia_de": min(copias) if copias else None, "falhas": falhas, **tendencia_agregada(series, hoje)}
+
+
+def tendencia_agregada(series, hoje):
+    """Volume agregado dia a dia nos ultimos ANA_TENDENCIA_DIAS, sempre sobre o MESMO conjunto de reservatorios (os que
+    tem medicao no inicio da janela): reservatorio que entra ou sai no meio nao vira subida ou queda falsa. Cada dia usa
+    a ultima medicao ate ele. Informativo: nao muda o nivel (a ANA nao define limiar de queda)."""
+    ini = (hoje - timedelta(days=ANA_TENDENCIA_DIAS)).isoformat()
+    juntos = {c: v for c, v in series.items() if _no_dia(v[1], ini)}
+    cap = sum(v[0] for v in juntos.values())
+    if not cap:
+        return {"serie": [], "variacao_30d": None}
+    pontos = []
+    for k in range(ANA_TENDENCIA_DIAS, -1, -1):
+        dia = (hoje - timedelta(days=k)).isoformat()   # ponderar o % pela capacidade = volume somado / capacidade somada
+        pontos.append({"dia": dia, "pct": round(100 * sum(_no_dia(s, dia)["volume"] for _, s in juntos.values()) / cap, 1)})
+    return {"serie": pontos, "variacao_30d": round(pontos[-1]["pct"] - pontos[0]["pct"], 1)}
 
 
 def motivos_agua(a):

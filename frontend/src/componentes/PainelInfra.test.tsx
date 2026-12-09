@@ -77,7 +77,10 @@ describe("PainelInfra", () => {
     expect(screen.getByText(/−?-5,9 p\.p\. em 30 dias/)).toBeTruthy();
     expect(screen.getByText("57%")).toBeTruthy();
     const linhas = [...container.querySelectorAll(".tab-estoque")].map((l) => l.textContent);
-    expect(linhas[0]).toBe("Pacoti61%30 km380 hm³10/11/2026");
+    expect(linhas[0]).toBe("Pacoti61%-2,730 km380 hm³10/11/2026");
+    expect(linhas[1]).toContain("15%—");                                      // sem medicao 30 dias antes
+    expect(screen.getByText("do volume, 3 reservatório(s) a até 100 km · -3,2 p.p. em 30 dias")).toBeTruthy();
+    expect(screen.getByText(/^Volume dos reservatórios perto \(%\): últimos 30 dias/)).toBeTruthy();
     expect(container.querySelectorAll(".tab-estoque")[1].querySelector(".var-queda")?.textContent).toBe("15%");
     expect(linhas[2]).toContain("antiga: 01/03/2025");
     expect(screen.getByText(/1 com medição antiga ficam fora/)).toBeTruthy();
@@ -93,13 +96,23 @@ describe("PainelInfra", () => {
     expect(container.querySelector(".saude-nivel")?.textContent).toBe("Queda repentina");
     expect(screen.getByText("O ONS não publica série da sua UF (PE): mostra o subsistema Nordeste.")).toBeTruthy();
     expect(screen.getByText("ONS sem atualizar há 3 h.")).toBeTruthy();
-    expect(screen.getByText(/^A ANA está sem dados agora: mostrando a última cópia/)).toBeTruthy();
+    expect(screen.getByText(/^A ANA não respondeu agora: mostrando a última série guardada/)).toBeTruthy();
     cleanup();
     render(<ProvedorJanela><PainelInfra dados={infraCard({ energia: { cobertura: false }, agua: { cobertura: false } })} erro={null} /></ProvedorJanela>);
     expect(screen.getAllByText("Fonte não cobre sua região: ONS e ANA cobrem só o Brasil.").length).toBe(2);
     cleanup();
     render(<ProvedorJanela><PainelInfra dados={infraCard({ energia: null, erros: { energia: "indisponível (TimeoutError)" } })} erro={null} /></ProvedorJanela>);
     expect(screen.getByText("Fonte indisponível (TimeoutError)")).toBeTruthy();
+  });
+
+  it("água: fora da rede com fonte diz quais sistemas ficaram sem dado; reservatório sem resposta é contado", () => {
+    const b = infraCard();
+    render(<ProvedorJanela><PainelInfra dados={infraCard({ agua: { ...b.agua!, total: 0, reservatorios: [], agregado_pct: null, serie: [] } })} erro={null} /></ProvedorJanela>);
+    expect(screen.getByText("Nenhum reservatório do monitoramento da ANA (Nordeste e semiárido) a até 100 km. "
+      + "Usinas do SIN e Sistema Cantareira estão sem fonte aberta da ANA funcionando desde novembro de 2026.")).toBeTruthy();
+    cleanup();
+    render(<ProvedorJanela><PainelInfra dados={infraCard({ agua: { ...b.agua!, falhas: 2 } })} erro={null} /></ProvedorJanela>);
+    expect(screen.getByText("2 reservatório(s) sem resposta da ANA agora e sem cópia guardada.")).toBeTruthy();
   });
 
   it("card de conectividade abre com os serviços essenciais e link para o card de origem", () => {

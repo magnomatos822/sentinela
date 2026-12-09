@@ -5,6 +5,8 @@ Fontes com historico pronto (buscado por posicao, cache em disco):
 - clima: Open-Meteo Arquivo (reanalise ERA5, ~10-25 km, ~5 dias de atraso), chuva e temperatura mensais dos ultimos
   24 meses no ponto, comparadas a normal 1991-2020 do mesmo ponto (a normal nao muda: disco sem prazo);
 - enso: indice ONI da NOAA (global, mensal, media de 3 meses);
+- atlantico: indices TNA e TSA da NOAA PSL (Atlantico tropical norte e sul, mensais) e o gradiente TNA - TSA (o "dipolo"
+  que posiciona a ZCIT e pesa na quadra chuvosa do norte do Nordeste); efeito descrito por regiao, sem limiar;
 - dengue (InfoDengue, por municipio), energia armazenada (ONS, por subsistema), alimentos (IPCA do IBGE).
 Fontes sem historico (reservatorios da ANA, combustivel da ANP, chuva do Cemaden): um valor por dia e gravado em
 `historico_diario` (sentinela.db, replicado pelo Litestream) para o ponto do .env, por 2 anos.
@@ -18,6 +20,7 @@ from .util import dist_km, get_json, http_get
 
 ARQUIVO = "https://archive-api.open-meteo.com/v1/archive"
 ONI = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
+PSL = "https://psl.noaa.gov/data/correlation/{indice}.data"   # tna / tsa: anomalia mensal (HadISST, normal 1991-2020)
 INFODENGUE = ("https://info.dengue.mat.br/api/alertcity?geocode={geo}&disease=dengue&format=json"
               "&ew_start=1&ew_end=53&ey_start={a0}&ey_end={a1}")
 MESES = 24
@@ -150,6 +153,52 @@ def enso(lat, lon, janela="24h"):
     return {"atual": serie[-1], "fase": fase, "intensidade": intensidade, "serie": serie, "impacto": impacto}
 
 
+# --- Atlantico tropical (NOAA PSL: TNA, TSA e o gradiente entre eles) --------------------------
+# Efeito do gradiente por macrorregiao (primeiro digito do codigo IBGE). Fontes: Hastenrath e Heller (1977), Moura e
+# Shukla (1981), sinteses da FUNCEME/CPTEC; secas da Amazonia de 2005 e 2010 (Marengo et al.). Sem limiar: so o sinal.
+EFEITO_ATLANTICO = {
+    "2": ("Nordeste: na quadra chuvosa (fev–mai), Atlântico Norte mais quente que o Sul (gradiente positivo) tende a "
+          "manter a ZCIT ao norte e reduzir a chuva no norte da região; Sul mais quente (negativo) favorece chuva. "
+          "Pesa junto com o ENSO."),
+    "1": ("Norte: Atlântico Norte mais quente que o Sul (gradiente positivo) costuma vir com chuva abaixo do normal no "
+          "leste e no sul da Amazônia, como nas secas de 2005 e 2010."),
+}
+EFEITO_ATLANTICO_LONGE = ("O gradiente do Atlântico tropical pesa sobretudo no norte do Nordeste do Brasil, no leste da "
+                          "Amazônia e no Sahel; no seu lugar o efeito é pequeno ou não estudado.")
+
+
+def ler_psl(texto):
+    """Formato da NOAA PSL: 1a linha "ano0 ano1"; depois "ano v1 ... v12"; -99.99 = mes sem dado. -> {"aaaa-mm": v}."""
+    meses = {}
+    for linha in texto.splitlines()[1:]:
+        p = linha.split()
+        if len(p) != 13 or not p[0].isdigit():
+            continue
+        for i, v in enumerate(p[1:], 1):
+            try:
+                x = float(v)
+            except ValueError:
+                continue
+            if x > -99:
+                meses[f"{p[0]}-{i:02d}"] = x
+    return meses
+
+
+def _psl(indice):
+    return ler_psl(cache.obter(("noaa_psl", indice), DIA, lambda: http_get(PSL.format(indice=indice)).decode("utf-8", "replace"),
+                               disco=True, velho_max=cache.SEMPRE))
+
+
+def atlantico(lat, lon, janela="24h"):
+    tna, tsa = _psl("tna"), _psl("tsa")
+    serie = [{"mes": m, "tna": tna[m], "tsa": tsa[m], "gradiente": round(tna[m] - tsa[m], 2)} for m in sorted(tna) if m in tsa]
+    if not serie:
+        raise RuntimeError("TNA/TSA vazios")
+    m = local.municipio(lat, lon)
+    regiao = str(m["codigo"])[0] if m else None
+    return {"atual": serie[-1], "serie": serie[-MESES:], "impacto": EFEITO_ATLANTICO.get(regiao, EFEITO_ATLANTICO_LONGE)}
+
+
 # --- dengue, energia e alimentos (fontes com historico) ----------------------------------------
 def dengue(lat, lon, janela="24h", hoje=None):
     m = local.municipio(lat, lon)
@@ -271,7 +320,7 @@ def guardadas(lat, lon, janela="24h"):
 
 
 # --- card ----------------------------------------------------------------------------------------
-BLOCOS = {"clima": clima, "enso": enso, "dengue": dengue, "energia": energia, "alimentos": alimentos, "guardadas": guardadas}
+BLOCOS = {"clima": clima, "enso": enso, "atlantico": atlantico, "dengue": dengue, "energia": energia, "alimentos": alimentos, "guardadas": guardadas}
 
 
 def para_ponto(lat, lon):

@@ -645,18 +645,29 @@ class Reservatorio(BaseModel):
     data: Optional[str] = None
     idade_dias: Optional[int] = None
     atual: bool                             # medicao recente: entra no agregado
+    variacao_30d: Optional[float] = None    # pontos percentuais em ~30 dias (informativo)
+
+
+class PontoAgua(BaseModel):
+    dia: str
+    pct: float
 
 
 class Agua(BaseModel):
     """Reservatorios monitorados pela ANA (SAR) perto do usuario."""
     cobertura: bool
     raio_km: int = 0
+    sistema: Optional[str] = None           # rede com fonte funcionando (hoje so Nordeste e semiarido)
     total: int = 0
     reservatorios: list[Reservatorio] = []
     agregado_pct: Optional[float] = None    # ponderado pela capacidade, so medicoes recentes
     principal: Optional[str] = None
     desatualizados: int = 0
-    copia_de: Optional[str] = None          # alguma camada veio da ultima copia guardada (ANA vazia agora)
+    falhas: int = 0                         # reservatorios sem resposta da ANA e sem copia guardada
+    copia_de: Optional[str] = None          # algum reservatorio veio da ultima serie guardada (ANA fora agora)
+    tendencia_dias: int = 30
+    serie: list[PontoAgua] = []             # agregado dia a dia, mesmo conjunto de reservatorios na janela toda
+    variacao_30d: Optional[float] = None    # pontos percentuais entre o inicio e o fim da serie
 
 
 class PrecoCombustivel(BaseModel):

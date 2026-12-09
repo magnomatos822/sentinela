@@ -37,22 +37,30 @@ EAR_CSV = ("id_subsistema;nom_subsistema;ear_data;ear_max_subsistema;ear_verif_s
            "N ;NORTE;2026-11-10;15596;3500;22.4\nSE;SUDESTE;2026-11-10;200339;110594;55.2034\n")
 
 
-def reservatorio(nome, la, lo, pct, cap, data="10/11/2026"):
-    return {"attributes": {"SAR_NM": nome, "SAR_NU_LATITUDE": la, "SAR_NU_LONGITUDE": lo, "SAR_NM_MUNICIPIO": "X",
-                           "SAR_SG_UF": "CE", "SAR_QT_CAPACIDADE": cap, "SAR_VO_ULTIMA": cap and pct and cap * pct / 100,
-                           "SAR_PC_VOLUME": pct, "SAR_NM_CLASSE": "Abaixo de 20%" if pct and pct < 20 else "Entre 20% e 40%",
-                           "SAR_DT_ULTIMA_MEDICAO": data}}
+def ref(codigo, nome, la, lo, cap):
+    return {"codigo": codigo, "nome": nome, "municipio": "X", "uf": "CE", "lat": la, "lon": lo, "capacidade_hm3": cap}
 
 
-NORDESTE = [reservatorio("GRANDE", -3.9, -38.6, 15.0, 1000.0),          # ~21 km
-            reservatorio("PEQUENO", -3.8, -38.5, 40.0, 100.0),          # ~10 km
-            reservatorio("PARADO", -3.75, -38.6, 90.0, 500.0, "01/03/2025"),  # medicao antiga: fora do agregado
-            reservatorio("LONGE", -6.0, -38.5, 5.0, 5000.0)]            # ~250 km
+# Reservatorios de teste (no lugar de app/dados/reservatorios_ana.json) e as series do sarws: [(dia, volume hm3)]
+RESERVATORIOS = [ref(1, "GRANDE", -3.9, -38.6, 1000.0),      # ~21 km
+                 ref(2, "PEQUENO", -3.8, -38.5, 100.0),      # ~10 km
+                 ref(3, "PARADO", -3.75, -38.6, 500.0),      # medicao antiga: fora do agregado
+                 ref(4, "LONGE", -6.0, -38.5, 5000.0)]       # ~250 km
+ANA = {1: [("2026-10-01", 200.0), ("2026-11-10", 150.0)],    # 20% -> 15% em 40 dias
+       2: [("2026-11-01", 40.0)],                            # comecou no meio da janela: fica fora da tendencia
+       3: [("2025-03-01", 450.0)],
+       4: [("2026-11-10", 250.0)]}
 
 
-def falsa(v, p, camadas=None, chamadas=None):
-    camadas = {1: NORDESTE, 0: [], 3: []} if camadas is None else camadas
+def xml_ana(codigo, registros, cap):
+    itens = "".join(f"<DadosHistoricosReservatorios><cod_reservatorio>{codigo}</cod_reservatorio><cota>1</cota>"
+                    f"<volume>{v}</volume><data_medicao>{d}T00:00:00</data_medicao><capacidade>{cap}</capacidade>"
+                    "</DadosHistoricosReservatorios>" for d, v in registros)
+    return (f'<?xml version="1.0" encoding="utf-8"?><ArrayOfDadosHistoricosReservatorios xmlns="http://sarws.ana.gov.br">'
+            f"{itens}</ArrayOfDadosHistoricosReservatorios>").encode()
 
+
+def falsa(v, p, chamadas=None):
     def get_json(u):
         if chamadas is not None:
             chamadas.append(u)
@@ -60,19 +68,29 @@ def falsa(v, p, camadas=None, chamadas=None):
             return v
         if "cargaprogramada" in u:
             return p
-        for c, feats in camadas.items():
-            if f"/FeatureServer/{c}/" in u:
-                return {"features": feats}
         raise AssertionError(u)
     return get_json
 
 
-def usar(monkeypatch, v=None, p=None, **kw):
+def usar(monkeypatch, v=None, p=None, ana=None):
+    """ONS e ANA falsos. `ana`: {codigo: [(dia, volume)] ou excecao}; padrao ANA."""
     if v is None:
         v, p = carga()
-    chamadas = []
-    monkeypatch.setattr(inf, "get_json", falsa(v, p, chamadas=chamadas, **kw))
-    monkeypatch.setattr(inf, "http_get", lambda u: EAR_CSV.encode())
+    chamadas, ana = [], ANA if ana is None else ana
+    caps = {r["codigo"]: r["capacidade_hm3"] for r in RESERVATORIOS}
+
+    def http_get(u):
+        chamadas.append(u)
+        if "sarws.ana.gov.br" in u:
+            codigo = int(u.split("CodigoReservatorio=")[1].split("&")[0])
+            r = ana[codigo]
+            if isinstance(r, Exception):
+                raise r
+            return xml_ana(codigo, r, caps[codigo])
+        return EAR_CSV.encode()
+    monkeypatch.setattr(inf, "get_json", falsa(v, p, chamadas=chamadas))
+    monkeypatch.setattr(inf, "http_get", http_get)
+    monkeypatch.setattr(inf, "reservatorios_ref", lambda: RESERVATORIOS)
     return chamadas
 
 
@@ -187,33 +205,78 @@ def test_quedas_usa_copia_quando_o_ons_cai(monkeypatch):
 
 
 def test_agua_raio_agregado_e_medicao_antiga(monkeypatch):
-    usar(monkeypatch)
+    chamadas = usar(monkeypatch)
     a = inf.agua(*FORTALEZA)
-    assert (a["cobertura"], a["raio_km"], a["total"], a["desatualizados"], a["copia_de"]) == (True, 100, 3, 1, None)
+    assert (a["cobertura"], a["raio_km"], a["total"], a["desatualizados"], a["copia_de"], a["falhas"]) == (True, 100, 3, 1, None, 0)
+    assert a["sistema"] == "Nordeste e semiárido"
     assert [r["nome"] for r in a["reservatorios"]] == ["GRANDE", "PARADO", "PEQUENO"]   # maior capacidade primeiro
-    assert a["agregado_pct"] == round((15 * 1000 + 40 * 100) / 1100, 1) and a["principal"] == "GRANDE"
-    parado = a["reservatorios"][1]
-    assert parado["atual"] is False and parado["data"] == "2025-03-01" and parado["idade_dias"] > 15
+    assert a["agregado_pct"] == round(100 * (150 + 40) / 1100, 1) and a["principal"] == "GRANDE"
+    grande, parado, pequeno = a["reservatorios"]
+    assert (grande["pct"], grande["data"], grande["idade_dias"], grande["atual"]) == (15.0, "2026-11-10", 1, True)
+    assert parado["atual"] is False and parado["data"] == "2025-03-01" and parado["idade_dias"] > 15 and parado["pct"] == 90.0
     assert inf.motivos_agua(a) == [(AMARELO, "reservatórios a até 100 km com 17% do volume (risco de racionamento de água, ANA)")]
+    sarws = [u for u in chamadas if "sarws" in u]
+    assert len(sarws) == 3 and "CodigoReservatorio=4" not in " ".join(sarws)          # o de 250 km nem e consultado
+    assert all("-3.7" not in u and "38.5" not in u for u in sarws)                  # a posicao do usuario nao sai
+    assert "DataInicial=07/10/2026&DataFinal=11/11/2026" in sarws[0]                 # 30 dias + 5 de folga, horario de Brasilia
     assert inf.agua(*LISBOA) == {"cobertura": False}
 
 
-def test_agua_usa_copia_quando_a_ana_volta_vazia(monkeypatch):
+def test_agua_tendencia_de_30_dias_sobre_o_mesmo_conjunto(monkeypatch):
     usar(monkeypatch)
-    inf.agua(*FORTALEZA)                                              # grava a copia em disco (memoria.db)
+    a = inf.agua(*FORTALEZA)
+    grande, _, pequeno = a["reservatorios"]
+    assert grande["variacao_30d"] == -5.0 and pequeno["variacao_30d"] is None       # sem medicao 30 dias antes
+    # so o GRANDE tem medicao no inicio da janela: o PEQUENO (40%) entrar no meio nao vira subida falsa
+    assert a["serie"][0] == {"dia": "2026-10-12", "pct": 20.0} and a["serie"][-1] == {"dia": "2026-11-11", "pct": 15.0}
+    assert len(a["serie"]) == 31 and a["variacao_30d"] == -5.0 and a["tendencia_dias"] == 30
+    assert inf.motivos_agua(a)[0][0] == AMARELO                                     # tendencia nao muda o nivel
+
+
+def test_agua_data_no_futuro_nao_conta_como_atual(monkeypatch):
+    usar(monkeypatch, ana={**ANA, 2: [("2027-05-18", 40.0)]})                         # erro de cadastro que ja apareceu
+    pequeno = next(r for r in inf.agua(*FORTALEZA)["reservatorios"] if r["nome"] == "PEQUENO")
+    assert pequeno["atual"] is False and pequeno["idade_dias"] < 0
+
+
+def test_agua_usa_a_serie_guardada_e_aguenta_falha_parcial(monkeypatch):
+    usar(monkeypatch)
+    inf.agua(*FORTALEZA)                                              # grava as series em disco (memoria.db)
     cache.limpar()                                                    # "reinicio": so a memoria some
-    usar(monkeypatch, camadas={1: [], 0: [], 3: []})                 # servico sem dados (ja aconteceu)
+    usar(monkeypatch, ana={c: TimeoutError() for c in ANA})          # ANA fora
     real = cache.padrao._relogio
     monkeypatch.setattr(cache.padrao, "_relogio", lambda: real() + 2 * 3600)   # passou do prazo de 1 h
     a = inf.agua(*FORTALEZA)
-    assert a["total"] == 3 and a["copia_de"] is not None and a["reservatorios"][0]["nome"] == "GRANDE"
+    assert a["total"] == 3 and a["copia_de"] is not None and a["agregado_pct"] == 17.3 and a["falhas"] == 0
     cache.limpar(disco=True)                                          # sem copia nenhuma
     with pytest.raises(RuntimeError, match="nenhuma cópia"):
         inf.agua(*FORTALEZA)
     cache.limpar(disco=True)
-    usar(monkeypatch)
-    assert inf.agua(-30.0, -51.2)["total"] == 0                      # Porto Alegre: nenhum reservatorio a 100 km
-    assert inf.motivos_agua(inf.agua(-30.0, -51.2)) == []
+    usar(monkeypatch, ana={**ANA, 2: TimeoutError()})                # um reservatorio sem resposta e sem copia
+    a = inf.agua(*FORTALEZA)
+    assert a["falhas"] == 1 and a["total"] == 3 and a["agregado_pct"] == 15.0
+    assert next(r for r in a["reservatorios"] if r["nome"] == "PEQUENO")["pct"] is None
+
+
+def test_agua_sem_reservatorio_perto_diz_a_rede(monkeypatch):
+    chamadas = usar(monkeypatch)
+    a = inf.agua(-30.0, -51.2)                                       # Porto Alegre: nenhum reservatorio a 100 km
+    assert (a["total"], a["sistema"], a["agregado_pct"]) == (0, "Nordeste e semiárido", None)
+    assert inf.motivos_agua(a) == [] and not [u for u in chamadas if "sarws" in u]
+
+
+def test_le_a_resposta_real_do_sarws():
+    from pathlib import Path
+    s = inf.ler_serie_ana((Path(__file__).parent / "fixtures" / "ana" / "castanhao.xml").read_bytes())
+    assert len(s) == 5 and s[0] == {"data": "2026-12-02", "volume": 1760.22, "capacidade": 6700.0}
+    assert [x["data"] for x in s] == sorted(x["data"] for x in s) and s[-1]["data"] == "2026-12-06"
+
+
+def test_tabela_de_reservatorios_embutida():
+    lista = inf.reservatorios_ref()
+    assert len(lista) == 499 and len({r["codigo"] for r in lista}) == 499
+    assert all(-19 < r["lat"] < 0 and -48 < r["lon"] < -34 and r["capacidade_hm3"] > 0 for r in lista)   # Nordeste
+    assert {r["uf"] for r in lista} <= {"AL", "BA", "CE", "MA", "MG", "PB", "PE", "PI", "RN", "SE"}
 
 
 def test_card_rota_e_coletor(monkeypatch):

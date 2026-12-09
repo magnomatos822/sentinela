@@ -303,7 +303,7 @@ export interface Fontes { ok: number; total: number; fora: string[] }
 const NOMES: Record<string, string> = {
   ar: "qualidade do ar (CAMS)", calor: "calor", mosquitos: "InfoDengue", respiratorios: "FluNet (OMS)", medicamentos: "BNAFAR",
   surtos: "surtos (OMS)", sismos: "sismos (USGS)", fogo: "incêndios (FIRMS)", rios: "rios (GloFAS)", desastres: "GDACS",
-  chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", clima: "clima histórico (Open-Meteo)", enso: "El Niño (NOAA)",
+  chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", clima: "clima histórico (Open-Meteo)", enso: "El Niño (NOAA)", atlantico: "Atlântico tropical (NOAA)",
   "economia:mundo": "alimentos no mundo (FAO)", safra: "safra (IBGE)", macro: "Banco Central", cesta: "cesta (IPCA)", pagamentos: "meios de pagamento", cidade: "notícias da cidade", pais: "notícias do país",
   mundo: "notícias do mundo",
   calor_oficial: "protocolo de calor (prefeitura)", chuva_municipal: "estações municipais", ocorrencias: "Defesa Civil municipal",
@@ -315,7 +315,7 @@ const MUNICIPAIS: Record<string, string[]> = { saude: ["calor_oficial"], riscos:
 const BLOCOS: Record<string, string[]> = {
   saude: ["ar", "calor", "mosquitos", "respiratorios", "medicamentos", "surtos"], riscos: ["sismos", "fogo", "rios", "desastres", "chuva"],
   infra: ["energia", "agua", "combustivel", "alimentos", "vias"], noticias: ["cidade", "pais", "mundo"],
-  tendencias: ["clima", "enso"], economia: ["mundo", "safra", "macro", "cesta", "pagamentos"],
+  tendencias: ["clima", "enso", "atlantico"], economia: ["mundo", "safra", "macro", "cesta", "pagamentos"],
 };
 const UNICAS: [keyof Cards, string][] = [["avisos", "avisos oficiais"], ["tempo", "previsão do tempo"], ["mar", "mar (Open-Meteo Marine)"], ["conectividade", "conectividade"]];
 

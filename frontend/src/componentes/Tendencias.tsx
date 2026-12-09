@@ -2,7 +2,7 @@
 // graficos de 2 anos. Um eixo por grafico; legenda escrita; valor de cada barra no title (hover) e tabela acessivel.
 import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import { useLargura } from "../useLargura";
-import type { Enso, MesClima, Tendencias } from "../tipos";
+import type { Atlantico, Enso, MesClima, Tendencias } from "../tipos";
 import { SeloFonte } from "./Estado";
 
 const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -102,6 +102,34 @@ export function BlocoEnso({ e }: { e: Enso }) {
   );
 }
 
+/** Atlantico tropical: gradiente TNA - TSA por mes (barras a partir do zero) e as duas anomalias do ultimo mes.
+ *  Sem faixa nem limiar: o efeito e descrito pelo sinal, por regiao (backend). */
+export function BlocoAtlantico({ a }: { a: Atlantico }) {
+  const lim = Math.max(0.5, ...a.serie.map((x) => Math.abs(x.gradiente)));
+  const g = a.atual.gradiente;
+  const lado = g > 0 ? "Norte mais quente que o Sul" : g < 0 ? "Sul mais quente que o Norte" : "Norte e Sul iguais";
+  return (
+    <>
+      <div className="aqi-cab">
+        <span className="aqi-num">{`${sinal(g, 2)} °C`}</span>
+        <span className="amb-txt">{lado}</span>
+        <span className="fraco">{`Atlântico tropical · ${rotMes(a.atual.mes)}`}</span>
+      </div>
+      <div className="enso-barras" role="img" aria-label={`Gradiente do Atlântico tropical nos últimos ${a.serie.length} meses`}>
+        {a.serie.map((x) => (
+          <span key={x.mes} title={`${rotMes(x.mes)}: TNA ${sinal(x.tna, 2)} · TSA ${sinal(x.tsa, 2)} · gradiente ${sinal(x.gradiente, 2)} °C`}>
+            <i className="enso-neutro"
+              style={{ height: `${(Math.abs(x.gradiente) / lim) * 50}%`, [x.gradiente >= 0 ? "bottom" : "top"]: "50%" } as React.CSSProperties} />
+          </span>
+        ))}
+      </div>
+      <div className="amb-txt">{`Norte (TNA) ${sinal(a.atual.tna, 2)} °C · Sul (TSA) ${sinal(a.atual.tsa, 2)} °C em relação à normal 1991–2020.`}</div>
+      <p className="amb-txt">{`Efeito típico: ${a.impacto}`}</p>
+      <div className="fraco">TNA e TSA da NOAA PSL: temperatura da superfície do mar no Atlântico tropical norte (5,5–23,5° N) e sul (0–20° S), mensal, com cerca de um mês de atraso. Barra acima do zero: Norte mais quente. Tendência climática, não previsão.</div>
+    </>
+  );
+}
+
 export function BlocoClima({ t }: { t: Tendencias }) {
   const c = t.clima;
   return (
@@ -138,6 +166,8 @@ export function BlocoClima({ t }: { t: Tendencias }) {
       )}
       {t.erros.clima && <div className="amb-fora">{`Clima: fonte ${t.erros.clima}.`}</div>}
       {t.enso && <BlocoEnso e={t.enso} />}
+      {t.atlantico && <BlocoAtlantico a={t.atlantico} />}
+      {t.erros.atlantico && <div className="amb-fora">{`Atlântico tropical: fonte ${t.erros.atlantico}.`}</div>}
       <div className="fraco">{"Chuva e temperatura: reanálise ERA5 (Open-Meteo Arquivo, ~10–25 km, ~5 dias de atraso), comparada à normal do mesmo ponto. Informativo: não muda o nível do card."}</div>
     </>
   );

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfDadosHistoricosReservatorios xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://sarws.ana.gov.br">
+  <DadosHistoricosReservatorios>
+    <cod_reservatorio>12112</cod_reservatorio>
+    <nome_reservatorio>CASTANHÃO                                         </nome_reservatorio>
+    <cota>88.99</cota>
+    <volume>1760.22</volume>
+    <data_medicao>2026-12-02T00:00:00</data_medicao>
+    <cod_hidro>36344800</cod_hidro>
+    <capacidade>6700</capacidade>
+  </DadosHistoricosReservatorios>
+  <DadosHistoricosReservatorios>
+    <cod_reservatorio>12112</cod_reservatorio>
+    <nome_reservatorio>CASTANHÃO                                         </nome_reservatorio>
+    <cota>88.97</cota>
+    <volume>1757.01</volume>
+    <data_medicao>2026-12-03T00:00:00</data_medicao>
+    <cod_hidro>36344800</cod_hidro>
+    <capacidade>6700</capacidade>
+  </DadosHistoricosReservatorios>
+  <DadosHistoricosReservatorios>
+    <cod_reservatorio>12112</cod_reservatorio>
+    <nome_reservatorio>CASTANHÃO                                         </nome_reservatorio>
+    <cota>88.95</cota>
+    <volume>1753.8</volume>
+    <data_medicao>2026-12-04T00:00:00</data_medicao>
+    <cod_hidro>36344800</cod_hidro>
+    <capacidade>6700</capacidade>
+  </DadosHistoricosReservatorios>
+  <DadosHistoricosReservatorios>
+    <cod_reservatorio>12112</cod_reservatorio>
+    <nome_reservatorio>CASTANHÃO                                         </nome_reservatorio>
+    <cota>88.93</cota>
+    <volume>1750.58</volume>
+    <data_medicao>2026-12-05T00:00:00</data_medicao>
+    <cod_hidro>36344800</cod_hidro>
+    <capacidade>6700</capacidade>
+  </DadosHistoricosReservatorios>
+  <DadosHistoricosReservatorios>
+    <cod_reservatorio>12112</cod_reservatorio>
+    <nome_reservatorio>CASTANHÃO                                         </nome_reservatorio>
+    <cota>88.91</cota>
+    <volume>1747.37</volume>
+    <data_medicao>2026-12-06T00:00:00</data_medicao>
+    <cod_hidro>36344800</cod_hidro>
+    <capacidade>6700</capacidade>
+  </DadosHistoricosReservatorios>
+</ArrayOfDadosHistoricosReservatorios>

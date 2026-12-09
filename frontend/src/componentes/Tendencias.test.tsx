@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MesClima, Tendencias } from "../tipos";
-import { BlocoClima, BlocoEnso, TendenciasVisao, itensTendencia, rotMes } from "./Tendencias";
+import { BlocoAtlantico, BlocoClima, BlocoEnso, TendenciasVisao, itensTendencia, rotMes } from "./Tendencias";
 
 afterEach(cleanup);
 
@@ -46,6 +46,18 @@ describe("tendências", () => {
     expect(container.querySelector(".saude-nivel")?.textContent).toBe("El Niño muito forte");
     expect([...container.querySelectorAll(".enso-barras i")].map((i) => i.className)).toEqual(["enso-nina", "enso-nino", "enso-nino"]);
     expect(screen.getByText(/^Efeito típico: Nordeste: chuva abaixo do normal/)).toBeTruthy();
+  });
+
+  it("Atlântico tropical: gradiente com sinal, lado mais quente e efeito da região, sem cor de estado", () => {
+    const m = (mes: string, tna: number, tsa: number) => ({ mes, tna, tsa, gradiente: Math.round((tna - tsa) * 100) / 100 });
+    const serie = [m("2026-07", 0.43, 0.12), m("2026-08", 0.1, 0.42), m("2026-09", 0.64, 0.57)];
+    const { container } = render(<BlocoAtlantico a={{ atual: serie[2], serie, impacto: "Nordeste: na quadra chuvosa (fev–mai)…" }} />);
+    expect(container.querySelector(".aqi-num")?.textContent).toBe("+0,07 °C");
+    expect(screen.getByText("Norte mais quente que o Sul")).toBeTruthy();
+    expect(screen.getByText("Norte (TNA) +0,64 °C · Sul (TSA) +0,57 °C em relação à normal 1991–2020.")).toBeTruthy();
+    expect([...container.querySelectorAll(".enso-barras i")].map((i) => (i as HTMLElement).style.top ? "baixo" : "cima")).toEqual(["cima", "baixo", "cima"]);
+    expect(container.querySelector(".enso-barras span")?.getAttribute("title")).toBe("jul/26: TNA +0,43 · TSA +0,12 · gradiente +0,31 °C");
+    expect(screen.getByText(/^Efeito típico: Nordeste/)).toBeTruthy();
   });
 
   it("pequenos múltiplos da visão geral, com link ao card e 'coletando' na série nova", () => {
