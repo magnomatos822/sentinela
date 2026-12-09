@@ -196,6 +196,16 @@ describe("viagem: tela", () => {
     expect(raiz.querySelector(".checkin a").getAttribute("href")).toMatch(/^sms:\?&body=Sa%C3%AD%20%C3%A0s/);   // check-in a vista
   });
 
+  it("fora da rota com interferência de GPS: avisa que a posição pode estar errada", () => {
+    const raiz = document.createElement("div");
+    const longe = { lat: noKm(100).lat + 0.1, lon: noKm(100).lon };
+    renderPlano(plano, raiz, longe, SAIDA + 90 * 60000, { gps: true });
+    expect(raiz.querySelector(".estrada-fora").textContent).toContain("Há interferência de GPS na região: a posição pode estar errada");
+    const sem = document.createElement("div");
+    renderPlano(plano, sem, longe, SAIDA + 90 * 60000);
+    expect(sem.querySelector(".estrada-fora").textContent).not.toContain("interferência");
+  });
+
   it("chuva forte: o plano diz se desviou dos pontos que já alagaram", () => {
     const raiz = document.createElement("div");
     renderPlano({ ...plano, desvio: { pontos: 3, ok: true } }, raiz, null, SAIDA);

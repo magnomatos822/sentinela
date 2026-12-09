@@ -2,7 +2,8 @@
 // INMET, postos/hospitais/policia ao longo da estrada) e guarda o plano no aparelho para a estrada sem sinal.
 // Terceiros recebem so o necessario: o nome digitado (Nominatim), a origem com 3 casas (~100 m; excecao a regra 7 decidida pelo usuario) e a rota publica.
 // Nada vindo dos dados vira HTML: tudo e textContent.
-import { duracao, linkSms, luz, rumo, textoSms } from "./logica.js";
+import { duracao, escolherDiagnostico, linkSms, luz, rumo, textoSms } from "./logica.js";
+import { gpsInterferido } from "./cenarios.js";
 import { icone } from "./icones.js";
 import { MapaVivo } from "./mapa-vivo.js";
 import { lerOverpass } from "./rua.js";
@@ -495,7 +496,9 @@ export function mapaEstrada(plano, pos, p, op = {}) {
 }
 
 /** Painel "na estrada": o que importa de relance com o celular no suporte. Sem posicao, nao aparece. */
-function painelEstrada(plano, raiz, pos, agora, lista) {
+const AVISO_GPS = "Há interferência de GPS na região: a posição pode estar errada; confira pelas placas.";
+
+function painelEstrada(plano, raiz, pos, agora, lista, extra = {}) {
   const p = pos && progresso(pos, plano.linha || [], FORA_CARRO_KM);
   if (!p) return;
   const aPe = plano.modo === "a_pe";
@@ -510,7 +513,8 @@ function painelEstrada(plano, raiz, pos, agora, lista) {
   if (p.fora) {
     const f = el("div", "estrada-fora");
     f.appendChild(icone("atencao"));
-    f.appendChild(el("span", "", `Fora da rota planejada (${fmtKm(p.desvioKm)}). Volte para a estrada; com internet, a rota é recalculada.`));
+    f.appendChild(el("span", "", `Fora da rota planejada (${fmtKm(p.desvioKm)}). Volte para a estrada; com internet, a rota é recalculada.`
+      + (extra.gps ? ` ${AVISO_GPS}` : "")));
     s.appendChild(f);
   }
   const resumo = el("div", "estrada-resumo");
@@ -630,7 +634,8 @@ function painelCaminhada(plano, raiz, pos, agora, lista, extra) {
   if (p.fora) {
     const f = el("div", "estrada-fora");
     f.appendChild(icone("atencao"));
-    f.appendChild(el("span", "", `Você saiu do trajeto (${fmtKm(p.desvioKm)} da rota). Volte para a rota ou planeje de novo daqui.`));
+    f.appendChild(el("span", "", `Você saiu do trajeto (${fmtKm(p.desvioKm)} da rota). Volte para a rota ou planeje de novo daqui.`
+      + (extra.gps ? ` ${AVISO_GPS}` : "")));
     s.appendChild(f);
   }
   const resumo = el("div", "estrada-resumo");
@@ -745,6 +750,7 @@ function painelDirigindo(plano, raiz, pos, agora, lista, extra) {
     txt.appendChild(el("strong", "dir-dist", extra.recalculando ? "Recalculando…" : "Fora da rota"));
     txt.appendChild(el("span", "dir-texto", extra.recalculando ? "Buscando o caminho a partir daqui"
       : `${fmtKm(p.desvioKm)} da rota${navigator.onLine ? "; recalcula em instantes" : "; sem internet para recalcular"}`));
+    if (extra.gps) txt.appendChild(el("span", "dir-texto", AVISO_GPS));
   } else {
     linha1.appendChild(ic(`m-${formaManobra(proxima)}`));
     txt.appendChild(el("strong", "dir-dist", proxima ? fmtKm(ate) : fmtKm(resta)));
@@ -860,7 +866,7 @@ export function renderPlano(plano, raiz, pos = null, agora = Date.now(), extra =
   const ck = checkin(plano, pos, agora);
   if (ck && ck.estado !== "a_caminho") blocoCheckin(plano, raiz, pos, agora, extra.posT);
   if (aPe) painelCaminhada(plano, raiz, pos, agora, lista, extra);
-  else painelEstrada(plano, raiz, pos, agora, lista);
+  else painelEstrada(plano, raiz, pos, agora, lista, extra);
   if (ck && ck.estado === "a_caminho") blocoCheckin(plano, raiz, pos, agora, extra.posT);
 
   const s1 = secao(raiz, aPe ? "Caminhada" : "Viagem de veículo", `n${pior} ${aPe ? "plano-a-pe" : "plano-veiculo"}`);
@@ -1152,7 +1158,8 @@ export function montarViagem(raiz, estado) {
       if (!dirigindo && !aPe && mapaVivo) mapaVivo.desligar();
       const locais = (estado.perto && estado.perto.length ? estado.perto : estado.r?.rua?.pontos?.lista) || [];
       renderPlano(plano.atual, vista, estado.pos, agora, { direcao: estado.direcao, posT: estado.posT, pontos: locais, velocidade: vel, dirigindo,
-        recalculando: recalc.em, mapaVivo: dirigindo || aPe ? mapaVivo : null, tema: temaEfetivo(), voz: estado.voz !== false, pedagios });
+        recalculando: recalc.em, mapaVivo: dirigindo || aPe ? mapaVivo : null, tema: temaEfetivo(), voz: estado.voz !== false, pedagios,
+        gps: !!gpsInterferido(escolherDiagnostico(estado.r?.rua || {}, estado.vigia).d) });
     }
     if (typeof document !== "undefined" && document.body) document.body.classList.toggle("dirigindo-ativo", dirigindo && location.hash === "#viagem");
     manterTelaAcesa(!!(plano.atual && estado.pos && location.hash === "#viagem"));

@@ -21,7 +21,7 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   Overpass com a área arredondada. A posição atual não vai ao servidor. Sal da criptografia fixo por instalação
   (`crise_sal` ao lado do banco): o celular pode "lembrar" a chave derivada (CryptoKey não exportável em IndexedDB), não a
   senha. Vigia na nuvem (R2): `.github/workflows/vigia.yml` roda `python -m app.vigia` no GitHub Actions a cada 30 min
-  (`app/vigia.py`: energia, IODA, avisos, notícias da cidade e chuva no ponto da casa → `rua.diagnostico`), cifra com
+  (`app/vigia.py`: energia, IODA, avisos, notícias da cidade, chuva e interferência de GPS no ponto da casa → `rua.diagnostico`), cifra com
   `CRISE_SENHA` + `CRISE_SAL` (o mesmo sal de `/data/crise_sal`, que tem prioridade em `crise.sal_da_instalacao`) e publica
   `vigia.json` num segundo site do Firebase (`vigia/firebase.json`, CORS liberado: o conteúdo é cifrado). `VIGIA_SITE` no
   `.env` põe `vigia_url` no pacote e libera o endereço no CSP da página (`crise/publicar.sh`); a página usa o diagnóstico
@@ -94,6 +94,13 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
     `incendio` (prioridade da chuva, hospital/clínica pela fumaça); com a casa a ≤ 3 km do fogo o plano não manda para
     casa, e sim ao lugar preferido a ≥ 5 km do fogo. Cartão com distância e direção a partir da casa; guia "Incêndio e
     fumaça". Seca/água ficam fora do Modo Rua (decisão do usuário: não pede ação na rua; estão no card Infraestrutura).
+  - **Interferência de GPS (12/2026):** `rua.diagnostico(gps=…)` recebe o bloco `gps` do card infra no ponto da casa
+    (aviões ADS-B a até 100 km, régua do GPSJam; `app/gps.py`); o vigia também consulta (adsb.lol e adsb.fi não pedem
+    chave). Em Atenção ou Alerta: item com fonte, condição `gps`, guia "GPS errado (interferência)" e, sem crise maior,
+    `situacao` "gps" com a frase "a posição do celular pode estar errada". Ficha `gps` é **modificadora** (não muda para
+    onde ir). No aparelho, `gpsInterferido(d)` (`cenarios.js`) liga o aviso no quadro de GPS da navegação até o ponto
+    (mesmo com boa precisão: posição falsa costuma vir com precisão boa) e no "fora da rota" da viagem, a pé e de carro.
+    O guia também aparece no painel (`status.ts`, raiz `gps` de `cascata.ts`).
     Rural: a busca de pontos usa `caixaKm`/`cacheMin` do contexto (10 km / 60 min) e, perto da casa, completa o pacote
     (`juntarPontos`); `buscarAcesso` acha a estrada pavimentada mais próxima (motorway/trunk/primary/secondary, Overpass
     pela área arredondada, guardada em `rua-acesso`), mostrada no SOS e no fim do SMS de ajuda ("Acesso pela CE-060 a

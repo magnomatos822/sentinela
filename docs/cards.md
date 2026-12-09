@@ -102,7 +102,7 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   > 10 % alta = Alerta (sem Perigo); só mensagens ADS-B (não MLAT nem TIS-B) e com integridade declarada (SIL > 0, porque
   GPS sem certificação informa NACp baixo sempre); menos de 2 aviões = amostra pequena, sem nível. Diferente do GPSJam
   (24 h por hexágono), é o retrato de agora; avião no alto sente mais que o chão e a fonte não diz a causa. Em Atenção
-  ou Alerta vira raiz `gps` em `cascata.ts` (efeito G1);
+  ou Alerta vira raiz `gps` em `cascata.ts` (efeito G1, guia "GPS errado") e entra no Modo Rua (`docs/crise-e-modo-rua.md`);
   cabos submarinos = bloco `cabos` (`app/cabos.py`, global, contexto sem nível): Submarine Cable Map da TeleGeography
   (CC BY-NC-SA 3.0; `api/v3/landing-point/landing-point-geo.json` inteiro, recorte no servidor, e `landing-point/{id}.json`
   por ponto, cache de 30 dias em disco); pontos de chegada a até `CABOS_RAIO_KM` 300 km (no máximo 3), senão o mais

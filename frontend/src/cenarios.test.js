@@ -1,6 +1,6 @@
 // Modo Rua · cenario e plano (crise/public/rua/cenarios.js): condicoes combinadas e UMA decisao para ficar seguro.
 import { describe, expect, it } from "vitest";
-import { FICHAS, INCENDIO_CASA_KM, acaoDe, cenario, condicoesDoDiagnostico, plano, pontoPreferido } from "../../crise/public/rua/cenarios.js";
+import { FICHAS, INCENDIO_CASA_KM, acaoDe, cenario, condicoesDoDiagnostico, gpsInterferido, plano, pontoPreferido } from "../../crise/public/rua/cenarios.js";
 import { distanciaKm, minutosAPe, minutosVeiculo } from "../../crise/public/rua/logica.js";
 
 const AGORA = Date.parse("2026-11-13T19:30:00Z");
@@ -205,5 +205,19 @@ describe("incêndio (fase 5)", () => {
   it("fogo longe da casa: plano normal de ir para casa com luz", () => {
     const fogo = { lat: CASA.lat + 0.08, lon: CASA.lon };                                   // ~9 km ao norte
     expect(plano({ cen: cenFogo(fogo), pos: POS, casa: CASA, pontos: [], luz: dia(300), agora: AGORA }).tipo).toBe("casa");
+  });
+});
+
+describe("interferência de GPS (diagnóstico da casa ou do vigia)", () => {
+  it("modificador: entra nas condições e no guia, mas não decide para onde ir", () => {
+    const diag = { situacao: "gps", itens: [], condicoes: [{ tipo: "gps", nivel: 1, t: null }] };
+    const c = cenario({ diag, agora: AGORA, pos: POS, casa: CASA });
+    expect(tipos(c)).toEqual(["gps"]);
+    expect(c.principal).toBeNull();
+    expect(c.guias).toEqual(["gps"]);
+    expect(FICHAS.gps.modificador).toBe(true);
+    expect(gpsInterferido(diag)).toMatchObject({ tipo: "gps", nivel: 1 });
+    expect(gpsInterferido({ condicoes: [{ tipo: "gps", nivel: 0 }] })).toBeNull();
+    expect(gpsInterferido(null)).toBeNull();
   });
 });

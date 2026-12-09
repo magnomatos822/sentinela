@@ -5,7 +5,7 @@
 // Nada vindo dos dados vira HTML: so textContent e atributos.
 import { GUIAS, ordemPara, passosDe } from "./guias.js";
 import { ICONE_TIPO, icone } from "./icones.js";
-import { FICHAS, acaoDe, cenario, plano, pontoPreferido } from "./cenarios.js";
+import { FICHAS, acaoDe, cenario, gpsInterferido, plano, pontoPreferido } from "./cenarios.js";
 import { JANELA_PREPARO_H, aSeguir, adiante, diaLocal, rotuloDia } from "./adiante.js";
 import { avisoRede, mapaVelho, planoDaArea } from "./mapa-offline.js";
 import { distanciaKm, duracao, escolherDiagnostico, frescorPacote, linkSms, numerosEmergencia, paisValido, tempestadeDoPacote, luz, minutosAPe, pontoCardeal, VIGIA_MIN, PACOTE_MIN,

@@ -227,6 +227,18 @@ describe("Modo Rua · Perto", () => {
     expect(raiz.querySelector('.navegacao-painel [data-acao="bussola"]').textContent).toBe("Ligar bússola");
   });
 
+  it("interferência de GPS na região: o quadro de GPS avisa mesmo com boa precisão", () => {
+    const raiz = document.createElement("div");
+    const d = diag({ situacao: "gps", condicoes: [{ tipo: "gps", nivel: 1, t: null }] });
+    const e = estado({ navegacao: PONTOS[0] });
+    e.r.rua.diagnostico = d;
+    renderPerto(e, raiz);
+    expect(raiz.querySelector(".navegacao-info").textContent).toContain("interferência de GPS na região: confira por placas e ruas");
+    const normal = document.createElement("div");
+    renderPerto(estado({ navegacao: PONTOS[0] }), normal);
+    expect(normal.querySelector(".navegacao-info").textContent).toContain("precisão da posição agora");
+  });
+
   it("sem internet: bússola e distância, sem botão do Google Maps, com aviso", () => {
     const raiz = document.createElement("div");
     renderPerto(estado({ navegacao: { destino: PONTOS[0], modo: null }, online: false, direcao: 200, bussolaFonte: "iPhone", declinacao: -20.2 }), raiz);
@@ -400,7 +412,7 @@ describe("Modo Rua · Guias e Ajustes", () => {
     const bts = [...raiz.querySelectorAll(".guia-bt")];
     expect(bts[0].textContent).toBe("Apagãoagora");
     expect(bts[1].textContent).toBe("Anoitecer longe de casaagora");               // escurece em menos de 1 h
-    expect(bts).toHaveLength(10);
+    expect(bts).toHaveLength(11);
     expect(bts.at(-1).textContent).toBe("Longe da cidade");                        // na cidade, por último
     expect(raiz.querySelector(".ctx-selo")).toBeNull();
     renderGuias({ ...e, guia: "chuva" }, raiz);
@@ -430,7 +442,7 @@ describe("Modo Rua · Guias e Ajustes", () => {
     expect(nomes[0]).toBe("Longe da cidadeagora");
     expect(nomes[1]).toBe("Apagão");                                              // sem destaque: a ordem de sempre
     expect(raiz.querySelectorAll(".guia-bt.destaque")).toHaveLength(1);
-    expect(nomes).toHaveLength(10);
+    expect(nomes).toHaveLength(11);
     renderGuias({ ...e, guia: "anoitecer" }, raiz);
     expect(raiz.querySelector(".ctx-selo")).toBeTruthy();
     expect(raiz.querySelector(".passos li").textContent).toMatch(/tempo de carro/);
