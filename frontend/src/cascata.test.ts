@@ -65,6 +65,16 @@ describe("cascata: raízes", () => {
     expect(raizes({ conectividade: ioda("normal") }, AGORA)).toEqual([]);
   });
 
+  it("GPS: interferência em Atenção ou Alerta vira raiz; baixa ou amostra pequena, não", () => {
+    const gps = (nivel: 0 | 1 | 2 | null, faixa: "baixa" | "média" | "alta" | null) => infra({ gps: { avioes: 13, bons: 10, ruins: 3, ignorados: 0,
+      pct: 15.4, nivel, faixa, raio_km: 100, lista: [], fontes: ["adsb.lol"], falhas: [] } });
+    const r = raizes({ infra: gps(2, "alta") }, AGORA).find((x) => x.tipo === "gps")!;
+    expect(r.texto).toBe("Interferência de GPS alta: 3 de 13 aviões perto com posição imprecisa");
+    expect(efeito({ infra: gps(2, "alta") }, "G1")?.faixa).toBe("mobilidade");
+    expect(raizes({ infra: gps(0, "baixa") }, AGORA).some((x) => x.tipo === "gps")).toBe(false);
+    expect(raizes({ infra: gps(null, null) }, AGORA).some((x) => x.tipo === "gps")).toBe(false);
+  });
+
   it("chuva: forte nas próximas 6 h e alagamento medido", () => {
     const t = tempoCard();
     t.serie = t.serie.map((h) => (Date.parse(h.t) === AGORA + 2 * H ? { ...h, chuva: 25 } : h));

@@ -842,6 +842,24 @@ export interface InfraCard extends CardBlocos {
   alimentos?: Alimentos | null;
   vias?: Vias | null;
   radar?: RadarTrafego | null;
+  gps?: GpsInterferencia | null;
+  cabos?: CabosSubmarinos | null;
+}
+
+/** Interferencia de GPS pelos avioes ao vivo (app/gps.py, metodo e regua do GPSJam). */
+export interface GpsInterferencia {
+  avioes: number; bons: number; ruins: number; ignorados: number;
+  pct: number | null;              // 100 * (ruins - 1) / avioes; null com menos de 2 avioes
+  nivel: Nivel | null; faixa: "baixa" | "média" | "alta" | null; raio_km: number;
+  lista: { km: number; alt: number | string | null; nacp: number; id: string }[];
+  fontes: string[]; falhas: string[];
+}
+
+/** Cabos submarinos que chegam perto (app/cabos.py, Submarine Cable Map). Contexto: a fonte nao diz se funcionam. */
+export interface CabosSubmarinos {
+  raio_km: number; no_raio: boolean; em_operacao: number;
+  pontos: { id: string; nome: string; pais: string; km: number;
+    cabos: { id: string; nome: string; ano: number | null; planejado: boolean; paises: string[]; nacional: boolean }[] }[];
 }
 
 // Cloudflare Radar (app/radar.py): queda de trafego de internet no estado e nas operadoras

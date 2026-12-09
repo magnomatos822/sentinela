@@ -303,7 +303,7 @@ export interface Fontes { ok: number; total: number; fora: string[] }
 const NOMES: Record<string, string> = {
   ar: "qualidade do ar (CAMS)", calor: "calor", mosquitos: "InfoDengue", respiratorios: "FluNet (OMS)", srag: "SRAG (SIVEP-Gripe)", medicamentos: "BNAFAR",
   surtos: "surtos (OMS)", sismos: "sismos (USGS)", fogo: "incêndios (FIRMS)", rios: "rios (GloFAS)", desastres: "GDACS",
-  chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", clima: "clima histórico (Open-Meteo)", enso: "El Niño (NOAA)", atlantico: "Atlântico tropical (NOAA)",
+  chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", gps: "interferência de GPS (ADS-B)", cabos: "cabos submarinos (TeleGeography)", clima: "clima histórico (Open-Meteo)", enso: "El Niño (NOAA)", atlantico: "Atlântico tropical (NOAA)",
   "economia:mundo": "alimentos no mundo (FAO)", safra: "safra (IBGE)", macro: "Banco Central", cesta: "cesta (IPCA)", pagamentos: "meios de pagamento", cidade: "notícias da cidade", pais: "notícias do país",
   mundo: "notícias do mundo",
   calor_oficial: "protocolo de calor (prefeitura)", chuva_municipal: "estações municipais", ocorrencias: "Defesa Civil municipal",
@@ -311,7 +311,7 @@ const NOMES: Record<string, string> = {
 };
 /** Fontes municipais: so contam onde cobrem o ponto (ou falharam dentro da cobertura). */
 const MUNICIPAIS: Record<string, string[]> = { saude: ["calor_oficial"], riscos: ["chuva_municipal", "ocorrencias", "recursos"],
-  infra: ["radar"] };   // opcionais: so contam onde ativos/cobrem
+  infra: ["radar", "gps", "cabos"] };   // opcionais: so contam onde ativos/cobrem
 const BLOCOS: Record<string, string[]> = {
   saude: ["ar", "calor", "mosquitos", "respiratorios", "srag", "medicamentos", "surtos"], riscos: ["sismos", "fogo", "rios", "desastres", "chuva"],
   infra: ["energia", "agua", "combustivel", "alimentos", "vias"], noticias: ["cidade", "pais", "mundo"],

@@ -95,6 +95,19 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   `asn` juntos (série por operadora só com `geoId`); quedas/anomalias prontas do país como contexto (contam se ativas na
   operadora ou nacionais); entra no diagnóstico do Modo Rua (energia + internet do Radar = apagão regional; só internet =
   guia "sem sinal") e no vigia sem a operadora de casa (no GitHub o IP é da máquina do GitHub);
+  interferência de GPS = bloco `gps` (`app/gps.py`, global): aviões ao vivo da adsb.lol e da adsb.fi (`aeronaves.baixar`)
+  a até `GPS_RAIO_KM` 100 km, cache de 5 min por ponto arredondado a ~10 km; método do GPSJam (gpsjam.org/faq): aviões com
+  NACp < 8 (erro maior que 0,05 NM, abaixo do mínimo da FAA, 14 CFR 91.227) contam como GPS ruim; % = 100 × (ruins − 1) ÷
+  aviões (o −1 evita acusar por um transponder só); régua do GPSJam `GPS_PCT`: < 2 % baixa, 2–10 % média = Atenção,
+  > 10 % alta = Alerta (sem Perigo); só mensagens ADS-B (não MLAT nem TIS-B) e com integridade declarada (SIL > 0, porque
+  GPS sem certificação informa NACp baixo sempre); menos de 2 aviões = amostra pequena, sem nível. Diferente do GPSJam
+  (24 h por hexágono), é o retrato de agora; avião no alto sente mais que o chão e a fonte não diz a causa. Em Atenção
+  ou Alerta vira raiz `gps` em `cascata.ts` (efeito G1);
+  cabos submarinos = bloco `cabos` (`app/cabos.py`, global, contexto sem nível): Submarine Cable Map da TeleGeography
+  (CC BY-NC-SA 3.0; `api/v3/landing-point/landing-point-geo.json` inteiro, recorte no servidor, e `landing-point/{id}.json`
+  por ponto, cache de 30 dias em disco); pontos de chegada a até `CABOS_RAIO_KM` 300 km (no máximo 3), senão o mais
+  próximo com a distância; cada cabo com ano, se é previsto e os países que liga; a fonte não diz se o cabo funciona,
+  então com queda medida no Radar o bloco só lembra que a causa pode ser outra;
   só Brasil: energia = carga verificada × programada do ONS da UF — UFs sem série usam o subsistema — com alerta só
   para queda repentina frente à programada (apagão regional) e energia armazenada do subsistema; quedas registradas =
   bloco `quedas`, interrupção de carga do ONS (dados abertos `interrupcao_carga`, CSV de ~0,8 MB com todo corte desde 2007:
@@ -196,7 +209,7 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   espacial, que não é queda de rede); chuva (aviso do INMET que `atinge` o ponto com evento Tempestade, Chuvas Intensas ou
   Acumulado de Chuva — vocabulário fechado, comparação exata —, chuva ≥ 10 mm/h nas próximas 6 h no Open-Meteo ou
   alagamento no TomTom); desordem (notícias da cidade, ≥ 3 veículos em 6 h, como o Modo Rua); transporte (notícia de
-  greve em 12 h). Cada regra (`REGRAS`) tem faixa, horizonte (agora, ao anoitecer pelo pôr do sol do card Tempo, horas
+  greve em 12 h); GPS (bloco `gps` do card infra em Atenção ou Alerta). Cada regra (`REGRAS`) tem faixa, horizonte (agora, ao anoitecer pelo pôr do sol do card Tempo, horas
   após a queda, na hora da chuva), `evidencia` (forte/moderada/fraca) e `base`; efeito é **Confirmado** quando outra fonte
   mede o efeito (ex.: internet caída depois da energia), senão **Provável**; regra fraca só aparece com a raiz
   confirmada por 2+ sinais; aviso oficial que prevê o efeito (riscos publicados pelo INMET por evento e severidade:
@@ -321,4 +334,7 @@ o apagão de 15/08/2023, a NT 138/2022 do Ministério da Saúde e relatos de imp
 - **C3 leptospirose** (forte): Ministério da Saúde, NT 138/2022 — 1 a 30 dias após a exposição, em geral 5 a 14.
 - **D1 ônibus recolhidos** (moderada): relatos de Natal 2023, Fortaleza 2018, Porto Velho 2025.
 - **D3 noite** (moderada): Doleac e Sanders 2015.
+- **G1 GPS errado** (moderada): EASA SIB 2022-02 (boletim de segurança sobre bloqueio e falsificação de GNSS, revisado
+  desde 2022); em 10/2023 o exército de Israel anunciou o bloqueio de GPS no norte do país, e aplicativos de mapa
+  passaram a mostrar usuários em Beirute ou no Cairo (imprensa). O efeito no chão depende da distância do bloqueador.
 - **T1 greve** (forte): Anderson 2014, AER — greve de transporte em Los Angeles, +47 % de atraso nas vias expressas.

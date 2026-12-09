@@ -320,6 +320,16 @@ RAIOS_NIVEL_KM = (20, 10, 5)            # raio a ate isso: atencao / alerta / pe
 RAIOS_VINDO_KM = 50                     # celula a ate isso vindo para voce: atencao
 RAIOS_ETA_MIN = (60, 30)                # chegada em ate isso: alerta / (forte com salto) perigo
 TOMTOM_KEY = os.environ.get("TOMTOM_KEY") or ""   # vias (TomTom Traffic Incidents, chave gratuita); vazio = bloco inativo
+# Interferencia de GPS (app/gps.py): metodo do GPSJam (gpsjam.org/faq) sobre os avioes ao vivo da adsb.lol/adsb.fi
+GPS_RAIO_KM = 100                     # avioes a ate isso do usuario (o GPSJam usa hexagonos de ~40 km por 24 h)
+GPS_NACP_MIN = 8                      # NACp < 8 = posicao pior que 0,05 NM: abaixo do minimo da FAA (14 CFR 91.227)
+GPS_PCT = (2, 10, None)               # % de avioes com GPS ruim: regua do GPSJam (2-10% media, >10% alta; sem Perigo)
+GPS_MIN_AVIOES = 2                    # o GPSJam esconde hexagono com 1 aviao ou menos
+GPS_CACHE_S = 300
+# Cabos submarinos (app/cabos.py): Submarine Cable Map (TeleGeography, CC BY-NC-SA 3.0)
+CABOS_CACHE_S = 30 * 86400            # a malha muda devagar (cabo novo leva anos)
+CABOS_RAIO_KM = 300                   # pontos de chegada perto do usuario
+CABOS_PONTOS = 3                      # no maximo tantos pontos; sem nenhum no raio, o mais proximo
 VIAS_RAIO_KM = 10                     # ocorrencias de transito a ate isso do usuario
 VIAS_NOVAS_H = 6                      # interdicao que comecou ha ate isso conta como nova...
 VIAS_NOVAS_MIN = 3                    # ...e tantas novas -> amarelo (as antigas, ex.: obras, sao contexto); alagamento -> amarelo

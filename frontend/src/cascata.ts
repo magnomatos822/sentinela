@@ -34,10 +34,11 @@ export const FAIXAS: { chave: Faixa; titulo: string }[] = [
 ];
 
 export type Evidencia = "forte" | "moderada" | "fraca";
-export type TipoRaiz = "energia" | "internet" | "chuva" | "desordem" | "transporte";
+export type TipoRaiz = "energia" | "internet" | "chuva" | "desordem" | "transporte" | "gps";
 
 const NOME_RAIZ: Record<TipoRaiz, string> = {
   energia: "queda de energia", internet: "queda de internet", chuva: "chuva forte", desordem: "desordem", transporte: "greve no transporte",
+  gps: "interferência de GPS",
 };
 
 /** Falha medida por uma fonte existente. `sinais` = quantos sinais independentes a confirmam. */
@@ -149,6 +150,13 @@ export function raizes(c: Cards, agora: number): Raiz[] {
     lista.push({ tipo: "internet", texto: ioda.length ? `Queda de internet em ${ioda.map((r) => r.nome).join(", ")}` : "Queda de tráfego de internet na região",
       fonte: [ioda.length ? "IODA" : null, radarQueda ? "Cloudflare Radar" : null].filter(Boolean).join(" e "), card: "conectividade",
       inicio: Number.isNaN(desde) ? null : desde, sinais: (ioda.length ? 1 : 0) + (radarQueda ? 1 : 0) });
+  }
+
+  // GPS: avioes com posicao imprecisa perto (ADS-B, regua do GPSJam; o nivel vem do backend)
+  const gps = infra?.gps;
+  if (gps?.nivel && gps.nivel >= 1) {
+    lista.push({ tipo: "gps", texto: `Interferência de GPS ${gps.faixa ?? ""}: ${gps.ruins} de ${gps.avioes} aviões perto com posição imprecisa`,
+      fonte: "ADS-B (adsb.lol)", card: "conectividade", inicio: null, sinais: 1 });
   }
 
   // chuva: aviso do INMET que atinge o ponto, chuva forte agora ou nas proximas horas (Open-Meteo) e alagamento medido (TomTom)
@@ -276,6 +284,11 @@ export const REGRAS: Regra[] = [
   // I: internet
   { id: "I2", raizes: ["internet"], faixa: "servicos", evidencia: "fraca", base: "dedução (sem estudo específico)",
     texto: "Alertas e avisos que chegam pela internet podem não chegar.", acao: "Ligue um rádio AM/FM; SMS continua funcionando.", quando: agoraH },
+
+  // G: interferencia de GPS
+  { id: "G1", raizes: ["gps"], faixa: "mobilidade", evidencia: "moderada", base: "EASA SIB 2022-02; Israel 10/2023 (bloqueio anunciado pelo exército)",
+    texto: "O GPS do celular e do carro pode mostrar a posição errada ou pular de lugar.",
+    acao: "Confira a rota pelas placas e ruas; tenha o caminho anotado ou um mapa salvo.", quando: agoraH },
 
   // C: chuva forte / alagamento. Os riscos que o INMET publica (modelo fixo por evento e severidade) dao base oficial.
   { id: "C1", raizes: ["chuva"], faixa: "mobilidade", evidencia: "forte", base: "CIRA/Colorado State 1996–2023; Han e Sharif 2021",

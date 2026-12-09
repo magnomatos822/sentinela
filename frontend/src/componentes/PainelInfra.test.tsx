@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { infraCard, saudeCard } from "../teste/blocos";
 import { PainelConectividade } from "./PainelConectividade";
-import { BlocoAlimentos, BlocoCombustivel, BlocoQuedas, BlocoRadar, BlocoServicos, BlocoVias, PainelInfra, dataHoraOns, duracao } from "./PainelInfra";
+import { BlocoAlimentos, BlocoCabos, BlocoCombustivel, BlocoGps, BlocoQuedas, BlocoRadar, BlocoServicos, BlocoVias, PainelInfra, dataHoraOns, duracao } from "./PainelInfra";
 import { servicosEmCrise } from "../servicos";
 import type { Combustivel, OcorrenciaVia, QuedaEnergia } from "../tipos";
 import { waitFor } from "@testing-library/react";
@@ -225,5 +225,35 @@ describe("Quedas de energia registradas (ONS)", () => {
     expect(bloco.querySelector(".bloco-selo")?.textContent).toMatch(/Atenção/);
     expect(container.textContent?.toLowerCase()).toContain("queda de energia de 54 mw em ceará em 26/11 16:35");
     expect(screen.getByText(/deixa o card em Atenção por 24 h depois de publicada \(início nas últimas 48 h\)/)).toBeTruthy();
+  });
+
+  const gps = { avioes: 13, bons: 10, ruins: 3, ignorados: 1, pct: 15.4, nivel: 2 as const, faixa: "alta" as const, raio_km: 100,
+    lista: [{ km: 12, alt: 35000, nacp: 0, id: "TAM3054" }], fontes: ["adsb.lol", "adsb.fi"], falhas: [] };
+
+  it("GPS: porcentagem e faixa do GPSJam, aviões afetados e selo pelo nível do backend", () => {
+    const { container } = render(<ProvedorJanela><PainelInfra dados={{ ...infraCard(), gps, niveis: { gps: 2 } }} erro={null} /></ProvedorJanela>);
+    const bloco = container.querySelector("#bloco-infra-gps")!;
+    expect(bloco.querySelector("summary")?.textContent).toContain("Interferência de GPS (aviões, ADS-B)");
+    expect(bloco.classList.contains("bloco-anormal")).toBe(true);
+    expect(bloco.querySelector(".aqi-num")?.textContent).toBe("15,4%");
+    expect(screen.getByText("Interferência alta")).toBeTruthy();
+    expect(screen.getByText("TAM3054: 12 km, 10.668 m, precisão 0 (normal ≥ 8)")).toBeTruthy();
+    cleanup();
+    render(<BlocoGps g={{ ...gps, avioes: 1, ruins: 0, bons: 1, pct: null, nivel: null, faixa: null, lista: [] }} />);
+    expect(screen.getByText("Menos de 2 aviões com ADS-B a até 100 km agora: não dá para avaliar.")).toBeTruthy();
+  });
+
+  it("cabos: países ligados em português, ano, previsto e aviso quando a internet cai", () => {
+    const c = { raio_km: 300, no_raio: true, em_operacao: 2, pontos: [{ id: "fortaleza-brazil", nome: "Fortaleza, Brazil", pais: "Brazil", km: 4,
+      cabos: [{ id: "x", nome: "Cabo X", ano: 2028, planejado: true, paises: [], nacional: true },
+        { id: "ellalink", nome: "EllaLink", ano: 2021, planejado: false, paises: ["Cape Verde", "Portugal"], nacional: false }] }] };
+    render(<BlocoCabos c={c} quedaInternet />);
+    expect(screen.getByText("Fortaleza, Brazil · 4 km")).toBeTruthy();
+    expect(screen.getByText("EllaLink (2021): liga a Cabo Verde, Portugal")).toBeTruthy();
+    expect(screen.getByText("Cabo X (previsto para 2028): só dentro do país")).toBeTruthy();
+    expect(screen.getByText(/^Há queda de tráfego de internet na região agora/)).toBeTruthy();
+    cleanup();
+    const { container } = render(<ProvedorJanela><PainelInfra dados={{ ...infraCard(), cabos: c }} erro={null} /></ProvedorJanela>);
+    expect(container.querySelector("#bloco-infra-cabos")?.classList.contains("bloco-anormal")).toBe(false);   // contexto: sem selo
   });
 });

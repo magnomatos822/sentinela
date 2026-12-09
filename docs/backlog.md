@@ -93,3 +93,12 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   - **Sobre-elevação do nível médio** (ressaca persistente medida): pediria a média de ~30 dias do próprio marégrafo
     (um mês de leituras de minuto). Parte futura, se o usuário quiser.
 
+- **Fontes do Monitor the Situation (monitor-the-situation.com, avaliadas em 08/12/2026).** Mapa mundial de notícias e
+  OSINT; quase todas as fontes dele já estavam no Sentinela (USGS, GDACS, FIRMS, Cloudflare Radar, RainViewer, ADS-B,
+  aisstream). Entraram: **interferência de GPS** (método e régua do GPSJam, calculada dos aviões que já recebemos da
+  adsb.lol/adsb.fi, sem dependência nova; o arquivo diário do GPSJam, `gpsjam.org/data/AAAA-MM-DD-h3_4.csv`, responde,
+  mas exige converter hexágonos H3) e **cabos submarinos** (Submarine Cable Map). Ficaram de fora: NHC da NOAA (só
+  Atlântico Norte e Pacífico Leste; o GDACS já cobre ciclones no mundo), NASA GIBS (camadas de imagem de satélite, sem
+  chave; candidato a camada de mapa), nota de confiança das notícias por número de fontes (ideia de tela, candidata no
+  card Notícias); Flightradar24 e Yahoo Finance (pagos ou sem licença aberta); rótulos de aviões militares e formações
+  navais (estimativa, fora do propósito).

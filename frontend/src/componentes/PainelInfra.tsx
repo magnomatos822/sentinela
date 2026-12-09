@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useServicosPerto } from "../api";
 import { useJanela } from "../janela";
 import { servicosEmCrise } from "../servicos";
-import type { Agua, Alimentos, Combustivel, Conectividade, Energia, InfraCard, Ponto, QuedaEnergia, QuedasEnergia, RadarTrafego, SaudeCard, Vias } from "../tipos";
+import type { Agua, Alimentos, CabosSubmarinos, Combustivel, Conectividade, Energia, GpsInterferencia, InfraCard, Ponto, QuedaEnergia, QuedasEnergia, RadarTrafego, SaudeCard, Vias } from "../tipos";
 import { MapaVias, classeVia } from "./MapaVias";
 import { Atencao, Bloco, idBloco } from "./blocosAmbiente";
 import { nomeProprio } from "./PainelSaude";
@@ -389,6 +389,65 @@ export function BlocoRadar({ r, agora }: { r: RadarTrafego; agora: number }) {
   );
 }
 
+/** Interferencia de GPS: avioes com posicao imprecisa no circulo, pela regua do GPSJam (nivel vem do backend). */
+export function BlocoGps({ g }: { g: GpsInterferencia }) {
+  const faixa = g.faixa ? `Interferência ${g.faixa}` : "Amostra pequena";
+  return (
+    <>
+      <div className="aqi-cab">
+        <span className="aqi-num">{g.pct != null ? `${g.pct.toFixed(1).replace(".", ",")}%` : "—"}</span>
+        <span className="amb-txt">{faixa}</span>
+        <span className="fraco">{`${g.ruins} de ${g.avioes} avião(ões) a até ${g.raio_km} km com GPS impreciso agora`}</span>
+      </div>
+      {g.pct == null && <div className="amb-na">{`Menos de 2 aviões com ADS-B a até ${g.raio_km} km agora: não dá para avaliar.`}</div>}
+      {g.lista.length > 0 && (
+        <ul className="amb-lista">
+          {g.lista.map((a) => <li key={a.id}>{`${a.id}: ${a.km} km, ${typeof a.alt === "number" ? `${Math.round(a.alt * 0.3048).toLocaleString("pt-BR")} m` : "no solo"}, precisão ${a.nacp} (normal ≥ 8)`}</li>)}
+        </ul>
+      )}
+      {g.falhas.length > 0 && <div className="fraco">{`Fora agora: ${g.falhas.join("; ")}.`}</div>}
+      <div className="fraco">{"Cada avião informa a precisão da própria posição (NACp); abaixo de 8 conta como GPS ruim (mínimo da FAA para ADS-B). "
+        + "Porcentagem e faixas do GPSJam: (ruins − 1) ÷ aviões; até 2% baixa, 2–10% média (Atenção), acima de 10% alta (Alerta). "
+        + "É o retrato de agora; avião no alto sente mais que o chão, e a fonte não diz a causa (bloqueio, falsificação ou defeito). "
+        + `Só ADS-B com integridade declarada; ${g.ignorados} ignorado(s). Dados: ${g.fontes.join(" e ") || "adsb.lol"}.`}</div>
+    </>
+  );
+}
+
+const PAISES: Record<string, string> = { Brazil: "Brasil", "United States": "Estados Unidos", Portugal: "Portugal", Spain: "Espanha",
+  "Cape Verde": "Cabo Verde", Angola: "Angola", Cameroon: "Camarões", Morocco: "Marrocos", Mauritania: "Mauritânia",
+  "French Guiana": "Guiana Francesa", Suriname: "Suriname", Colombia: "Colômbia", Argentina: "Argentina", Uruguay: "Uruguai",
+  Chile: "Chile", Peru: "Peru", Mexico: "México", Venezuela: "Venezuela", Bermuda: "Bermudas", "Puerto Rico": "Porto Rico",
+  "Dominican Republic": "República Dominicana", "Costa Rica": "Costa Rica", Guatemala: "Guatemala", Ecuador: "Equador",
+  France: "França", "United Kingdom": "Reino Unido", Italy: "Itália", Nigeria: "Nigéria", "South Africa": "África do Sul",
+  Senegal: "Senegal", Ireland: "Irlanda", Canada: "Canadá", Japan: "Japão", China: "China", India: "Índia" };
+const pais = (p: string) => PAISES[p] ?? p;
+
+/** Cabos submarinos que chegam perto: de onde vem a internet da regiao. Contexto, sem nivel. */
+export function BlocoCabos({ c, quedaInternet }: { c: CabosSubmarinos; quedaInternet: boolean }) {
+  return (
+    <>
+      <div className="aqi-cab">
+        <span className="aqi-num">{c.em_operacao}</span>
+        <span className="fraco">{c.no_raio ? `cabo(s) submarino(s) em operação chegam a até ${c.raio_km} km de você` : "nenhum cabo chega perto; o ponto de chegada mais próximo:"}</span>
+      </div>
+      {quedaInternet && <div className="amb-txt">Há queda de tráfego de internet na região agora. A fonte dos cabos não informa rompimento: a causa pode ser outra.</div>}
+      {c.pontos.map((p) => (
+        <section key={p.id} aria-label={`Cabos em ${p.nome}`}>
+          <div className="rot">{`${p.nome} · ${p.km} km`}</div>
+          <ul className="amb-lista">
+            {p.cabos.map((x) => (
+              <li key={x.id}>{`${x.nome}${x.ano ? ` (${x.planejado ? "previsto para " : ""}${x.ano})` : ""}: `
+                + (x.paises.length ? `liga a ${x.paises.map(pais).join(", ")}` : x.nacional ? "só dentro do país" : "sem outro ponto informado")}</li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <div className="fraco">Submarine Cable Map (TeleGeography, CC BY-NC-SA 3.0): onde cada cabo chega e o que liga; não diz se está funcionando. Queda medida fica com o Cloudflare Radar e a IODA. Informativo: não muda o nível do card.</div>
+    </>
+  );
+}
+
 type Peca = { chave: string; el: ReactNode };   // chave = bloco do backend (niveis, motivos_bloco)
 
 /** Blocos do card em posicao fixa (ISA-101); o anormal ganha selo e abre sozinho. `internet` vem do PainelConectividade. */
@@ -418,6 +477,11 @@ export function PainelInfra({ dados, erro, internet }: { dados: InfraCard | null
     { chave: "alimentos", el: <Bloco key="alimentos" titulo="Preço dos alimentos (IBGE)" erro={e.alimentos} fechado>{dados.alimentos && <BlocoAlimentos a={dados.alimentos} />}</Bloco> },
     ...(dados.radar && (dados.radar.cobertura || e.radar) ? [{ chave: "radar",
       el: <Bloco key="radar" titulo="Quedas de internet (Cloudflare Radar)" erro={e.radar} classe="largo" nivel={nv("radar")} id={id("radar")}><BlocoRadar r={dados.radar} agora={agora} /></Bloco> }] : []),
+    ...(dados.gps || e.gps ? [{ chave: "gps",
+      el: <Bloco key="gps" titulo="Interferência de GPS (aviões, ADS-B)" erro={e.gps} classe="largo" nivel={nv("gps")} id={id("gps")}>{dados.gps && <BlocoGps g={dados.gps} />}</Bloco> }] : []),
+    ...(dados.cabos || e.cabos ? [{ chave: "cabos",
+      el: <Bloco key="cabos" titulo="Cabos submarinos de internet" erro={e.cabos} classe="largo" fechado id={id("cabos")}>{dados.cabos && <BlocoCabos c={dados.cabos}
+        quedaInternet={!!dados.radar?.ativo && (!!dados.radar.estado_trafego?.queda || (dados.radar.operadoras ?? []).some((o) => o.queda))} />}</Bloco> }] : []),
     { chave: "vias", el: <Bloco key="vias" titulo="Vias e trânsito (TomTom)" erro={e.vias} classe="largo" nivel={nv("vias")} id={id("vias")}>{vi && <BlocoVias v={vi} centro={{ lat: dados.lat, lon: dados.lon }} />}</Bloco> },
     { chave: "servicos", el: <Bloco key="servicos" titulo="Abastecimento perto de você" classe="largo"><BlocoServicos centro={{ lat: dados.lat, lon: dados.lon }} /></Bloco> },
   ];
@@ -434,7 +498,8 @@ export function PainelInfra({ dados, erro, internet }: { dados: InfraCard | null
             uma perturbação que atinge vários estados aparece uma vez, com todos eles; queda no seu estado deixa em Atenção
             nas 24 h depois de publicada; região e país são contexto);
             reservatórios pelo SAR da ANA (medição diária, data em cada linha); combustível pelo levantamento semanal da ANP;
-            alimentos pelo IPCA mensal do IBGE; trânsito pelo TomTom; estabelecimentos pelo OpenStreetMap.
+            alimentos pelo IPCA mensal do IBGE; interferência de GPS pela precisão que os aviões informam no ADS-B (adsb.lol e adsb.fi, régua do GPSJam);
+            cabos submarinos pelo Submarine Cable Map (TeleGeography); trânsito pelo TomTom; estabelecimentos pelo OpenStreetMap.
           </div>
         </Bloco>
       </div>

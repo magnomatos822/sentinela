@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import ambiente, cache, config, local, radar
+from . import ambiente, cabos, cache, config, gps, local, radar
 from .config import (AMARELO, ANA_CACHE_S, VIAS_CACHE_S, VIAS_NOVAS_H, VIAS_NOVAS_MIN, VIAS_RAIO_KM, ANP_ALTA_PCT, ANP_PAGINA, ANP_SEMANAS, IPCA_MESES, OSM_CACHE_S, OSM_RAIO_M, ANA_MEDICAO_VELHA_DIAS, ANA_RAIO_KM, ANA_TENDENCIA_DIAS, ANA_VOLUME_BAIXO_PCT, INFRA_CACHE_S,
                      JANELAS, ONS_CARGA_QUEDA, ONS_CARGA_QUEDA_H, ONS_CARGA_RAZAO, ONS_EAR_BAIXA_PCT, ONS_EAR_CACHE_S,
                      ONS_PARADO_H, ONS_QUEDAS_ATRASO_H, ONS_QUEDAS_CACHE_S, QUEDAS_ATENCAO_H, QUEDAS_ESTADO_DIAS, QUEDAS_LISTA, QUEDAS_MEDIA_ANOS,
@@ -655,7 +655,7 @@ def motivos_por_bloco(r):
     """Fonte unica dos motivos, por bloco (a mesma chave de BLOCOS); `avaliar` so junta."""
     return {"energia": motivos_energia(r.get("energia")), "quedas": motivos_quedas(r.get("quedas")), "agua": motivos_agua(r.get("agua")),
             "combustivel": motivos_combustivel(r.get("combustivel")), "vias": motivos_vias(r.get("vias")),
-            "radar": radar.motivos(r.get("radar"))}
+            "radar": radar.motivos(r.get("radar")), "gps": gps.motivos(r.get("gps"))}
 
 
 def avaliar(r):
@@ -663,7 +663,9 @@ def avaliar(r):
 
 
 BLOCOS = {"energia": energia, "quedas": quedas, "agua": agua, "combustivel": combustivel, "alimentos": alimentos, "vias": vias,
-          "radar": radar.trafego}   # queda de trafego de internet no estado e nas operadoras (Cloudflare Radar)
+          "radar": radar.trafego,   # queda de trafego de internet no estado e nas operadoras (Cloudflare Radar)
+          "gps": gps.interferencia,  # interferencia de GPS pelos avioes ao vivo (metodo do GPSJam)
+          "cabos": cabos.cabos}      # cabos submarinos que chegam perto (contexto, sem nivel)
 
 
 def para_ponto(lat, lon, janela="24h"):

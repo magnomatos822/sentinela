@@ -43,6 +43,9 @@ def db_temporario(tmp_path, monkeypatch):
     from app import srag
     monkeypatch.setattr(srag, "http_get", sem_arquivo)             # SIVEP-Gripe so com fake (test_srag.py)
     monkeypatch.setattr(srag, "_abrir", sem_arquivo)
+    from app import cabos, gps
+    monkeypatch.setattr(gps, "_avioes", sem_arquivo)               # interferencia de GPS so com fake (test_gps.py)
+    monkeypatch.setattr(cabos, "get_json", sem_arquivo)            # cabos submarinos so com fake (test_gps.py)
     from app import conectividade
     get_json_real = conectividade.get_json
 

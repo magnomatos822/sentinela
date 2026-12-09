@@ -743,6 +743,8 @@ class InfraCard(CardBlocos):
     alimentos: Optional[Alimentos] = None
     vias: Optional[Vias] = None
     radar: Optional[dict] = None            # queda de trafego de internet no estado/operadoras (app/radar.py)
+    gps: Optional[dict] = None              # interferencia de GPS pelos avioes ao vivo (app/gps.py)
+    cabos: Optional[dict] = None            # cabos submarinos que chegam perto (app/cabos.py, contexto)
 
 
 class LugarServico(BaseModel):
