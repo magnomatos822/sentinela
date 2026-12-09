@@ -179,3 +179,21 @@ def test_desordem_e_protesto_confirmados_por_varios_veiculos():
     assert d["situacao"] == "protesto" and "protesto" in d["guias"]
     assert d["condicoes"] == [{"tipo": "protesto", "nivel": AMARELO, "veiculos": 3,
                                "ruas": ["Av. Duque de Caxias → Rua Senador Pompeu", "Via fechada"]}]
+
+
+def test_interferencia_de_gps_avisa_sem_mudar_para_onde_ir():
+    g = {"nivel": AMARELO, "faixa": "média", "ruins": 2, "avioes": 22, "raio_km": 100}
+    d = rua.diagnostico(energia={"cobertura": True}, regional=IODA_OK, avisos_ativos=[], cidade={"itens": []}, serie=[], agora=AGORA,
+                        fogo=SEM_FOGO, gps=g)
+    assert d["situacao"] == "gps" and d["frase"] == "Interferência de GPS na região: a posição do celular pode estar errada."
+    assert d["guias"] == ["gps"] and d["condicoes"] == [{"tipo": "gps", "nivel": AMARELO, "t": None}]
+    assert d["itens"][0]["texto"] == "Interferência de GPS média na região: 2 de 22 aviões a até 100 km com posição imprecisa"
+    # junto de uma crise de verdade, a frase e a da crise; o GPS continua como condicao e guia
+    d = rua.diagnostico(energia=ENERGIA_QUEDA, regional=IODA_OK, avisos_ativos=[], cidade={"itens": []}, serie=[], agora=AGORA,
+                        fogo=SEM_FOGO, gps=g)
+    assert d["situacao"] == "queda_energia" and "gps" in d["guias"] and ("gps", AMARELO) in [(c["tipo"], c["nivel"]) for c in d["condicoes"]]
+    # baixa ou amostra pequena: nada
+    for g0 in ({"nivel": VERDE, "faixa": "baixa"}, {"nivel": None}, None):
+        d = rua.diagnostico(energia={"cobertura": True}, regional=IODA_OK, avisos_ativos=[], cidade={"itens": []}, serie=[], agora=AGORA,
+                            fogo=SEM_FOGO, gps=g0)
+        assert d["situacao"] == "normal" and "gps" not in d["guias"]

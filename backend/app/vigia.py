@@ -4,7 +4,7 @@ Roda no GitHub Actions (.github/workflows/vigia.yml) a cada 30 min, sem Docker, 
     python -m app.vigia --publicar          # FIREBASE_SA_JSON e VIGIA_SITE no ambiente
     python -m app.vigia --saida <pasta>     # so grava vigia.bin (teste)
 Confere so o que responde "o que aconteceu?" no ponto da casa: energia (ONS), internet regional (IODA), avisos
-oficiais que atingem a casa, noticias de crise da cidade e chuva forte prevista. Cifra com CRISE_SENHA e o sal da
+oficiais que atingem a casa, noticias de crise da cidade, chuva forte prevista e interferencia de GPS. Cifra com CRISE_SENHA e o sal da
 instalacao (CRISE_SAL, o mesmo de /data/crise_sal: o celular reaproveita a chave lembrada) no formato v2 (gzip +
 AES-GCM, binario) e publica vigia.bin num segundo site do Firebase Hosting pela API REST (app/firebase_hosting.py). A pagina crise/public/rua/ usa o mais novo entre o retrato da
 casa e o vigia.
@@ -19,7 +19,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from . import ambiente, avisos, config, conectividade, crise, firebase_hosting, infraestrutura, noticias, radar, rua, tempo
+from . import ambiente, avisos, config, conectividade, crise, firebase_hosting, gps, infraestrutura, noticias, radar, rua, tempo
 
 CABECALHOS = [{"glob": "**", "headers": {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-cache",
                                           "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer"}}]
@@ -43,6 +43,7 @@ def montar(lat, lon, agora=None):
         "radar": lambda: radar.trafego(lat, lon, incluir_casa=False),   # opcional: secret CLOUDFLARE_RADAR_TOKEN
         # incendio: no GitHub nao ha FIRMS_MAP_KEY, entao so o SIPAM (Brasil, sem chave); fora do Brasil fica "nao conferido"
         "fogo": lambda: ambiente.fogo(lat, lon),
+        "gps": lambda: gps.interferencia(lat, lon),   # avioes ADS-B (adsb.lol/adsb.fi, sem chave)
     }
     with ThreadPoolExecutor(len(tarefas)) as ex:
         fut = {k: ex.submit(_seguro, f) for k, f in tarefas.items()}
@@ -51,7 +52,7 @@ def montar(lat, lon, agora=None):
     diag = rua.diagnostico(energia=r["energia"], regional=r["regional"],
                            avisos_ativos=[{**a, "fonte": av.get("fonte")} for a in av.get("ativos") or [] if a.get("atinge")] if av else None,
                            cidade=r["cidade"], serie=(r["tempo"] or {}).get("serie"), agora=agora, radar=r["radar"],
-                           fogo=r["fogo"])
+                           fogo=r["fogo"], gps=r["gps"])
     return {"versao": 1, "escala": config.ESCALA, "origem": "vigia", "gerado": (agora or datetime.now(timezone.utc)).isoformat(), "diagnostico": diag}
 
 

@@ -24,7 +24,7 @@ export const FILTROS = [
   ["farmacia", "Farmácia", ["farmacia"]], ["posto", "Posto", ["posto"]], ["transporte", "Transporte", ["estacao", "terminal"]],
   ["bombeiros", "Bombeiros", ["bombeiros"]],
 ];
-const ICONE_GUIA = { apagao: "raio", transporte: "onibus", anoitecer: "lua", chuva: "chuva", incendio: "bombeiros", desordem: "escudo", protesto: "atencao", calor: "calor", sem_sinal: "semSinal", acesso_rural: "carro" };
+const ICONE_GUIA = { apagao: "raio", transporte: "onibus", anoitecer: "lua", chuva: "chuva", incendio: "bombeiros", desordem: "escudo", protesto: "atencao", calor: "calor", sem_sinal: "semSinal", gps: "bussola", acesso_rural: "carro" };
 
 // --- utilitarios -------------------------------------------------------------------------------------------------
 export function el(tag, classe, texto) {
@@ -496,9 +496,13 @@ export function renderNavegacao(e, raiz) {
   raiz.appendChild(painel);
   const info = el("div", "navegacao-info");
   info.appendChild(tile("A pé", duracao(minutosAPe(kmDestino)), "em linha reta; pelas ruas costuma ser mais", "local"));
-  info.appendChild(e.precisao
-    ? tile("GPS", `±${Math.round(e.precisao)} m`, e.precisao > 100 ? "impreciso: vá para céu aberto" : "precisão da posição agora", "sinal", e.precisao > 100 ? "n1" : "")
-    : tile("GPS", "—", "esperando a precisão", "sinal"));
+  // interferencia de GPS na regiao (avioes ADS-B): o celular pode informar boa precisao numa posicao falsa
+  const gpsRuim = gpsInterferido(escolherDiagnostico((e.r && e.r.rua) || {}, e.vigia).d);
+  info.appendChild(gpsRuim
+    ? tile("GPS", e.precisao ? `±${Math.round(e.precisao)} m` : "—", "interferência de GPS na região: confira por placas e ruas", "sinal", "n1")
+    : e.precisao
+      ? tile("GPS", `±${Math.round(e.precisao)} m`, e.precisao > 100 ? "impreciso: vá para céu aberto" : "precisão da posição agora", "sinal", e.precisao > 100 ? "n1" : "")
+      : tile("GPS", "—", "esperando a precisão", "sinal"));
   raiz.appendChild(info);
 
   // 2) rota pelas ruas: precisa de internet

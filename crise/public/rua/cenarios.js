@@ -43,6 +43,9 @@ export const FICHAS = {
     acao: "Use SMS e ligação: este app funciona sem internet." },
   sem_rede: { prioridade: 9, modificador: true, titulo: "Aparelho sem internet", guia: "sem_sinal", icone: "semSinal",
     acao: "Tudo aqui funciona offline; dados da casa da última sincronização." },
+  // interferencia de GPS perto da casa (avioes ADS-B, regua do GPSJam): nao muda para onde ir, avisa que a posicao engana
+  gps: { prioridade: 9, modificador: true, titulo: "Interferência de GPS na região", guia: "gps", icone: "bussola",
+    acao: "A posição do celular pode estar errada: confira por placas e nomes de rua." },
   rural: { prioridade: 9, modificador: true, titulo: "Área rural", guia: "acesso_rural", icone: "carro",
     acao: "Apoios distantes: conte o tempo de carro e saia com tanque e bateria." },
 };
@@ -71,6 +74,9 @@ export function condicoesDoDiagnostico(d) {
     saida.push({ tipo: "sem_internet", nivel: 1 });
   return saida;
 }
+
+/** Interferencia de GPS em Atencao ou mais no diagnostico (da casa ou do vigia): a posicao do aparelho pode enganar. */
+export const gpsInterferido = (d) => condicoesDoDiagnostico(d).find((c) => c.tipo === "gps" && (c.nivel ?? 0) >= 1) || null;
 
 /** Minutos ate a distancia no modo do contexto (rural = carro). */
 export const minutosPara = (km, ctx) => (ajustesContexto(ctx).rural ? minutosVeiculo(km) : minutosAPe(km));

@@ -14,7 +14,7 @@ const CALOR_OFICIAL_GUIA = 3;
 
 /** Guias para as falhas medidas agora, na ordem de GUIAS_PAINEL. Mesmas regras das fichas do Modo Rua (cenarios.js):
  *  energia -> Apagao; internet sozinha -> Sem internet; chuva -> Chuva; desordem/protesto (a mesma raiz) -> os dois;
- *  greve -> Transporte; calor forte ou protocolo municipal -> Calor; fumaca provavel -> Incendio. */
+ *  greve -> Transporte; calor forte ou protocolo municipal -> Calor; fumaca provavel -> Incendio; interferencia de GPS -> GPS. */
 export function procedimentos(cadeia: Cadeia, c: Cards): Procedimento[] {
   const raiz = Object.fromEntries(cadeia.raizes.map((r) => [r.tipo, r]));
   const motivos: Partial<Record<GuiaPainel, { motivo: string; card: string }>> = {};
@@ -26,6 +26,7 @@ export function procedimentos(cadeia: Cadeia, c: Cards): Procedimento[] {
     motivos.protesto = { motivo: raiz.desordem.texto, card: raiz.desordem.card };
   }
   if (raiz.transporte) motivos.transporte = { motivo: raiz.transporte.texto, card: raiz.transporte.card };
+  if (raiz.gps) motivos.gps = { motivo: raiz.gps.texto, card: raiz.gps.card };
   const s = c.saude?.dados;
   const oficial = s?.calor_oficial?.cobertura && (s.calor_oficial.nivel ?? 0) >= CALOR_OFICIAL_GUIA ? s.calor_oficial : null;
   if ((s?.calor?.risco ?? 0) >= 2 || oficial) {

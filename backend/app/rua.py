@@ -38,7 +38,7 @@ def _data_noticia(it):
 
 
 def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, serie=None, agora=None, radar=None, fogo=None,
-                vias=None):
+                vias=None, gps=None):
     """{"situacao", "frase", "itens": [{tipo, nivel, texto, fonte}], "guias": [...]}. Entradas ausentes (fonte fora)
     simplesmente nao geram item; `fontes_fora` lista o que nao pode ser conferido."""
     agora = agora or datetime.now(timezone.utc)
@@ -71,6 +71,14 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
     if trafego:
         itens.append({"tipo": "trafego", "nivel": AMARELO, "texto": "; ".join(trafego).capitalize(), "fonte": "Cloudflare Radar"})
     internet_caiu = bool(caidas or trafego)
+
+    # interferencia de GPS perto da casa (avioes ADS-B, regua do GPSJam; o nivel vem de app/gps.py): a posicao do celular
+    # pode estar errada. Nao muda para onde ir; o aparelho avisa no GPS e no "fora da rota"
+    gps_ruim = bool(gps and gps.get("nivel"))
+    if gps_ruim:
+        itens.append({"tipo": "gps", "nivel": gps["nivel"], "fonte": "ADS-B (régua do GPSJam)",
+                      "texto": f"Interferência de GPS {gps.get('faixa')} na região: {gps.get('ruins')} de {gps.get('avioes')} aviões "
+                               f"a até {gps.get('raio_km')} km com posição imprecisa"})
 
     for a in avisos_ativos or []:
         itens.append({"tipo": "aviso", "nivel": max(AMARELO, avisos.nivel_aviso(a.get("grau") or 0)),
@@ -175,6 +183,8 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
         situacao, frase = "protesto", "Notícias de protesto com violência na sua cidade em vários veículos."
     elif fortes:
         situacao, frase = "chuva", "Chuva forte prevista nas próximas 3 horas."
+    elif gps_ruim:
+        situacao, frase = "gps", "Interferência de GPS na região: a posição do celular pode estar errada."
     else:
         situacao, frase = "normal", "Nenhuma falha regional detectada nas fontes conferidas."
 
@@ -193,6 +203,8 @@ def diagnostico(energia=None, regional=None, avisos_ativos=None, cidade=None, se
             guias.append(tipo)
     if pico_calor:
         guias.append("calor")
+    if gps_ruim:
+        guias.append("gps")
     return {"situacao": situacao, "frase": frase, "itens": sorted(itens, key=lambda i: -i["nivel"]), "guias": guias,
             "fontes_fora": fora, "condicoes": condicoes(itens, queda_energia, internet_caiu)}
 
@@ -217,7 +229,7 @@ def condicoes(itens, queda_energia, internet_caiu):
             saida.append({"tipo": tipo, "nivel": i["nivel"], "veiculos": i.get("veiculos"), "ruas": i.get("ruas") or []})
     for i in item("incendio")[:1]:   # posicao do incendio mais perto: o aparelho decide se a casa fica na direcao do fogo
         saida.append({"tipo": "incendio", "nivel": i["nivel"], "km": i.get("km"), "lat": i.get("lat"), "lon": i.get("lon")})
-    for tipo in ("chuva", "calor", "transporte"):
+    for tipo in ("chuva", "calor", "transporte", "gps"):
         for i in item(tipo)[:1]:
             saida.append({"tipo": tipo, "nivel": i["nivel"], "t": i.get("t")})
     return saida
@@ -328,7 +340,8 @@ def montar(lat, lon):
                        avisos_ativos=[{**a, "fonte": av.get("fonte")} for a in av.get("ativos") or [] if a.get("atinge")] if av else None,
                        cidade=(noti or {}).get("cidade") if noti and not (noti.get("erros") or {}).get("cidade") else None,
                        serie=(t or {}).get("serie"), radar=(infra or {}).get("radar"),
-                       fogo=_seguro(lambda: ambiente.fogo(lat, lon)), vias=(infra or {}).get("vias"))
+                       fogo=_seguro(lambda: ambiente.fogo(lat, lon)), vias=(infra or {}).get("vias"),
+                       gps=(infra or {}).get("gps"))
     return {"casa": {"lat": lat, "lon": lon}, "diagnostico": diag, "previsao": previsao_compacta(t),
             "tempestade": _seguro(lambda: tempestade_compacta(tempestade.para_ponto(lat, lon))),
             "pontos": {**pontos(lat, lon), "alagou": _seguro(lambda: alagamentos.compacto(lat, lon))},

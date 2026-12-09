@@ -112,6 +112,17 @@ export const GUIAS = {
       "Direção: o sol nasce a leste e se põe a oeste. A seta da casa usa a bússola do aparelho.",
     ],
   },
+  gps: {
+    titulo: "GPS errado (interferência)",
+    passos: [
+      "Com interferência, o mapa pode mostrar você em outro lugar ou pular de repente, sem nenhum aviso do celular.",
+      "Confira a posição pelo que você vê: placas, nomes de rua, números das casas e lugares conhecidos.",
+      "Desconfie de \"fora da rota\" ou de uma volta estranha pedida pela navegação: siga as placas para o destino.",
+      "Antes de sair, olhe o caminho no mapa e anote as ruas principais e o sentido.",
+      "Para pedir ajuda, diga o endereço ou um ponto de referência; a localização enviada pelo celular pode estar errada.",
+      "A bússola do aparelho não depende do GPS: use-a para manter o sentido.",
+    ],
+  },
   acesso_rural: {
     titulo: "Longe da cidade",
     passos: [
@@ -126,7 +137,7 @@ export const GUIAS = {
   },
 };
 
-export const ORDEM = ["apagao", "transporte", "desordem", "protesto", "anoitecer", "chuva", "incendio", "calor", "sem_sinal"];
+export const ORDEM = ["apagao", "transporte", "desordem", "protesto", "anoitecer", "chuva", "incendio", "calor", "sem_sinal", "gps"];
 
 /** Passos do guia para o contexto: a variante rural quando existe, senao a comum. */
 export function passosDe(chave, rural = false) {
