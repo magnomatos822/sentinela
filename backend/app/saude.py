@@ -6,6 +6,8 @@ Blocos (consultados em paralelo; uma fonte fora so desliga o proprio bloco):
 - incendios perto: do card Riscos (mesmo cache) -> cruzados com o PM2.5 viram "fumaca provavel";
 - doencas por mosquito (dengue, chikungunya, zika): InfoDengue por municipio, so no Brasil (malha do IBGE);
 - virus respiratorios: FluNet da OMS (influenza e VSR) pelo pais;
+- SRAG (sindrome respiratoria aguda grave): casos por semana no municipio e no estado de residencia, com UTI, obitos e
+  virus (SIVEP-Gripe, app/srag.py, so no Brasil); informativo;
 - mpox: casos confirmados por pais (OMS, semanal ou mensal conforme o pais) e, no Brasil, confirmados e provaveis por
   estado e municipio de residencia (e-SUS Sinan, microdados por ano); informativo;
 - medicamentos na rede municipal: BNAFAR/Horus via API DATASUS, so no Brasil; a base so expoe a posicao atual e so o
@@ -23,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
 
-from . import ambiente, banco, cache, local, observatorio
+from . import ambiente, banco, cache, local, observatorio, srag
 from .config import (AMARELO, MPOX_CACHE_S, MPOX_COMPARA_DIAS, MPOX_SERIE_DIAS, SINAN_MPOX_CACHE_S, SAUDE_CALOR, SAUDE_CALOR_EXTREMO_C, SAUDE_ESTOQUE_COMPARA_DIAS, SAUDE_ESTOQUE_PARADO_DIAS,
                      SAUDE_ESTOQUE_QUEDA_PCT, SAUDE_ESTOQUE_RETENCAO_DIAS, SAUDE_ESTOQUE_VENCE_DIAS,
                      SAUDE_ESTOQUE_VIGENTE_DIAS, SAUDE_FRIO_C, SAUDE_FUMACA_KM, SAUDE_FUMACA_PM25, SAUDE_GRIPE_ALTA_PCT,
@@ -555,6 +557,7 @@ def recomendacoes(r):
 
 BLOCOS = {"ar": lambda la, lo, j: ambiente.ar(la, lo, janela=j), "calor": calor, "incendios": incendios,
           "mosquitos": lambda la, lo, j: mosquitos(la, lo, j), "respiratorios": lambda la, lo, j: respiratorios(la, lo, j),
+          "srag": lambda la, lo, j: srag.srag(la, lo, j),
           "mpox": lambda la, lo, j: mpox(la, lo, j), "medicamentos": lambda la, lo, j: medicamentos(la, lo, j), "surtos": surtos,
           "calor_oficial": lambda la, lo, j: observatorio.calor(la, lo)}
 

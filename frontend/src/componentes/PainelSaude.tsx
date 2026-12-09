@@ -2,7 +2,7 @@
 import { Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
 import type { ReactNode } from "react";
 import { useJanela } from "../janela";
-import type { Detalhe, Mpox, MpoxEstado, Recomendacao, SaudeCard } from "../tipos";
+import type { Detalhe, Mpox, MpoxEstado, Recomendacao, SaudeCard, SomaSrag, Srag } from "../tipos";
 import { Atencao, Bloco, BlocoAr, BlocoPolen, Reserva, idBloco } from "./blocosAmbiente";
 import { BlocoCalorOficial } from "./Observatorio";
 import { SerieTempo } from "./SerieTempo";
@@ -127,6 +127,49 @@ export function BlocoMpox({ x, agora }: { x: Mpox; agora: number }) {
   );
 }
 
+const detalheSrag = (x: SomaSrag) => [`${inteiro(x.uti)} em UTI`, `${inteiro(x.obitos)} óbito(s)`,
+  `influenza ${inteiro(x.influenza)}, covid ${inteiro(x.covid)}, VSR ${inteiro(x.vsr)}`].join(" · ");
+
+/** SRAG (casos graves, quase sempre internados) no municipio e no estado, pelo SIVEP-Gripe. Sem nivel oficial (o
+ *  InfoGripe, que corrige o atraso, esta fora): as ultimas semanas ficam fora do grafico e do resumo. Informativo. */
+export function BlocoSrag({ x, agora }: { x: Srag; agora: number }) {
+  const { janela } = useJanela();
+  if (!x.cobertura) return <div className="amb-na">Fonte (SIVEP-Gripe) não cobre sua região: só municípios do Brasil.</div>;
+  const semanas = x.semanas ?? [];
+  if (!semanas.length || !x.recentes || !x.publicado) {
+    return <div className="amb-na">{x.pendente ? "Lendo o banco do SIVEP-Gripe (arquivo de ~290 MB, cerca de 1 minuto); aparece na próxima atualização."
+      : "SIVEP-Gripe sem dados para este ponto."}</div>;
+  }
+  const r = x.recentes;
+  const mun = x.municipio?.nome ?? x.municipio?.codigo ?? "seu município";
+  const completas = semanas.filter((s) => s.completa);
+  const incompletas = semanas.length - completas.length;
+  const grafico = (titulo: string, chave: "municipio" | "uf") => (
+    <SerieTempo titulo={titulo} agora={agora} unidade="casos" altura={110} formato={(v) => v.toFixed(0)}
+      series={[{ nome: "Casos", classe: "s-principal", pontos: completas.map((s) => ({ t: semanaT(s.t), v: s[chave] })) }]} />
+  );
+  return (
+    <section aria-label={`SRAG em ${mun}`}>
+      <div className="aqi-cab">
+        <span className="aqi-num">{inteiro(r.municipio.casos)}</span>
+        <span className="fraco">{`caso(s) de SRAG em ${mun} nas ${r.semanas} últimas semanas completas${r.desde ? ` (desde ${diaAno(r.desde)})` : ""}`}</span>
+      </div>
+      <div className="vg-meta vg-meta-forte">
+        <span>{`${mun}: ${detalheSrag(r.municipio)}`}</span>
+        <span>{`${x.uf_nome ?? x.uf ?? "Estado"}: ${inteiro(r.uf.casos)} caso(s) · ${detalheSrag(r.uf)}`}</span>
+      </div>
+      {janela !== "agora" && completas.length > 1 && (
+        <>
+          {grafico(`SRAG em ${mun}: casos por semana de início dos sintomas`, "municipio")}
+          {grafico(`SRAG em ${x.uf_nome ?? x.uf ?? "seu estado"}: casos por semana`, "uf")}
+        </>
+      )}
+      <div className="fraco">{`Notificações até ${x.ate ? diaAno(x.ate) : "?"}, publicadas em ${diaAno(x.publicado)} (há ${x.atraso_dias ?? "?"} dias; o Ministério publica toda semana). `
+        + `As ${incompletas} semanas mais recentes ainda recebem casos e ficam fora do gráfico e da soma. Vírus só onde o exame saiu; sem nível oficial: informativo, não muda o nível do card.`}</div>
+    </section>
+  );
+}
+
 export function PainelSaude({ dados, erro, detalhes, ancora }: {
   dados: SaudeCard | null; erro: string | null; detalhes: Detalhe[]; ancora?: (chave: string) => string | null;
 }) {
@@ -246,6 +289,12 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
     </Bloco>
   ) });
 
+  if (dados.srag || e.srag) pecas.push({ chave: "srag", el: (
+    <Bloco key="srag" titulo="Síndrome respiratória grave (SRAG)" erro={e.srag} classe={dados.srag?.cobertura ? "largo" : ""} id={id("srag")}>
+      {dados.srag && <BlocoSrag x={dados.srag} agora={agora} />}
+    </Bloco>
+  ) });
+
   if (dados.mpox || e.mpox) pecas.push({ chave: "mpox", el: (
     <Bloco key="mpox" titulo={dados.mpox?.estado ? "Mpox no seu estado e no país" : "Mpox no país (OMS)"} erro={e.mpox} classe="largo" id={id("mpox")}>
       {dados.mpox && <BlocoMpox x={dados.mpox} agora={agora} />}
@@ -344,7 +393,7 @@ export function PainelSaude({ dados, erro, detalhes, ancora }: {
         <Bloco titulo="Fontes e método" classe="largo" fechado>
           <div className="sub">
             {"Ar pelo CAMS (~40 km); calor e UV da previsão do card Tempo; fumaça cruza incêndios do card Riscos com o PM2.5; "
-              + "arboviroses pelo InfoDengue (Fiocruz/FGV, municípios do Brasil); vírus respiratórios pela FluNet (OMS); mpox no estado e município de residência pelo e-SUS Sinan (confirmados e prováveis, Brasil, republicado sem data fixa) e no país pela OMS (confirmados, semanal ou mensal, ~1 mês de atraso); informativo; estoque de medicamentos pelo BNAFAR/Hórus (DATASUS, municípios do Brasil); surtos pela OMS"
+              + "arboviroses pelo InfoDengue (Fiocruz/FGV, municípios do Brasil); vírus respiratórios pela FluNet (OMS); SRAG no município e no estado de residência pelo SIVEP-Gripe (Ministério da Saúde, Brasil, semanal; sem o ajuste de atraso do InfoGripe, as 2 últimas semanas ficam de fora); mpox no estado e município de residência pelo e-SUS Sinan (confirmados e prováveis, Brasil, republicado sem data fixa) e no país pela OMS (confirmados, semanal ou mensal, ~1 mês de atraso); informativo; estoque de medicamentos pelo BNAFAR/Hórus (DATASUS, municípios do Brasil); surtos pela OMS"
               + (dados.ar && dados.ar.polen.length === 0 ? "; pólen: o modelo só cobre a Europa" : "")
               + ". Orientação geral de saúde pública; não substitui avaliação médica."}
           </div>

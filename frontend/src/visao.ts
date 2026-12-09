@@ -301,7 +301,7 @@ export function dominios(estado: Estado, c: Cards): Dominio[] {
 export interface Fontes { ok: number; total: number; fora: string[] }
 
 const NOMES: Record<string, string> = {
-  ar: "qualidade do ar (CAMS)", calor: "calor", mosquitos: "InfoDengue", respiratorios: "FluNet (OMS)", medicamentos: "BNAFAR",
+  ar: "qualidade do ar (CAMS)", calor: "calor", mosquitos: "InfoDengue", respiratorios: "FluNet (OMS)", srag: "SRAG (SIVEP-Gripe)", medicamentos: "BNAFAR",
   surtos: "surtos (OMS)", sismos: "sismos (USGS)", fogo: "incêndios (FIRMS)", rios: "rios (GloFAS)", desastres: "GDACS",
   chuva: "chuva (Cemaden)", energia: "energia (ONS)", agua: "água (ANA)", combustivel: "combustível (ANP)", alimentos: "alimentos (IBGE)", vias: "trânsito (TomTom)", clima: "clima histórico (Open-Meteo)", enso: "El Niño (NOAA)", atlantico: "Atlântico tropical (NOAA)",
   "economia:mundo": "alimentos no mundo (FAO)", safra: "safra (IBGE)", macro: "Banco Central", cesta: "cesta (IPCA)", pagamentos: "meios de pagamento", cidade: "notícias da cidade", pais: "notícias do país",
@@ -313,7 +313,7 @@ const NOMES: Record<string, string> = {
 const MUNICIPAIS: Record<string, string[]> = { saude: ["calor_oficial"], riscos: ["chuva_municipal", "ocorrencias", "recursos"],
   infra: ["radar"] };   // opcionais: so contam onde ativos/cobrem
 const BLOCOS: Record<string, string[]> = {
-  saude: ["ar", "calor", "mosquitos", "respiratorios", "medicamentos", "surtos"], riscos: ["sismos", "fogo", "rios", "desastres", "chuva"],
+  saude: ["ar", "calor", "mosquitos", "respiratorios", "srag", "medicamentos", "surtos"], riscos: ["sismos", "fogo", "rios", "desastres", "chuva"],
   infra: ["energia", "agua", "combustivel", "alimentos", "vias"], noticias: ["cidade", "pais", "mundo"],
   tendencias: ["clima", "enso", "atlantico"], economia: ["mundo", "safra", "macro", "cesta", "pagamentos"],
 };

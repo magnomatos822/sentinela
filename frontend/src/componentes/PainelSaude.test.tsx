@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ProvedorJanela } from "../janela";
 import { saudeCard } from "../teste/blocos";
 import { posicaoAqi } from "./blocosAmbiente";
-import { BlocoMpox, nomeProprio, PainelSaude } from "./PainelSaude";
+import { BlocoMpox, BlocoSrag, nomeProprio, PainelSaude } from "./PainelSaude";
 
 afterEach(() => {
   cleanup();
@@ -194,5 +194,35 @@ describe("Mpox no país (OMS)", () => {
     const titulos = [...container.querySelectorAll(".amb-bloco > summary")].map((s) => s.textContent);
     expect(titulos.indexOf("Mpox no país (OMS)")).toBe(titulos.indexOf("Vírus respiratórios") + 1);
     expect(container.querySelector("#bloco-saude-mpox")?.classList.contains("bloco-anormal")).toBe(false);
+  });
+
+  const soma = (casos: number, uti: number, obitos: number) => ({ casos, uti, obitos, influenza: 1, covid: 2, vsr: 0 });
+  const semanas = ["2026-11-01", "2026-11-08", "2026-11-15", "2026-11-22", "2026-11-29"].map((t, i) => ({ t, municipio: 20 - i, uf: 100 - i, completa: i < 3 }));
+  const srag = { cobertura: true, municipio: { codigo: "230440", nome: "Fortaleza" }, uf: "CE", uf_nome: "Ceará", pendente: false,
+    publicado: "2026-11-30", ate: "2026-11-29", atraso_dias: 8, semanas,
+    recentes: { semanas: 3, desde: "2026-11-01", municipio: soma(57, 20, 1), uf: soma(297, 90, 7) } };
+
+  it("SRAG: município e estado, sem as semanas que ainda chegam, com a data da publicação", () => {
+    const { container } = render(<ProvedorJanela><PainelSaude dados={{ ...saudeCard(), srag }} erro={null} detalhes={[]} /></ProvedorJanela>);
+    const bloco = container.querySelector("#bloco-saude-srag")!;
+    expect(bloco.querySelector("summary")?.textContent).toBe("Síndrome respiratória grave (SRAG)");
+    expect(bloco.classList.contains("bloco-anormal")).toBe(false);                   // informativo: sem selo
+    expect(bloco.querySelector(".aqi-num")?.textContent).toBe("57");
+    expect(screen.getByText("caso(s) de SRAG em Fortaleza nas 3 últimas semanas completas (desde 01/11/2026)")).toBeTruthy();
+    expect(screen.getByText("Ceará: 297 caso(s) · 90 em UTI · 7 óbito(s) · influenza 1, covid 2, VSR 0")).toBeTruthy();
+    expect(screen.getByText(/^Notificações até 29\/11\/2026, publicadas em 30\/11\/2026 \(há 8 dias.*As 2 semanas mais recentes/)).toBeTruthy();
+    const titulos = [...container.querySelectorAll(".amb-bloco > summary")].map((s) => s.textContent);
+    expect(titulos.indexOf("Síndrome respiratória grave (SRAG)")).toBe(titulos.indexOf("Vírus respiratórios") + 1);
+  });
+
+  it("SRAG lendo o arquivo, fora do Brasil e com a fonte fora", () => {
+    render(<ProvedorJanela><BlocoSrag agora={agora} x={{ cobertura: true, pendente: true, semanas: [] }} /></ProvedorJanela>);
+    expect(screen.getByText(/^Lendo o banco do SIVEP-Gripe/)).toBeTruthy();
+    cleanup();
+    render(<ProvedorJanela><BlocoSrag agora={agora} x={{ cobertura: false }} /></ProvedorJanela>);
+    expect(screen.getByText("Fonte (SIVEP-Gripe) não cobre sua região: só municípios do Brasil.")).toBeTruthy();
+    cleanup();
+    render(<ProvedorJanela><PainelSaude dados={{ ...saudeCard(), srag: null, erros: { srag: "indisponível (TimeoutError)" } }} erro={null} detalhes={[]} /></ProvedorJanela>);
+    expect(screen.getByText(/indisponível \(TimeoutError\)/)).toBeTruthy();
   });
 });

@@ -180,6 +180,13 @@ MPOX_SERIE_DIAS = 365                 # janela do grafico
 MPOX_COMPARA_DIAS = 91                # ultimos ~3 meses de dados x os ~3 meses anteriores (informativo, sem nivel)
 SINAN_MPOX_CACHE_S = 12 * 3600        # notificacoes de mpox por UF (e-SUS Sinan): republicado sem ritmo conhecido (o de
                                       # 10/09/2026 tinha notificacoes ate 09/09); ano anterior quase nao muda
+# SRAG (SIVEP-Gripe, "banco vivo" semanal do Ministerio, CSV de ~290 MB lido em streaming numa thread)
+SRAG_PAGINA_S = 6 * 3600              # pagina do conjunto de dados: de onde sai o nome do arquivo da semana
+SRAG_CACHE_S = 6 * 3600               # confere a publicacao; so baixa de novo quando o nome do arquivo muda
+SRAG_ANO_ANTERIOR_S = 30 * 86400      # o arquivo do ano anterior tambem e republicado toda semana, mas quase nao muda
+SRAG_SEMANAS = 26                     # grafico: meio ano de semanas epidemiologicas
+SRAG_INCOMPLETAS = 2                  # ultimas semanas ainda chegando (08/12/2026: semana 48 com 1/3 das anteriores)
+SRAG_RECENTES = 4                     # resumo: ultimas semanas completas
 SAUDE_GRIPE_ALTA_PCT = 10            # positividade de influenza (%) a partir da qual a temporada esta ativa
 # Medicamentos na rede municipal (BNAFAR/Horus, API DATASUS): a base so lista o que TEM em estoque, entao o sinal de
 # desabastecimento e a queda no numero de produtos distintos em relacao a uma posicao de >= 3 semanas atras (guardada

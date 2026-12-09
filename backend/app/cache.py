@@ -307,6 +307,12 @@ class Cache:
             self._guardar_mem(texto, agora + ttl, agora, valor, espaco)
         return valor
 
+    def ultimo(self, chave, disco=False):
+        """Ultimo valor guardado (vencido ou nao) sem buscar nada; None se nao houver. Para quem decide dentro da
+        busca se precisa baixar de novo (ex.: SIVEP, 290 MB: so quando a publicacao mudou)."""
+        u = self._ultimo(_texto(chave), disco)
+        return u[0] if u else None
+
     # --- manutencao --------------------------------------------------------------------------
     def tem(self, chave):
         texto = _texto(chave)
@@ -351,4 +357,5 @@ class Cache:
 
 
 padrao = Cache()  # instancia unica do backend; os modulos usam cache.padrao
-obter, obter_meta, agendar, guardar, limpar = padrao.obter, padrao.obter_meta, padrao.agendar, padrao.guardar, padrao.limpar
+obter, obter_meta, agendar, guardar, limpar, ultimo = (padrao.obter, padrao.obter_meta, padrao.agendar, padrao.guardar,
+                                                padrao.limpar, padrao.ultimo)

@@ -53,7 +53,15 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   fonte e link ao card de origem; ar CAMS; calor/frio e UV vindos do cache de Tempo; fumaça = incêndio ≤25 km do
   cache de Riscos + PM2.5 ≥ 35; dengue/chikungunya/zika pelo InfoDengue por município — `local.municipio(lat, lon)`,
   malha IBGE em `app/dados/municipios.json`, só Brasil, fora diz "não cobre sua região"; influenza/VSR pela FluNet
-  da OMS por país; mpox = bloco `mpox`, casos e mortes confirmados por país da OMS (`xmart-api-public.who.int/MPX/V_MPX_VALIDATED_DAILY`,
+  da OMS por país; SRAG = bloco `srag` (`app/srag.py`, só Brasil): casos por semana epidemiológica de início dos
+  sintomas (domingo) no município e no estado de residência, com UTI, óbitos (`EVOLUCAO` 2), influenza
+  (`CLASSI_FIN` 1), covid (5) e VSR (`PCR_VSR` 1), pelo "banco vivo" do SIVEP-Gripe; o nome do CSV da semana sai da
+  página `dadosabertos.saude.gov.br/dataset/srag-2019-a-2026` (sem API do CKAN nem listagem do S3); o CSV (~290 MB) é
+  lido em streaming numa thread (`cache.agendar`, ~50 s e ~40 MB de memória) e só ficam as contagens por município
+  (~2 MB no disco); a cada 6 h confere a página e só baixa de novo quando a publicação mudou (`cache.ultimo`); o ano
+  anterior entra quando o gráfico de 26 semanas atravessa a virada e só é refeito a cada 30 dias; sem o nowcast do
+  InfoGripe, as 2 últimas semanas ficam fora do gráfico e da soma das 4 últimas completas; informativo, sem nível;
+  mpox = bloco `mpox`, casos e mortes confirmados por país da OMS (`xmart-api-public.who.int/MPX/V_MPX_VALIDATED_DAILY`,
   filtro por ISO3, só o país sai do servidor; cache de 6 h em disco), publicado por semana para uns países (Brasil,
   Argentina) e por mês para outros (Portugal, Lituânia) — a cadência sai dos últimos intervalos, porque alguns eram
   semanais em 2022 — com ~1 mês de atraso (em 27/11/2026 o último do Brasil era a semana de 26/10); compara os últimos

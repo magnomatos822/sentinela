@@ -22,7 +22,9 @@ decididas pelo usuário e convenções) continuam em [`../AGENTS.md`](../AGENTS.
   evolução e classificação (`CLASSI_FIN`: 1 influenza, 2 outro vírus, 3 outro agente, 4 não especificado, 5 covid).
   Atraso: notificações até 29/11 publicadas em 30/11 (no dia do teste, 8 dias sem nova publicação); as 2 últimas
   semanas chegam incompletas (semana 48 com 1/3 do normal), e sem o nowcast do InfoGripe não há correção nem nível
-  oficial — mostrar só contagens por semana, marcando as incompletas, sem limiar próprio. Pendente: decisão do usuário.
+  oficial — mostrar só contagens por semana, marcando as incompletas, sem limiar próprio. Feito em 08/12/2026 lendo
+  o CSV, sem `pyarrow` (decisão do usuário): bloco `srag` do card Saúde (ver `docs/cards.md`). Pendente: nível
+  oficial quando o InfoGripe voltar.
 - **Doenças transmissíveis por estado (mpox e outras).** Feito (27/11/2026): mpox por país pela OMS e por estado e
   município pelo e-SUS Sinan no card Saúde, informativo (ver `docs/cards.md`). Pendente: outras doenças de notificação
   compulsória. Levantamento da fonte por estado (27/11/2026): o Ministério publica os microdados do **e-SUS Sinan/Mpox**

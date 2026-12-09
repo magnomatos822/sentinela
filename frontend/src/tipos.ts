@@ -587,6 +587,19 @@ export interface MpoxEstado {
   serie: { t: string; casos: number }[]; // por semana de inicio dos sintomas (segunda-feira)
 }
 
+/** Contagens de SRAG (SIVEP-Gripe) somadas em algumas semanas. */
+export interface SomaSrag { casos: number; uti: number; obitos: number; influenza: number; covid: number; vsr: number }
+/** SRAG no municipio e no estado de residencia (SIVEP-Gripe, so Brasil), por semana epidemiologica (domingo). Informativo. */
+export interface Srag {
+  cobertura: boolean;
+  municipio?: { codigo: string; nome: string | null };
+  uf?: string | null; uf_nome?: string | null;
+  pendente?: boolean;           // lendo o arquivo da semana em segundo plano
+  publicado?: string | null; ate?: string | null; atraso_dias?: number;
+  semanas?: { t: string; municipio: number; uf: number; completa: boolean }[];
+  recentes?: { semanas: number; desde: string | null; municipio: SomaSrag; uf: SomaSrag };
+}
+
 export interface SaudeCard extends CardBlocos {
   ar: ArBloco | null;
   calor: { risco: number; categoria: string; sensacao_max: number | null; dia_sensacao: string | null; noite_min: number | null;
@@ -595,6 +608,7 @@ export interface SaudeCard extends CardBlocos {
   mosquitos: { cobertura: boolean; municipio: { codigo: string; nome: string } | null; doencas: DoencaMosquito[]; sem_dados: string[] } | null;
   respiratorios: { cobertura: boolean; pais: string | null; semanas: SemanaGripe[]; tendencia: string | null; ultima: SemanaGripe | null } | null;
   mpox?: Mpox | null;
+  srag?: Srag | null;
   medicamentos: Medicamentos | null;
   surtos: { pais: string | null; lista: { titulo: string; data: string | null; recente: boolean; seu_pais: boolean; link: string | null }[] } | null;
   fumaca: { provavel: boolean; incendio_km: number | null; pm25: number | null } | null;

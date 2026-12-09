@@ -263,8 +263,9 @@ def test_card_integrado_isola_falhas_e_rota(monkeypatch):
     monkeypatch.setattr(tempo, "para_ponto", tempo_falso([dia("2026-11-10", 36.0)]))
     monkeypatch.setattr(riscos, "para_ponto", lambda la, lo, j="24h": {"fogo": {"ativo": True, "incendios": [{"km": 12.0, "focos": 3}]}})
     r = saude.para_ponto(*FORTALEZA)
-    # o observatorio municipal tambem cai (conftest: sem rede) e so desliga o proprio bloco: vale a regra generica
-    assert r["erros"] == {"respiratorios": "indisponível (TimeoutError)", "calor_oficial": "indisponível (ConnectionError)"}
+    # o observatorio municipal e o SIVEP tambem caem (conftest: sem rede) e so desligam o proprio bloco
+    assert r["erros"] == {"respiratorios": "indisponível (TimeoutError)", "calor_oficial": "indisponível (ConnectionError)",
+                          "srag": "indisponível (ConnectionError)"}
     assert r["respiratorios"] is None and r["calor_oficial"] is None
     assert r["fumaca"]["provavel"] and r["nivel"] == AMARELO and r["calor"]["risco"] == 1
     assert r["mosquitos"]["doencas"][0]["nivel_nome"] == "baixo"

@@ -40,6 +40,9 @@ def db_temporario(tmp_path, monkeypatch):
         raise ConnectionError("teste sem rede: simule saude.http_get (e-SUS Sinan) / infraestrutura.http_get (ONS)")
     monkeypatch.setattr(saude, "http_get", sem_arquivo)            # mpox por estado so com fake (test_saude.py)
     monkeypatch.setattr(infraestrutura, "http_get", sem_arquivo)   # quedas e EAR do ONS so com fake (test_infraestrutura.py)
+    from app import srag
+    monkeypatch.setattr(srag, "http_get", sem_arquivo)             # SIVEP-Gripe so com fake (test_srag.py)
+    monkeypatch.setattr(srag, "_abrir", sem_arquivo)
     from app import conectividade
     get_json_real = conectividade.get_json
 
